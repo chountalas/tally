@@ -97,9 +97,10 @@ public struct Descriptor: Sendable, Equatable {
         var tokens = squash(value).split(separator: " ").map(String.init)
 
         // Drop trailing location: `SAN FRANCISCO CA`, `LONDON GBR`, `TORONTO ON`.
+        let length = tokens.count
         if tokens.count > 1, let last = tokens.last, countryCodes.contains(last) { tokens.removeLast() }
-        if tokens.count > 1, let last = tokens.last, regionCodes.contains(last) {
-            tokens.removeLast()
+        if tokens.count > 1, let last = tokens.last, regionCodes.contains(last) { tokens.removeLast() }
+        if tokens.count < length {
             for city in cities where tokens.count > city.count && Array(tokens.suffix(city.count)) == city
                 && tokens[tokens.count - city.count - 1] != "OF" {
                 tokens.removeLast(city.count)
@@ -195,6 +196,8 @@ public struct Descriptor: Sendable, Equatable {
         "SAN DIEGO", "SAN MATEO", "REDWOOD CITY", "CUPERTINO", "SEATTLE", "BELLEVUE", "REDMOND", "AUSTIN", "DALLAS", "HOUSTON", "DENVER",
         "BOULDER", "CHICAGO", "BOSTON", "CAMBRIDGE", "BROOKLYN", "ATLANTA", "MIAMI", "PORTLAND", "PHOENIX", "LAS VEGAS", "SALT LAKE CITY",
         "BOISE", "MERIDIAN", "WILMINGTON", "TORONTO", "VANCOUVER", "CALGARY", "EDMONTON", "MONTREAL", "OTTAWA", "HALIFAX", "WINNIPEG",
-        "OAKLAND", "BERKELEY", "PHILADELPHIA", "PITTSBURGH", "WASHINGTON", "NASHVILLE", "MINNEAPOLIS", "DETROIT", "CHARLOTTE"
+        "OAKLAND", "BERKELEY", "PHILADELPHIA", "PITTSBURGH", "WASHINGTON", "NASHVILLE", "MINNEAPOLIS", "DETROIT", "CHARLOTTE",
+        "LONDON", "DUBLIN", "AMSTERDAM", "BERLIN", "PARIS", "STOCKHOLM", "SYDNEY", "MELBOURNE", "SINGAPORE", "LUXEMBOURG", "ZURICH", "LIMASSOL",
+        "NICOSIA", "TALLINN", "TEL AVIV"
     ].map { $0.split(separator: " ").map(String.init) }
 }
