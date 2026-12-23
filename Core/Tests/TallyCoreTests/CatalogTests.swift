@@ -1,0 +1,30 @@
+import Testing
+@testable import TallyCore
+
+struct CatalogTests {
+    @Test func tableIsWellFormed() {
+        let catalog = ServiceCatalog.standard
+        #expect(catalog.services.count > 300)
+        #expect(Set(catalog.services.map(\.id)).count == catalog.services.count)
+        #expect(catalog.services.allSatisfy { $0.manageURL?.host?.isEmpty != true })
+    }
+
+    @Test(arguments: [
+        ("NETFLIX.COM 866-579-7172 CA", "Netflix"),
+        ("RECURRING PAYMENT AUTHORIZED ON 05/12 SPOTIFY USA 877-7781161 NY", "Spotify"),
+        ("PAYPAL *DISNEYPLUS 402-935-7733 CA", "Disney+"),
+        ("CLAUDE.AI SUBSCRIPTION SAN FRANCISCO CA", "Claude"),
+        ("OPENAI *CHATGPT SUBSCR", "ChatGPT"),
+        ("GOOGLE *YouTubePremium g.co/helppay#", "YouTube Premium"),
+        ("Audible*2B4QX8KP3 Amzn.com/billNJ", "Audible"),
+        ("NYTIMES*NYTIMES DISC 800-698-4637 NY", "New York Times")
+    ])
+    func readsCrypticBankLines(line: String, service: String) {
+        #expect(ServiceCatalog.standard.service(matching: Descriptor(line))?.name == service)
+    }
+
+    @Test(arguments: ["AMAZON MKTPL*2K8XY1AB3", "UBER *TRIP HELP.UBER.COM", "APPLE STORE #R123", "SHELL OIL 57444212"])
+    func everydaySpendingIsNotASubscription(line: String) {
+        #expect(ServiceCatalog.standard.service(matching: Descriptor(line))?.kind != .subscription)
+    }
+}

@@ -3,6 +3,8 @@ disabled_rules:
 
 excluded:
   - .build
+  - Core/.build
+  - Core/Sources/TallyCore/ServiceTable.swift
   - DerivedData
   - Tally/Shared/GeneratedServiceLogoManifest.swift
 
