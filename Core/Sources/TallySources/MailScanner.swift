@@ -7,23 +7,32 @@ public struct MailProvider: Sendable, Hashable, Identifiable {
     public let name: String
     public let host: String
     public let appPasswordURL: URL?
+    /// The domain that signs this provider's checks on incoming senders.
+    let trustedServer: String?
 
-    public init(id: String, name: String, host: String, appPasswordURL: URL?) {
-        self.id = id
-        self.name = name
-        self.host = host
-        self.appPasswordURL = appPasswordURL
-    }
-
-    public static let gmail = MailProvider(id: "gmail", name: "Gmail", host: "imap.gmail.com", appPasswordURL: URL(string: "https://myaccount.google.com/apppasswords"))
-    public static let iCloud = MailProvider(id: "icloud", name: "iCloud Mail", host: "imap.mail.me.com", appPasswordURL: URL(string: "https://account.apple.com/account/manage"))
-    public static let yahoo = MailProvider(id: "yahoo", name: "Yahoo Mail", host: "imap.mail.yahoo.com", appPasswordURL: URL(string: "https://login.yahoo.com/account/security"))
-    public static let fastmail = MailProvider(id: "fastmail", name: "Fastmail", host: "imap.fastmail.com", appPasswordURL: URL(string: "https://app.fastmail.com/settings/security/apps"))
+    public static let gmail = MailProvider(
+        id: "gmail", name: "Gmail", host: "imap.gmail.com",
+        appPasswordURL: URL(string: "https://myaccount.google.com/apppasswords"), trustedServer: "google.com"
+    )
+    public static let iCloud = MailProvider(
+        id: "icloud", name: "iCloud Mail", host: "imap.mail.me.com",
+        appPasswordURL: URL(string: "https://account.apple.com/account/manage"), trustedServer: "icloud.com"
+    )
+    public static let yahoo = MailProvider(
+        id: "yahoo", name: "Yahoo Mail", host: "imap.mail.yahoo.com",
+        appPasswordURL: URL(string: "https://login.yahoo.com/account/security"), trustedServer: "yahoo.com"
+    )
+    public static let fastmail = MailProvider(
+        id: "fastmail", name: "Fastmail", host: "imap.fastmail.com",
+        appPasswordURL: URL(string: "https://app.fastmail.com/settings/security/apps"), trustedServer: "messagingengine.com"
+    )
 
     public static let all = [gmail, iCloud, yahoo, fastmail]
 
+    /// A server Tally knows nothing about. Its mail can raise questions, but a
+    /// matching bank charge has to confirm them.
     public static func other(host: String) -> MailProvider {
-        MailProvider(id: "other", name: host, host: host, appPasswordURL: nil)
+        MailProvider(id: "other", name: host, host: host, appPasswordURL: nil, trustedServer: nil)
     }
 
     /// The provider an address obviously belongs to.
@@ -105,7 +114,7 @@ public struct MailScanner: Sendable {
             for batch in billing.sorted(by: >).split(every: 12) {
                 for message in try await session.fetch(batch, section: "[]<0.\(Self.mostBytes)>") {
                     result.opened += 1
-                    guard let email = MIMEMessage(data: message.data, receivedAt: message.receivedAt) else { continue }
+                    guard let email = MIMEMessage(data: message.data, receivedAt: message.receivedAt, trustedServer: provider.trustedServer) else { continue }
                     for (index, var event) in parser.events(in: email).enumerated() {
                         if email.messageID.isEmpty { event.id = "\(address)/\(mailbox)/\(message.uid)#\(index)" }
                         result.events.append(event)

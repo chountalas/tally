@@ -37,8 +37,8 @@ public struct SimpleFINClient: Sendable {
     /// Where a person creates a setup token.
     public static let signUpURL = URL(string: "https://bridge.simplefin.org/simplefin/create")
 
-    /// SimpleFIN refuses longer ranges.
-    static let longestRange = 90
+    /// SimpleFIN refuses more than 90 days at once and warns above 45.
+    static let longestRange = 45
 
     private let accessURL: URL
     private let session: URLSession
@@ -137,21 +137,39 @@ public struct SimpleFINClient: Sendable {
     }
 
     private static func charge(_ transaction: AccountSet.Transaction, in account: AccountSet.Account) -> Charge? {
-        let time = [transaction.transactedAt, transaction.posted].compactMap(\.self).first { $0 > 0 }
+        let time = [transaction.transactedAt, transaction.posted].compactMap(\.self).first { (1..<latestTime).contains($0) }
         guard transaction.pending != true, let time, let amount = Decimal(string: transaction.amount, locale: Locale(identifier: "en_US_POSIX")) else { return nil }
         let payee = transaction.payee.flatMap { $0.isEmpty || $0 == transaction.description ? nil : $0 }
         return Charge(
             id: "simplefin:\(account.id):\(transaction.id)",
-            // Banks report a date as midnight or noon UTC; reading it in local
-            // time would shift it to the day before.
-            day: Day(number: Int((time / 86_400).rounded(.down))),
+            day: day(at: time),
             amount: -amount,
             currency: account.currency.uppercased(),
             descriptor: transaction.description,
             memo: payee ?? transaction.memo,
+            bankCategory: transaction.mcc.flatMap { businessTypes[$0] },
             account: account.id
         )
     }
+
+    /// Banks that only know the date send midnight or noon UTC. Reading that in
+    /// local time could land on the day before.
+    static func day(at time: Double) -> Day {
+        time.truncatingRemainder(dividingBy: 43_200) == 0 ? Day(number: Int(time / 86_400)) : Day(Date(timeIntervalSince1970: time))
+    }
+
+    /// The year 2100. Anything later is a mistake, and too large a number
+    /// would not fit a day count.
+    private static let latestTime = 4_102_444_800.0
+
+    /// The card networks' own business codes, where they hint at a subscription
+    /// or clearly rule one out.
+    private static let businessTypes = [
+        "4899": "Streaming and cable", "5815": "Digital media", "5816": "Digital games", "5817": "Digital apps", "5818": "Digital goods",
+        "5968": "Subscription", "5734": "Software", "7372": "Software", "7997": "Membership club",
+        "5411": "Groceries", "5412": "Groceries", "5499": "Groceries", "5541": "Gas", "5542": "Gas", "5812": "Restaurant", "5813": "Restaurant", "5814": "Restaurant",
+        "4111": "Travel", "4121": "Travel", "6011": "ATM"
+    ]
 
     /// The bridge passes on text from banks, so it is shown as plain text only.
     static func clean(_ text: String) -> String {
@@ -179,8 +197,9 @@ public struct SimpleFINClient: Sendable {
             let description: String
             let payee: String?
             let memo: String?
+            let mcc: String?
             let pending: Bool?
-            enum CodingKeys: String, CodingKey { case id, posted, amount, description, payee, memo, pending, transactedAt = "transacted_at" }
+            enum CodingKeys: String, CodingKey { case id, posted, amount, description, payee, memo, mcc, pending, transactedAt = "transacted_at" }
         }
 
         struct Account: Decodable {

@@ -38,10 +38,13 @@ actor IMAPSession {
 
     private static let longestLine = 4 << 20
     private static let largestLiteral = 8 << 20
+    /// The most one command may send back in all.
+    private static let largestAnswer = 64 << 20
 
     private let stream: any ByteStream
     private var buffer = Data()
     private var tagNumber = 0
+    private var answered = 0
     private(set) var capabilities: Set<String> = []
 
     init(stream: any ByteStream) {
@@ -125,6 +128,7 @@ actor IMAPSession {
     /// Sends one command and returns every untagged reply before its result.
     private func run(_ command: String) async throws -> [Reply] {
         tagNumber += 1
+        answered = 0
         let tag = "T\(tagNumber)"
         try await stream.send(Data("\(tag) \(command)\r\n".utf8))
         var replies: [Reply] = []
@@ -171,12 +175,19 @@ actor IMAPSession {
             guard buffer.count < Self.longestLine else { throw MailFailure.unexpectedReply }
             // The line break itself may be split between two reads.
             searched = max(0, buffer.count - 1)
-            buffer.append(try await stream.receive())
+            try await receiveMore()
         }
     }
 
+    private func receiveMore() async throws {
+        let data = try await stream.receive()
+        answered += data.count
+        guard answered <= Self.largestAnswer else { throw MailFailure.unexpectedReply }
+        buffer.append(data)
+    }
+
     private func read(_ count: Int) async throws -> Data {
-        while buffer.count < count { buffer.append(try await stream.receive()) }
+        while buffer.count < count { try await receiveMore() }
         let data = Data(buffer.prefix(count))
         buffer = Data(buffer.dropFirst(count))
         return data
@@ -206,6 +217,10 @@ final class NetworkStream: ByteStream {
     init(host: String, port: UInt16 = 993, usesTLS: Bool = true, timeout: Duration = .seconds(45)) {
         connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port) ?? 993, using: usesTLS ? .tls : .tcp)
         self.timeout = timeout
+        // Offline, or no such server: say so now rather than wait it out.
+        connection.stateUpdateHandler = { [connection] state in
+            if case .waiting = state { connection.cancel() }
+        }
         connection.start(queue: DispatchQueue(label: "app.tally.mail"))
     }
 

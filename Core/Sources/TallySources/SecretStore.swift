@@ -2,6 +2,10 @@ import Foundation
 import Security
 
 /// Passwords and access links live in the Keychain, never in the library file.
+///
+/// On a Mac this is the login keychain, which only lets the app that saved an
+/// item read it. The newer data protection keychain needs a provisioning
+/// profile, which builds from source don't have.
 public struct SecretStore: Sendable {
     public struct Failure: LocalizedError {
         let status: OSStatus

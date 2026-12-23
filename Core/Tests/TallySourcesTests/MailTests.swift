@@ -39,7 +39,7 @@ private let receipt = """
 From: Netflix <info@account.netflix.com>\r
 Subject: Your Netflix receipt\r
 Message-ID: <one@netflix.com>\r
-Authentication-Results: mx.example.com; dmarc=pass header.from=netflix.com\r
+Authentication-Results: mx.google.com; dmarc=pass header.from=netflix.com\r
 Content-Type: text/plain\r
 \r
 Your monthly subscription renews automatically.\r
