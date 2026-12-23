@@ -279,12 +279,38 @@ public struct MIMEMessage: Sendable {
         private let parts: [[Substring]]
 
         init(_ header: String) {
-            // Comments and quoted values can hold anything the sender likes.
-            var text = header.lowercased().replacing(/"(?:[^"\\]|\\.)*"/, with: "")
-            while let comment = text.firstRange(of: /\([^()]*\)/) { text.removeSubrange(comment) }
-            let sections = text.split(separator: ";").map { $0.replacing(/\s*=\s*/, with: "=").split(separator: " ") }
+            let sections = Self.topLevel(header).split(separator: ";").map { $0.replacing(/\s*=\s*/, with: "=").split(separator: " ") }
             server = sections.first?.first ?? ""
             parts = Array(sections.dropFirst())
+        }
+
+        /// The header without its comments and quoted values, which can hold
+        /// anything the sender likes. Read one scalar at a time, because quotes
+        /// inside comments (and the reverse) mean nothing. A header that ends in
+        /// the middle of either is not worth trusting.
+        private static func topLevel(_ header: String) -> String {
+            var result = String.UnicodeScalarView()
+            var isQuoted = false
+            var commentDepth = 0
+            var isEscaped = false
+            for scalar in header.lowercased().unicodeScalars {
+                if isEscaped {
+                    isEscaped = false
+                } else if scalar == "\\", isQuoted || commentDepth > 0 {
+                    isEscaped = true
+                } else if isQuoted {
+                    isQuoted = scalar != "\""
+                } else if scalar == "(" {
+                    commentDepth += 1
+                } else if commentDepth > 0 {
+                    commentDepth -= scalar == ")" ? 1 : 0
+                } else if scalar == "\"" {
+                    isQuoted = true
+                } else {
+                    result.append(scalar)
+                }
+            }
+            return isQuoted || commentDepth > 0 ? "" : String(result)
         }
 
         func isFrom(_ owner: String) -> Bool {
