@@ -1,0 +1,70 @@
+import Foundation
+import Testing
+@testable import TallyCore
+
+struct BillingEmailTests {
+    @Test func readsAStripeReceipt() throws {
+        let event = try #require(events(email(from: "invoice+statements@mail.example.com", name: "Lantern", "Your receipt from Lantern Labs, Inc. #1111-2222", on: Day(2026, 5, 4), [
+            "Receipt from Lantern Labs, Inc.", "$24.00", "Paid May 4, 2026", "Receipt #1111-2222", "May 4–Jun 4, 2026", "Lantern Pro", "Qty 1", "$24.00", "Amount paid", "$24.00"
+        ])).first)
+        #expect(event.kind == .charge)
+        #expect(event.merchant == "Lantern Labs")
+        #expect(event.amount == 24)
+        #expect(event.cadence == .monthly)
+        #expect(event.provesRecurring)
+    }
+
+    @Test func readsAnApplePriceIncrease() throws {
+        let event = try #require(events(email(from: "no_reply@email.apple.com", "Your Subscription Price Increase", on: Day(2026, 5, 10), [
+            "Subscription Price Increase", "Paprika Recipes", "Paprika Plus (1 month)", "New $6.99 — Old $4.99", "Starting June 7, 2026"
+        ])).first)
+        #expect(event.kind == .priceChange)
+        #expect(event.amount == Decimal(string: "6.99"))
+        #expect(event.oldAmount == Decimal(string: "4.99"))
+        #expect(event.effectiveDay == Day(2026, 6, 7))
+    }
+
+    /// The renewal date line has to beat the charge date in the sentence above.
+    @Test func readsARenewalWithTheCurrencyWrittenFirst() throws {
+        let event = try #require(events(email(from: "microsoft-noreply@microsoft.com", "Your subscription to Microsoft 365 Family has been renewed", on: Day(2026, 5, 10), [
+            "Your subscription to Microsoft 365 Family has been renewed", "On Sunday, May 10, 2026, you were charged USD 129.99 to renew your subscription.",
+            "Plan Price: USD 129.99 plus applicable taxes/1 year", "Renewal Date: May 9, 2027"
+        ])).first)
+        #expect(event.merchant == "Microsoft 365")
+        #expect(event.amount == Decimal(string: "129.99"))
+        #expect(event.cadence == .annual)
+        #expect(event.effectiveDay == Day(2027, 5, 9))
+    }
+
+    @Test func readsATrialEnd() throws {
+        let event = try #require(events(email(from: "hello@example.com", name: "Juniper", "Your free trial ends in 3 days", on: Day(2026, 6, 12), [
+            "Your Juniper trial ends on June 15, 2026.", "You'll be charged $9.99 per month."
+        ])).first)
+        #expect(event.kind == .trial)
+        #expect(event.effectiveDay == Day(2026, 6, 15))
+        #expect(event.amount == Decimal(string: "9.99"))
+    }
+
+    @Test(arguments: [
+        ("deals@hulu.com", "Last chance: save up to 60% on your subscription"),
+        ("friend@gmail.com", "Invoice for the cabin weekend"),
+        ("billing@example.com", "Re: Your invoice"),
+        ("news@example.com", "Introducing our new annual plan")
+    ])
+    func ignoresAdvertsAndPeople(sender: String, subject: String) {
+        #expect(events(email(from: sender, subject, on: today, ["$19.99 per month", "invoice", "subscription"])).isEmpty)
+    }
+
+    @Test func decodesARawMessage() throws {
+        let body = Data("<p>Amount paid</p><p>$8.00</p><style>p{color:red}</style>".utf8).base64EncodedString()
+        let raw = [
+            "Message-ID: <abc@example.com>", "From: =?UTF-8?Q?Caf=C3=A9_Club?= <billing@example.com>", "Subject: =?UTF-8?B?\(Data("Your receipt ☕".utf8).base64EncodedString())?=",
+            "Date: Thu, 04 Jun 2026 10:00:00 +0000", "Content-Type: text/html; charset=utf-8", "Content-Transfer-Encoding: base64", "", body
+        ].joined(separator: "\r\n")
+        let message = try #require(MIMEMessage(data: Data(raw.utf8)))
+        #expect(message.senderName == "Café Club")
+        #expect(message.senderAddress == "billing@example.com")
+        #expect(message.subject == "Your receipt ☕")
+        #expect(message.lines == ["Amount paid", "$8.00"])
+    }
+}

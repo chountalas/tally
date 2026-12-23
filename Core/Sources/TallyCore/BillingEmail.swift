@@ -1,0 +1,316 @@
+import Foundation
+
+/// What one email says about a subscription.
+public struct BillingEvent: Sendable, Identifiable, Equatable, Codable {
+    public enum Kind: String, Sendable, Codable {
+        case charge, renewalNotice, started, trial, canceled, priceChange, paymentFailed
+    }
+
+    public var id: String
+    public var day: Day
+    public var kind: Kind
+    public var merchant: String
+    public var serviceID: String?
+    public var plan: String?
+    public var amount: Decimal?
+    public var oldAmount: Decimal?
+    public var currency: String?
+    public var cadence: Cadence?
+    /// Renewal day, trial end, or last day of access after cancelling.
+    public var effectiveDay: Day?
+    /// The email itself says this bills again, rather than being a plain receipt.
+    public var provesRecurring: Bool
+    public var subject: String
+}
+
+/// Reads billing emails with rules, not a model, so results are repeatable and
+/// nothing leaves the device.
+public struct BillingEmailParser: Sendable {
+    let catalog: ServiceCatalog
+
+    public init(catalog: ServiceCatalog = .standard) {
+        self.catalog = catalog
+    }
+
+    public func events(in message: MIMEMessage) -> [BillingEvent] {
+        guard let date = message.date else { return [] }
+        let day = Day(date)
+        let subject = message.subject
+        let domain = message.senderAddress.split(separator: "@").last.map(String.init) ?? ""
+        // People discuss invoices; companies send them.
+        guard Self.personalDomains.contains(domain) == false, subject.firstMatch(of: /^(re|fwd?):/.ignoresCase()) == nil else { return [] }
+        guard Self.ignoredSenders.contains(where: { message.senderAddress.contains($0) }) == false else { return [] }
+
+        let lines = Array(message.lines.prefix(160))
+        let text = ([subject] + lines).joined(separator: "\n").lowercased()
+        if domain.hasSuffix("apple.com") { return appleEvents(subject: subject, lines: lines, text: text, day: day, id: message.messageID) }
+
+        guard let kind = kind(subject: subject.lowercased(), text: text, isKnownBiller: isBiller(domain)) else { return [] }
+        let words = Self.recurringWords.filter { text.contains($0) }
+        let period = Self.billingPeriod(in: lines)
+        let money = Self.amount(in: lines, kind: kind)
+        let effective = Self.effectiveDay(in: [subject] + lines, kind: kind, sent: day)
+        let merchant = merchant(message: message, subject: subject, lines: lines, domain: domain)
+        guard merchant.name.isEmpty == false else { return [] }
+
+        var cadence = Self.cadence(in: text, subject: subject.lowercased()) ?? period
+        if cadence == nil, kind == .charge, let effective { cadence = Cadence.nearest(toDays: effective - day) }
+        let proves = kind != .charge || period != nil || words.isEmpty == false && (effective != nil || words.count >= 2 || subject.lowercased().contains("subscri"))
+
+        return [BillingEvent(
+            id: message.messageID,
+            day: day,
+            kind: kind,
+            merchant: merchant.name,
+            serviceID: merchant.service?.id,
+            plan: Self.plan(in: lines, subject: subject, merchant: merchant.name),
+            amount: money?.new,
+            oldAmount: money?.old,
+            currency: money?.currency,
+            cadence: cadence,
+            effectiveDay: effective,
+            provesRecurring: proves,
+            subject: subject
+        )]
+    }
+
+    // MARK: Kind
+
+    private func kind(subject: String, text: String, isKnownBiller: Bool) -> BillingEvent.Kind? {
+        for (kind, phrases) in Self.subjectRules where phrases.contains(where: subject.contains) {
+            // "Special offer: your renewal" is an advert wherever it came from.
+            if kind != .priceChange, Self.promotional.contains(where: subject.contains) { return nil }
+            return kind
+        }
+        if Self.promotional.contains(where: subject.contains) { return nil }
+        // A vague subject ("Thanks, Sam!") needs the body to be a real receipt.
+        let head = String(text.prefix(1800))
+        guard isKnownBiller || head.contains("receipt") || head.contains("invoice") || head.contains("subscription") else { return nil }
+        for (kind, phrases) in Self.bodyRules where phrases.contains(where: head.contains) { return kind }
+        return nil
+    }
+
+    private func isBiller(_ domain: String) -> Bool {
+        Self.platforms.contains { domain.hasSuffix($0) } || catalog.service(domain: domain) != nil
+    }
+
+    private static let subjectRules: [(BillingEvent.Kind, [String])] = [
+        (.canceled, [
+            "will not renew", "won't renew", "has been cancel", "been canceled", "been cancelled", "subscription cancel", "membership cancel",
+            "cancellation", "is expiring", "has expired", "has ended", "subscription ended", "you've canceled", "you've cancelled", "you canceled", "you cancelled",
+            "sorry to see you go", "auto-renewal turned off", "auto-renew is off"
+        ]),
+        (.priceChange, ["price increase", "price change", "price is changing", "price is going up", "price update", "plan price", "new price", "changes to your subscription price", "pricing change"]),
+        (.trial, ["trial is ending", "trial ends", "trial will end", "trial has started", "trial started", "trial is about", "free trial", "trial expires", "your trial", "trial period"]),
+        (.paymentFailed, [
+            "payment failed", "failed payment", "payment was unsuccessful", "unsuccessful payment", "couldn't process your payment", "could not process your payment",
+            "problem with your subscription payment", "payment declined", "unable to process your payment", "update your payment", "payment is past due", "trouble processing your payment"
+        ]),
+        (.renewalNotice, [
+            "will renew", "renew soon", "renewing soon", "is renewing", "renews soon", "renews on", "renews in", "automatically renew", "auto-renew", "upcoming renewal", "renewal notice",
+            "renewal reminder", "subscription renewal", "upcoming subscription", "soon be charged", "upcoming charge", "upcoming payment", "upcoming invoice", "next order", "subscription management reminder",
+            "membership renewal", "upcoming order"
+        ]),
+        (.started, [
+            "subscription is confirmed", "subscription confirmed", "subscription confirmation", "thanks for subscribing", "thank you for subscribing", "subscription was accepted", "subscription created",
+            "subscription has started", "you're subscribed", "you are subscribed", "subscription is active", "subscription activated", "subscription has been resumed", "membership is active", "welcome to your membership"
+        ]),
+        (.charge, [
+            "receipt", "invoice", "payment confirmation", "payment received", "payment successful", "successful payment", "has been renewed", "was renewed", "have been renewed", "thanks for your payment",
+            "thank you for your payment", "subscription charge", "charge is confirmed", "your payment to", "you sent a payment", "automatic payment", "billing statement", "payment processed", "order confirmation"
+        ])
+    ]
+
+    private static let bodyRules: [(BillingEvent.Kind, [String])] = [
+        (.canceled, ["your subscription has been cancel", "subscription will not renew", "you will not be charged again", "we've canceled your", "we've cancelled your"]),
+        (.trial, ["free trial has started", "your free trial ends", "your trial ends", "trial will end on"]),
+        (.renewalNotice, ["will automatically renew on", "will renew on", "will be charged on", "your next subscription order"]),
+        (.charge, ["amount paid", "you paid", "payment receipt", "receipt number", "receipt #", "invoice number", "total charged", "has been renewed", "we charged your"])
+    ]
+
+    private static let promotional = [
+        "% off", "% discount", "save up to", "deal", "last chance", "special offer", "limited time", "introducing", "black friday", "cyber monday", "gift card", "expires tomorrow", "amex offer",
+        "webinar", "newsletter subscription", "refund", "upgrade to", "win back", "come back", "finish your", "finish setting", " viewed ", " commented", " mentioned you", " shared "
+    ]
+
+    private static let recurringWords = [
+        "subscription", "renews", "renewal", "renew on", "auto-renew", "automatically renew", "next billing", "next payment", "next charge", "billing period", "per month", "/month", "/mo", "per year", "/year", "/yr",
+        "membership", "monthly plan", "annual plan", "yearly plan", "billed monthly", "billed annually", "recurring", "cancel anytime"
+    ]
+
+    private static let personalDomains: Set<String> = [
+        "gmail.com", "googlemail.com", "icloud.com", "me.com", "mac.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "proton.me", "protonmail.com", "aol.com", "fastmail.com", "hey.com"
+    ]
+
+    // QuickBooks relays invoices from tradespeople, not its own bills.
+    private static let ignoredSenders = ["notifications@github.com", "@notification.intuit.com", "calendar-notification@google.com", "noreply@medium.com", "@reply.", "jobalerts"]
+    static let platforms = [
+        "stripe.com", "paddle.com", "paddle.net", "lemonsqueezy.com", "lemonsqueezy-mail.com", "fastspring.com", "gumroad.com", "paypal.com", "recurly.com", "chargebee.com", "skio.com",
+        "sealsubscriptions-email.com", "rechargepayments.com", "rechargeapps.com", "shopifyemail.com", "googleplay-noreply@google.com", "polar.sh", "creem.io", "square.com", "squareup.com", "mercurypay.com"
+    ]
+
+    // MARK: Merchant
+
+    private func merchant(message: MIMEMessage, subject: String, lines: [String], domain: String) -> (name: String, service: Service?) {
+        let isPlatform = Self.platforms.contains { domain.hasSuffix($0) }
+        let sender = isPlatform ? nil : catalog.service(domain: domain)
+        if let sender, sender.kind != .mixed { return (sender.name, sender) }
+        // Google, Microsoft and Amazon bill for many products from one address.
+        if Self.multiProductDomains.contains(where: { domain == $0 || domain.hasSuffix("." + $0) }), let service = resolved(subject).service {
+            return (service.name, service)
+        }
+        if let name = Self.merchantName(in: subject) { return resolved(name) }
+        if let sender { return (sender.name, sender) }
+        if let name = Self.merchantName(in: lines.prefix(40).joined(separator: " ")) { return resolved(name) }
+
+        let senderName = Self.tidy(message.senderName)
+        let isPlatformName = isPlatform && Self.platforms.contains { platform in
+            senderName.lowercased().replacing(" ", with: "").contains(platform.split(separator: ".")[0].prefix(6))
+        }
+        if Self.isPlausible(senderName), isPlatformName == false { return resolved(senderName) }
+        if isPlatform { return ("", nil) }
+        let label = domain.split(separator: ".").dropLast().last.map(String.init) ?? domain
+        return resolved(label.prefix(1).uppercased() + label.dropFirst())
+    }
+
+    private static func merchantName(in text: String) -> String? {
+        for pattern in merchantPatterns {
+            guard let raw = text.firstMatch(of: pattern)?.output[1].substring else { continue }
+            let name = tidy(String(raw))
+            if isPlausible(name) { return name }
+        }
+        return nil
+    }
+
+    private static func isPlausible(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        guard name.count >= 2 || name == "X", genericNames.contains(lower) == false else { return false }
+        return [" is ", " are ", "receipt", "your ", "invoice", "@"].contains(where: lower.contains) == false
+    }
+
+    private static let multiProductDomains = ["google.com", "microsoft.com", "amazon.com", "amazon.ca", "amazon.co.uk"]
+
+    private func resolved(_ name: String) -> (name: String, service: Service?) {
+        guard let service = catalog.service(named: name), service.kind != .spending, service.isGeneric == false else { return (name, nil) }
+        return (service.name, service)
+    }
+
+    nonisolated(unsafe) private static let merchantPatterns: [Regex<AnyRegexOutput>] = [
+        #"(?i)receipt from (.{1,60}?)(?:\s*(?:#|\[#|\.$|$| - | paid))"#,
+        #"(?i)your subscription to (.{2,60}?) (?:has been|will|is|was)"#,
+        #"(?i)friendly reminder that (?:your )?(.{2,60}?) subscription"#,
+        #"(?i)continue your (.{2,60}?) subscription"#,
+        #"(?i)(?:payment of .{3,20} to|payment to|paid to|automatic payment to) (.{2,60}?)(?:\.|$| was| has| on )"#,
+        #"(?i)^your (.{2,60}?) (?:subscription )?(?:receipt|invoice|payment receipt)"#,
+        #"(?i)^your (.{2,60}?) (?:subscription|membership|plan|trial|free trial)\b"#,
+        #"(?i)invoice from (.{2,60}?)(?:\s*(?:#|\[#|$| - |\())"#,
+        #"(?i)subscription (?:charge is confirmed )?from (.{2,60}?)(?:$|[.!])"#,
+        #"(?i)thank(?:s| you) for (?:subscribing to|choosing|your payment to) (.{2,60}?)(?:$|[.!,])"#
+    ].compactMap { try? Regex($0) }
+
+    private static let genericNames: Set<String> = [
+        "", "billing", "support", "no-reply", "noreply", "info", "team", "help", "hello", "invoice", "receipts", "orders", "new", "upcoming", "monthly", "annual", "free", "premium", "current", "next", "order", "payment",
+        "latest", "notifications", "accounts", "account", "customer service", "paid", "purchase", "your"
+    ]
+
+    static func tidy(_ raw: String) -> String {
+        var name = raw.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'“”.,:;!-–—[]"))
+        if let match = name.firstMatch(of: /\((?:dba|formerly)\s+([^)]+)\)/.ignoresCase()) { name = String(match.1) }
+        name = name.replacing(/\s*\(.*?\)/, with: "")
+        name = name.replacing(/[,]?\s+(inc|llc|ltd|pbc|gmbh|b\.?v|corp|co|limited|s\.a|ab|oy|pty ltd)\.?$/.ignoresCase(), with: "")
+        name = name.replacing(/\s+(billing|support|team|receipts?|payments?|accounts?|customer (care|service)|notifications?|membership|memberships)$/.ignoresCase(), with: "")
+        name = name.replacing(/^(the team at|team|from)\s+/.ignoresCase(), with: "")
+        name = String(String.UnicodeScalarView(name.unicodeScalars.filter { $0.properties.isEmojiPresentation == false }))
+        name = name.trimmingCharacters(in: CharacterSet(charactersIn: " ,.-–—"))
+        // Shouted names read badly next to the rest of the list.
+        if name.count > 4, name == name.uppercased(), name.contains(where: \.isLetter) { name = name.capitalized }
+        return name
+    }
+
+    private static func plan(in lines: [String], subject: String, merchant: String) -> String? {
+        let body = lines.prefix(40).joined(separator: " ")
+        for pattern in planPatterns {
+            guard let raw = body.firstMatch(of: pattern)?.output[1].substring else { continue }
+            let plan = tidy(String(raw))
+            if plan.count >= 2, plan.count <= 48, plan.lowercased() != merchant.lowercased() { return plan }
+        }
+        return nil
+    }
+
+    nonisolated(unsafe) private static let planPatterns: [Regex<AnyRegexOutput>] = [
+        #"(?i)subscription for (.{2,48}?) will"#, #"(?i)\bplan:\s*(.{2,40}?)(?:\s{2}|$| amount| price| next| billing| total)"#
+    ].compactMap { try? Regex($0) }
+
+    // MARK: Apple
+
+    /// Apple lists each item as a block that ends in `Renews <date>` and a price.
+    private func appleEvents(subject: String, lines: [String], text: String, day: Day, id: String) -> [BillingEvent] {
+        let lowerSubject = subject.lowercased()
+        let kind: BillingEvent.Kind
+        if lowerSubject.contains("price increase") || lowerSubject.contains("price change") {
+            kind = .priceChange
+        } else if lowerSubject.contains("expiring") || lowerSubject.contains("cancel") || lowerSubject.contains("expired") {
+            kind = .canceled
+        } else if lowerSubject.contains("confirmed") {
+            kind = .started
+        } else if lowerSubject.contains("renew") {
+            kind = .renewalNotice
+        } else if lowerSubject.contains("receipt") || lowerSubject.contains("invoice") {
+            kind = .charge
+        } else {
+            return []
+        }
+
+        var events: [BillingEvent] = []
+        var blockStart = 0
+        for (index, line) in lines.enumerated() {
+            let lower = line.lowercased()
+            if lower.hasSuffix(":") || lower.contains("@") || lower.contains("apple account") || lower.contains("order id") || lower.contains("document") || Self.appleHeadings.contains(lower) {
+                blockStart = index + 1
+                continue
+            }
+            let isDateLine = lower.hasPrefix("renews") || lower.hasPrefix("expires") || lower.hasPrefix("starting") || lower.hasPrefix("renewal date") || lower.hasPrefix("se renouvelle")
+            guard isDateLine, index > blockStart else { continue }
+            let block = lines[blockStart..<index].filter { Self.money(in: $0).isEmpty && Self.day(in: $0) == nil }
+            guard let title = block.first else { continue }
+            let nearby = lines[blockStart..<min(lines.count, index + 5)].joined(separator: "\n")
+            let amounts = Self.money(in: nearby)
+            let app = Self.tidy(String(title.split(separator: /\s[-–—:|]\s|:\s|-(?=[A-Z])/, maxSplits: 1).first ?? title[...]))
+            let detail = block.dropFirst().last
+            let service = resolved(app).service ?? detail.flatMap { resolved($0).service }
+            let effective = Self.day(in: line) ?? (index + 1 < lines.count ? Self.day(in: lines[index + 1]) : nil)
+            var new = amounts.first
+            var old: Decimal?
+            if kind == .priceChange, amounts.count >= 2 {
+                let marksOldFirst = nearby.lowercased().range(of: "old").map { oldRange in
+                    nearby.lowercased().range(of: "new").map { oldRange.lowerBound < $0.lowerBound } ?? false
+                } ?? false
+                new = marksOldFirst ? amounts[1] : amounts[0]
+                old = marksOldFirst ? amounts[0].value : amounts[1].value
+            }
+            let trial = nearby.lowercased().contains("free trial") || nearby.lowercased().contains("trial")
+            events.append(BillingEvent(
+                id: events.isEmpty ? id : "\(id)#\(events.count)",
+                day: day,
+                kind: trial && kind != .canceled && kind != .priceChange ? .trial : kind,
+                merchant: service?.name ?? app,
+                serviceID: service?.id,
+                plan: detail.map { $0.replacing(/\s*\([^)]*\)$/, with: "") },
+                amount: new?.value,
+                oldAmount: old,
+                currency: new?.currency,
+                cadence: Self.cadence(in: nearby.lowercased(), subject: "") ?? (kind == .charge ? effective.flatMap { Cadence.nearest(toDays: $0 - day) } : nil),
+                effectiveDay: effective,
+                provesRecurring: true,
+                subject: subject
+            ))
+            blockStart = index + 1
+        }
+        return events
+    }
+
+    private static let appleHeadings: Set<String> = [
+        "receipt", "invoice", "app store", "subscriptions", "subscription confirmed", "subscription renewal", "subscription expiring", "subscription price increase", "your subscription is confirmed",
+        "apple", "billing and payment", "apps", "apple services"
+    ]
+}
