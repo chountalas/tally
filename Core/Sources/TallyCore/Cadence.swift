@@ -61,7 +61,9 @@ public enum Cadence: String, CaseIterable, Sendable, Codable {
 
     /// The first due day on or after `today`, keeping the billing day.
     public func upcoming(after last: Day, onOrAfter today: Day, anchor: Int? = nil) -> Day {
-        var count = max(1, (today - last) / approximateDays - 1)
+        // Longest possible period, so the estimate always starts early.
+        let longest = months.map { $0 * 31 } ?? approximateDays
+        var count = max(1, (today - last) / longest)
         while next(after: last, count: count, anchor: anchor) < today { count += 1 }
         return next(after: last, count: count, anchor: anchor)
     }
