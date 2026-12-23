@@ -37,9 +37,8 @@ public enum StatementReader {
     public static func read(_ data: Data) throws -> Statement {
         guard data.count <= mostBytes else { throw Failure.tooLarge }
         if data.starts(with: [0x50, 0x4B, 0x03, 0x04]) {
-            let sheets = try Workbook.sheets(in: data)
-            for rows in sheets { if let statement = try? read(rows: rows) { return statement } }
-            throw Failure.notAStatement
+            guard let statement = try Workbook.firstSheet(in: data, read: { try? read(rows: $0) }) else { throw Failure.notAStatement }
+            return statement
         }
         let text = decode(data)
         if text.range(of: "<OFX>", options: .caseInsensitive) != nil { return try readOFX(text) }
@@ -86,7 +85,7 @@ public enum StatementReader {
             charge(
                 day: item.day, amount: item.isSigned == false && flips ? -item.amount : item.amount,
                 currency: layout.currency(in: item.row, style: amounts), descriptor: layout.descriptor(in: item.row), memo: layout.memo(in: item.row),
-                category: layout.category.map { cell(item.row, $0) }, account: layout.account.map { cell(item.row, $0) } ?? "", counts: &counts
+                category: layout.category.map { cell(item.row, $0) }, account: layout.account.map { masked(cell(item.row, $0)) } ?? "", counts: &counts
             )
         }
         return statement
@@ -105,6 +104,14 @@ public enum StatementReader {
 
     static func cell(_ row: [String], _ index: Int) -> String {
         row.indices.contains(index) ? row[index].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+
+    /// "Visa 4500 1234 5678 9010" becomes "Visa •••• 9010". Tally only needs to
+    /// tell accounts apart.
+    static func masked(_ account: String) -> String {
+        guard account.count(where: \.isNumber) > 4 else { return account }
+        let name = account.split { $0.isLetter == false }.joined(separator: " ")
+        return "\(name.isEmpty ? "" : name + " ")•••• \(String(account.filter(\.isNumber).suffix(4)))"
     }
 
     /// Two files that overlap give the same line the same id, so it counts once.
@@ -135,7 +142,7 @@ public enum StatementReader {
             let value = PlainText.decodeEntities(String(piece[piece.index(after: end)...])).trimmingCharacters(in: .whitespacesAndNewlines)
             switch tag {
             case "CURDEF" where value.count == 3: currency = value.uppercased()
-            case "ACCTID": account = "•••• " + value.suffix(4)
+            case "ACCTID": account = masked(value)
             case "STMTTRN": item = [:]
             case "/STMTTRN":
                 guard let fields = item else { continue }

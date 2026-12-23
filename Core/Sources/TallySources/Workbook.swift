@@ -4,13 +4,17 @@ import Foundation
 /// Just enough of the Excel format to read a bank export: the text and numbers
 /// of each sheet. An `.xlsx` file is a zip of XML files.
 enum Workbook {
-    static func sheets(in data: Data) throws -> [[[String]]] {
-        let files = try ZipArchive(data: data)
+    /// Goes through the sheets until one makes sense to `read`.
+    static func firstSheet<Result>(in data: Data, read: ([[String]]) -> Result?) throws -> Result? {
+        var files = try ZipArchive(data: data)
         let shared = try files.contents(of: "xl/sharedStrings.xml").map { SharedStrings.read($0) } ?? []
-        let names = files.names.filter { $0.hasPrefix("xl/worksheets/") && $0.hasSuffix(".xml") }
-            .sorted { ($0.count, $0) < ($1.count, $1) }
+        let names = files.names.filter { $0.hasPrefix("xl/worksheets/") && $0.hasSuffix(".xml") }.sorted { ($0.count, $0) < ($1.count, $1) }
         guard names.isEmpty == false else { throw StatementReader.Failure.unreadable }
-        return try names.prefix(12).compactMap { try files.contents(of: $0).map { SheetReader.read($0, shared: shared) } }
+        for name in names.prefix(12) {
+            guard let sheet = try files.contents(of: name) else { continue }
+            if let result = read(try SheetReader.read(sheet, shared: shared)) { return result }
+        }
+        return nil
     }
 }
 
@@ -19,6 +23,8 @@ private struct ZipArchive {
 
     private let bytes: [UInt8]
     private var entries: [String: Entry] = [:]
+    /// Unpacked bytes still allowed. A small file can claim to hold gigabytes.
+    private var allowance = 150_000_000
     var names: [String] { Array(entries.keys) }
 
     /// Reads the directory at the end of the file. Every number comes from the
@@ -42,9 +48,10 @@ private struct ZipArchive {
         return (0..<length).reduce(0) { $0 | Int(bytes[start + $1]) << (8 * $1) }
     }
 
-    func contents(of name: String) throws -> Data? {
+    mutating func contents(of name: String) throws -> Data? {
         guard let entry = entries[name] else { return nil }
-        guard entry.size <= 200_000_000 else { throw StatementReader.Failure.tooLarge }
+        guard entry.size <= allowance, entry.packed <= allowance else { throw StatementReader.Failure.tooLarge }
+        allowance -= max(entry.size, entry.packed)
         guard number(entry.offset, 4) == 0x0403_4B50, let nameLength = number(entry.offset + 26, 2), let extra = number(entry.offset + 28, 2) else {
             throw StatementReader.Failure.unreadable
         }
@@ -103,6 +110,8 @@ private final class SharedStrings: NSObject, XMLParserDelegate {
 }
 
 private final class SheetReader: NSObject, XMLParserDelegate {
+    private static let mostCells = 5_000_000
+    private var cells = 0
     private let shared: [String]
     private var rows: [[String]] = []
     private var row: [String] = []
@@ -115,11 +124,12 @@ private final class SheetReader: NSObject, XMLParserDelegate {
         self.shared = shared
     }
 
-    static func read(_ data: Data, shared: [String]) -> [[String]] {
+    static func read(_ data: Data, shared: [String]) throws -> [[String]] {
         let reader = SheetReader(shared: shared)
         let parser = XMLParser(data: data)
         parser.delegate = reader
         parser.parse()
+        guard reader.cells <= mostCells else { throw StatementReader.Failure.tooLarge }
         return reader.rows
     }
 
@@ -152,6 +162,8 @@ private final class SheetReader: NSObject, XMLParserDelegate {
         case "v", "t": isInValue = false
         case "c":
             guard column < 200 else { return }
+            cells += max(1, column - row.count + 1)
+            guard cells <= Self.mostCells else { return parser.abortParsing() }
             while row.count < column { row.append("") }
             row.append(isShared ? Int(value).flatMap { shared.indices.contains($0) ? shared[$0] : nil } ?? "" : value)
         case "row": rows.append(row)

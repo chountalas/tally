@@ -101,6 +101,11 @@ struct StatementReaderTests {
         #expect(charges.first?.account == "•••• 6789")
     }
 
+    @Test func keepsOnlyTheEndOfAnAccountNumber() throws {
+        let charges = try read("Date,Description,Amount,Account Number\n2026-01-03,NETFLIX,-1.00,4500 1234 5678 9010\n2026-01-04,HULU,-1.00,Joint 22\n")
+        #expect(charges.map(\.account) == ["•••• 9010", "Joint 22"])
+    }
+
     @Test func refusesFilesThatAreNotStatements() {
         #expect(throws: StatementReader.Failure.empty) { try read("") }
         #expect(throws: StatementReader.Failure.notAStatement) { try read("Name,Email\nA,b@example.com\n") }

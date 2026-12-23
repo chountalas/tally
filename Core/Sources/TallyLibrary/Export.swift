@@ -29,7 +29,7 @@ public extension Library {
     }
 
     private static func calendarText(_ text: String) -> String {
-        text.replacing("\\", with: "\\\\").replacing(";", with: "\\;").replacing(",", with: "\\,").replacing("\n", with: " ")
+        text.onOneLine.replacing("\\", with: "\\\\").replacing(";", with: "\\;").replacing(",", with: "\\,")
     }
 
     /// The whole list as a spreadsheet.
@@ -46,8 +46,22 @@ public extension Library {
 
     /// Quotes a cell, and stops names that start like a formula from running as one.
     private static func spreadsheetCell(_ text: String) -> String {
-        let safe = text.first.map { "=+-@\t".contains($0) } == true ? "'" + text : text
-        return safe.contains { ",\"\n\r".contains($0) } ? "\"\(safe.replacing("\"", with: "\"\""))\"" : safe
+        let line = text.onOneLine
+        let safe = line.first.map { "=+-@".contains($0) } == true ? "'" + line : line
+        return "\"\(safe.replacing("\"", with: "\"\""))\""
+    }
+}
+
+private extension String {
+    /// Names come from emails and bank files. A line break or control character
+    /// in one must not start a new row or calendar entry.
+    var onOneLine: String {
+        String(String.UnicodeScalarView(unicodeScalars.map { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator: " "
+            default: scalar
+            }
+        })).trimmingCharacters(in: .whitespaces)
     }
 }
 

@@ -35,6 +35,8 @@ public struct Library: Codable, Sendable, Equatable {
         /// Days before a charge to send a reminder. `nil` turns reminders off.
         public var reminderDays: Int? = 2
         public var remindsAboutBills = false
+        /// Send names Tally doesn't know to Claude, with the person's own key.
+        public var asksClaude = false
 
         public init() {}
     }
@@ -61,9 +63,9 @@ public struct Library: Codable, Sendable, Equatable {
         sources.append(source)
     }
 
-    public mutating func removeSource(_ id: UUID, today: Day = .today()) {
+    /// Its subscriptions go the next time findings are applied.
+    public mutating func removeSource(_ id: UUID) {
         sources.removeAll { $0.id == id }
-        refresh(today: today)
     }
 
     public mutating func updateSource(_ id: UUID, _ change: (inout Source) -> Void) {
@@ -163,9 +165,8 @@ public struct Library: Codable, Sendable, Equatable {
 
     // MARK: Decisions
 
-    public mutating func add(_ plan: Plan, today: Day = .today()) {
+    public mutating func add(_ plan: Plan) {
         plans.append(plan)
-        refresh(today: today)
     }
 
     public mutating func update(_ id: UUID, _ change: (inout Plan) -> Void) {

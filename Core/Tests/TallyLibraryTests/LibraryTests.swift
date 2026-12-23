@@ -45,8 +45,9 @@ struct LibraryTests {
 
     @Test func removingASourceRemovesWhatItFoundButNotYourOwnEntries() {
         var (library, source) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
-        library.add(Plan(name: "Pottery studio", amount: 80, currency: "USD", cadence: .monthly, nextDay: Day(2026, 6, 20), category: "Other", added: today), today: today)
-        library.removeSource(source, today: today)
+        library.add(Plan(name: "Pottery studio", amount: 80, currency: "USD", cadence: .monthly, nextDay: Day(2026, 6, 20), category: "Other", added: today))
+        library.removeSource(source)
+        library.refresh(today: today)
         #expect(library.plans.map(\.name) == ["Pottery studio"])
     }
 
@@ -63,7 +64,7 @@ struct LibraryTests {
 
     @Test func aHandTypedPlanIsNotDoubledWhenTheBankConfirmsIt() throws {
         var (library, source) = library([])
-        library.add(Plan(name: "Netflix", amount: 17, currency: "USD", cadence: .monthly, nextDay: Day(2026, 7, 3), category: "Streaming", added: today), today: today)
+        library.add(Plan(name: "Netflix", amount: 17, currency: "USD", cadence: .monthly, nextDay: Day(2026, 7, 3), category: "Streaming", added: today))
         library.record(charges: monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"), from: source, today: today)
         #expect(library.plans.count == 1)
         #expect(library.plans.first?.isManual == false)
