@@ -68,7 +68,9 @@ public struct MIMEMessage: Sendable {
             var isPastVerdicts = false
             var current: String?
             let text = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1) ?? ""
-            for line in text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
+            // Only real line breaks: Swift also counts U+2028 and friends, which
+            // would let a sender start a header in the middle of another.
+            for line in text.split(omittingEmptySubsequences: true, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }) {
                 if line.first == " " || line.first == "\t" {
                     let more = " " + line.trimmingCharacters(in: .whitespaces)
                     if current == Self.verdictHeader { verdicts[verdicts.count - 1] += more } else if let current { headers[current, default: ""] += more }
@@ -80,6 +82,10 @@ public struct MIMEMessage: Sendable {
                     if name == Self.verdictHeader, isPastVerdicts == false {
                         verdicts.append(value)
                         current = name
+                    } else if name == "from", headers[name] != nil {
+                        // Mail apps disagree about which of two senders to show.
+                        headers[name] = ""
+                        current = nil
                     } else if headers[name] == nil {
                         headers[name] = value
                         current = name
@@ -236,23 +242,61 @@ public struct MIMEMessage: Sendable {
     /// Reads the verdict the receiving server wrote: DMARC passed, or a DKIM
     /// signature by the sender's own domain did.
     static func passesAuthentication(_ headers: [String], sender: String, trustedServer: String) -> Bool {
-        let headers = headers.map { $0.lowercased() }
-        func isTrusted(_ header: String) -> Bool {
-            let server = header.prefix { $0 != ";" && $0 != " " }
-            return server == trustedServer || server.hasSuffix("." + trustedServer)
+        guard let domain = sender.split(separator: "@").last.map(String.init) else { return false }
+        func covers(_ other: String?) -> Bool {
+            guard let other else { return false }
+            return domain == other || domain.hasSuffix("." + other) || other.hasSuffix("." + domain)
         }
-        guard let first = headers.first, isTrusted(first), let domain = sender.split(separator: "@").last else { return false }
+        let verdicts = headers.map(Verdict.init)
+        guard let first = verdicts.first, first.isFrom(trustedServer) else { return false }
         // iCloud writes one header per check (`dmarc.icloud.com; dmarc=pass`).
-        // Everyone else writes one in all, so a second is not to be believed.
-        let own = trustedServer == "icloud.com" ? headers.filter(isTrusted) : [first]
-        switch own.first(where: { $0.contains("dmarc=") })?.firstMatch(of: /dmarc=([a-z]+)/)?.1 {
-        case "pass": return true
-        case "fail": return false
-        default: break
+        // Everyone else writes a single header.
+        let own = trustedServer == "icloud.com" ? verdicts.filter { $0.isFrom(trustedServer) } : [first]
+        let dmarc = own.flatMap { $0.results(for: "dmarc") }
+        // Two verdicts mean the sender planted one of them.
+        guard dmarc.count <= 1 else { return false }
+        if let result = dmarc.first, result.value == "pass" || result.value == "fail" {
+            return result.value == "pass" && covers(result.property("header.from"))
         }
-        return first.split(separator: ";").contains { result in
-            guard result.contains("dkim=pass"), let signer = result.firstMatch(of: /header\.(?:i|d)=(?:[^@\s]*@)?([a-z0-9.-]+)/)?.1 else { return false }
-            return domain == signer || domain.hasSuffix("." + signer) || signer.hasSuffix("." + domain)
+        return first.results(for: "dkim").contains { result in
+            result.value == "pass" && covers((result.property("header.d") ?? result.property("header.i"))?.split(separator: "@").last.map(String.init))
+        }
+    }
+
+    /// One `Authentication-Results` header, split the way RFC 8601 lays it out.
+    /// Loose searching would let a sender hide `dmarc=pass` inside an address.
+    private struct Verdict {
+        struct Result {
+            let value: Substring
+            let properties: [Substring]
+
+            func property(_ name: String) -> String? {
+                properties.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) }
+            }
+        }
+
+        let server: Substring
+        private let parts: [[Substring]]
+
+        init(_ header: String) {
+            // Comments and quoted values can hold anything the sender likes.
+            var text = header.lowercased().replacing(/"(?:[^"\\]|\\.)*"/, with: "")
+            while let comment = text.firstRange(of: /\([^()]*\)/) { text.removeSubrange(comment) }
+            let sections = text.split(separator: ";").map { $0.replacing(/\s*=\s*/, with: "=").split(separator: " ") }
+            server = sections.first?.first ?? ""
+            parts = Array(sections.dropFirst())
+        }
+
+        func isFrom(_ owner: String) -> Bool {
+            server == owner || server.hasSuffix("." + owner)
+        }
+
+        /// Only a result that opens its section counts.
+        func results(for method: String) -> [Result] {
+            parts.compactMap { words in
+                guard let first = words.first, first.hasPrefix(method + "=") else { return nil }
+                return Result(value: first.dropFirst(method.count + 1), properties: Array(words.dropFirst()))
+            }
         }
     }
 

@@ -46,7 +46,11 @@ struct BillingEmailTests {
         #expect(passes("mx.example.com; spf=pass", "mx.example.com; dmarc=pass header.from=netflix.com") == false)
         // iCloud splits its verdict across headers; the topmost DMARC one is final.
         #expect(passes("bimi.icloud.com; bimi=none", "dmarc.icloud.com; dmarc=pass header.from=netflix.com", from: "icloud.com"))
-        #expect(passes("dmarc.icloud.com; dmarc=fail", "dmarc.icloud.com; dmarc=pass", from: "icloud.com") == false)
+        #expect(passes("dmarc.icloud.com; dmarc=none", "dmarc.icloud.com; dmarc=pass header.from=netflix.com", from: "icloud.com") == false)
+        // A verdict tucked inside an address or a comment is the sender's own.
+        #expect(passes("mx.example.com; spf=pass smtp.mailfrom=\"dmarc=pass header.from=netflix.com\"@attacker.example; dmarc=fail header.from=netflix.com") == false)
+        #expect(passes("mx.example.com; spf=pass (x; dmarc=pass header.from=netflix.com) smtp.mailfrom=a@b.example") == false)
+        #expect(passes("mx.example.com; dmarc=pass header.from=attacker.example") == false)
     }
 
     /// PayPal will deliver an invoice in anybody's name.
