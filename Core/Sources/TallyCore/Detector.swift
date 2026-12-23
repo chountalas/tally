@@ -186,7 +186,7 @@ private struct ReceiptIndex {
     func match(_ charge: Charge, descriptor: Descriptor, isOpaque: Bool) -> BillingEvent? {
         let candidates = (byAmount[charge.amount] ?? []).filter { email in
             let due = email.kind == .renewalNotice ? email.effectiveDay ?? email.day : email.day
-            return (-3...6).contains(charge.day - due)
+            return (-3...6).contains(charge.day - due) && (email.currency ?? charge.currency) == charge.currency
         }
         if isOpaque || descriptor.processor == .paypal { return candidates.count == 1 ? candidates[0] : nil }
         let words = Set(descriptor.key.split(separator: " "))

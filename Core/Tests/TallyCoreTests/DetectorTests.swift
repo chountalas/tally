@@ -92,4 +92,25 @@ struct DetectorTests {
         #expect(netflix.status == .active)
         #expect(netflix.amount == Decimal(string: "17.99"))
     }
+
+    /// Saved decisions are keyed by id, so older history must not move them.
+    @Test func olderHistoryKeepsEachPlansIdentity() {
+        let personal = monthly(4, ending: Day(2026, 6, 2), "20.00", "CLAUDE.AI SUBSCRIPTION")
+        let work = monthly(4, ending: Day(2026, 6, 13), "100.00", "CLAUDE.AI SUBSCRIPTION")
+        let older = charge(Day(2026, 2, 13), "100.00", "CLAUDE.AI SUBSCRIPTION")
+        let ids = { (result: DetectionResult) in Dictionary(uniqueKeysWithValues: result.detections.map { ($0.amount, $0.id) }) }
+        #expect(ids(detect(personal + work)) == ids(detect(personal + work + [older])))
+    }
+
+    @Test func cancellingOnePlanLeavesTheOtherAlone() {
+        let personal = monthly(4, ending: Day(2026, 6, 2), "20.00", "CLAUDE.AI SUBSCRIPTION")
+        let work = monthly(4, ending: Day(2026, 6, 13), "100.00", "CLAUDE.AI SUBSCRIPTION")
+        let canceled = events(email(from: "billing@mail.anthropic.com", name: "Claude", "Your subscription has been canceled", on: Day(2026, 6, 14), [
+            "Your Work plan is cancelled.", "You have access until July 13, 2026."
+        ]))
+        #expect(canceled.count == 1)
+        let found = detect(personal + work, emails: canceled).detections
+        #expect(found.first { $0.amount == 20 }?.status == .active)
+        #expect(found.first { $0.amount == 100 }?.status == .ending)
+    }
 }

@@ -21,12 +21,39 @@ struct Judge {
         var patterns = PatternFinder.patterns(in: source, isKnownPlan: kind == .subscription)
         if kind == .subscription || kind == .bill { patterns = joinRestarts(patterns) }
 
-        var found = patterns.enumerated().compactMap { index, pattern in
-            detection(from: pattern, slot: index, isOnlyPattern: patterns.count == 1)
-        }
+        var found = patterns.compactMap(detection(from:))
         if found.isEmpty, let single = singleCharge(in: source) { found = [single] }
         if found.isEmpty, let fromEmail = emailOnly() { found = [fromEmail] }
-        return found.map(applyEmailState)
+        // Two plans billed the same day differ only by price.
+        let shared = Dictionary(grouping: found, by: \.id).filter { $0.value.count > 1 }.keys
+        for index in found.indices where shared.contains(found[index].id) { found[index].id += "-\(found[index].amount)" }
+        return found.map { detection in applyEmailState(detection, from: emails(about: detection, among: found)) }
+    }
+
+    /// Emails that concern this plan. With several plans at one company, an
+    /// email that can't be pinned to exactly one changes none of them.
+    private func emails(about plan: Detection, among plans: [Detection]) -> [BillingEvent] {
+        guard plans.count > 1 else { return group.emails }
+        return group.emails.filter { email in plans.filter { concerns(email, $0) }.map(\.id) == [plan.id] }
+    }
+
+    private func concerns(_ email: BillingEvent, _ plan: Detection) -> Bool {
+        if let amount = email.kind == .priceChange ? email.oldAmount ?? email.amount : email.amount {
+            let isCharged = group.charges.contains { plan.chargeIDs.contains($0.id) && $0.amount == amount && abs($0.day - email.day) <= 6 }
+            return isCharged || amount == plan.amount
+        }
+        guard let day = email.effectiveDay, let next = plan.nextDay else { return false }
+        return abs(day - next) <= 3
+    }
+
+    /// Built from what defines a plan, its schedule and billing day, so adding
+    /// older history never hands one plan's id to another.
+    private func planID(_ cadence: Cadence, billingDay: Int) -> String {
+        "\(group.key)|\(group.currency)|\(cadence.rawValue)-\(billingDay)"
+    }
+
+    private func planID(_ cadence: Cadence, on day: Day) -> String {
+        planID(cadence, billingDay: cadence.months == nil ? (day.number % 7 + 7) % 7 : day.components.day)
     }
 
     func skipReason() -> String? {
@@ -67,7 +94,7 @@ struct Judge {
         return result
     }
 
-    private func detection(from pattern: Pattern, slot: Int, isOnlyPattern: Bool) -> Detection? {
+    private func detection(from pattern: Pattern) -> Detection? {
         // Weekly therapy and fortnightly transfers repeat perfectly too.
         if hasIdentity == false, pattern.cadence == .weekly || pattern.cadence == .biweekly || pattern.last.value < 1 { return nil }
         let (score, reasons) = score(pattern)
@@ -83,7 +110,7 @@ struct Judge {
         let last = pattern.last
         let state = status(last: last, cadence: pattern.cadence, anchor: pattern.anchor)
         return Detection(
-            id: "\(group.key)|\(group.currency)|\(slot)",
+            id: pattern.anchor.map { planID(pattern.cadence, billingDay: $0) } ?? planID(pattern.cadence, on: last.day),
             name: displayName(for: pattern),
             plan: nil,
             serviceID: group.service?.id,
@@ -101,7 +128,7 @@ struct Judge {
             nextDay: state.next,
             priceChange: priceChange(in: pattern),
             chargeIDs: pattern.charges.map(\.id).filter { $0.hasPrefix(Self.emailPrefix) == false },
-            emailIDs: group.emails.map(\.id),
+            emailIDs: [],
             manageURL: manageURL
         )
     }
@@ -271,7 +298,7 @@ struct Judge {
         let isFresh = silence <= (cadence.approximateDays >= 180 ? 30 : 100)
         let next = due >= today ? due : cadence.upcoming(after: due, onOrAfter: today)
         return Detection(
-            id: "\(group.key)|\(group.currency)|0",
+            id: planID(cadence, on: due),
             name: group.name, plan: nil, serviceID: group.service?.id, category: category,
             verdict: amount > 0 && isFresh && latest.isSenderVerified ? .subscription : .unsure,
             status: isStale ? .ended : .active,
@@ -294,10 +321,11 @@ struct Judge {
 
     /// Emails state what charges can only imply: trials, cancellations, plan
     /// names, exact renewal days and price rises that haven't hit yet.
-    private func applyEmailState(_ original: Detection) -> Detection {
+    private func applyEmailState(_ original: Detection, from emails: [BillingEvent]) -> Detection {
         var detection = original
-        let events = group.emails.sorted { $0.day < $1.day }
+        let events = emails.sorted { $0.day < $1.day }
         guard events.isEmpty == false else { return detection }
+        detection.emailIDs = events.map(\.id)
 
         detection.plan = events.last { $0.plan != nil }?.plan
         if group.service == nil, let merchant = events.last?.merchant { detection.name = merchant }
@@ -318,7 +346,7 @@ struct Judge {
         }
         if let canceled = events.last(where: { $0.kind == .canceled }) {
             let resumed = events.contains { $0.day > canceled.day && ($0.kind == .charge || $0.kind == .started) }
-                || group.charges.contains { $0.day - canceled.day > 5 }
+                || group.charges.contains { $0.day - canceled.day > 5 && detection.chargeIDs.contains($0.id) }
             if resumed == false {
                 let until = canceled.effectiveDay ?? detection.nextDay ?? canceled.day
                 detection.status = until >= today ? .ending : .ended
@@ -390,11 +418,11 @@ struct Judge {
         verdict: Detection.Verdict, confidence: Double, reasons: [String]
     ) -> Detection {
         Detection(
-            id: "\(group.key)|\(group.currency)|0",
+            id: planID(cadence, on: last.day),
             name: group.name, plan: nil, serviceID: group.service?.id, category: category, verdict: verdict, status: state.status,
             confidence: confidence, reasons: reasons, amount: last.amount, isVariable: false, currency: group.currency, cadence: cadence,
             firstDay: all.map(\.day).min() ?? last.day, lastDay: last.day, nextDay: state.next, priceChange: nil,
-            chargeIDs: all.map(\.id).filter { $0.hasPrefix(Self.emailPrefix) == false }, emailIDs: group.emails.map(\.id), manageURL: manageURL
+            chargeIDs: all.map(\.id).filter { $0.hasPrefix(Self.emailPrefix) == false }, emailIDs: [], manageURL: manageURL
         )
     }
 }
