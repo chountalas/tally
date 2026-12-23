@@ -20,6 +20,10 @@ public struct BillingEvent: Sendable, Identifiable, Equatable, Codable {
     public var effectiveDay: Day?
     /// The email itself says this bills again, rather than being a plain receipt.
     public var provesRecurring: Bool
+    /// The sender's address belongs to the business it writes about. Anyone can
+    /// write "your subscription renews for $399", so an event without this may
+    /// raise a question but never adds or changes a subscription by itself.
+    public var isSenderVerified: Bool
     public var subject: String
 }
 
@@ -43,7 +47,7 @@ public struct BillingEmailParser: Sendable {
 
         let lines = Array(message.lines.prefix(160))
         let text = ([subject] + lines).joined(separator: "\n").lowercased()
-        if domain.hasSuffix("apple.com") { return appleEvents(subject: subject, lines: lines, text: text, day: day, id: message.messageID) }
+        if Self.domain(domain, belongsTo: "apple.com") { return appleEvents(subject: subject, lines: lines, text: text, day: day, id: message.messageID) }
 
         guard let kind = kind(subject: subject.lowercased(), text: text, isKnownBiller: isBiller(domain)) else { return [] }
         let words = Self.recurringWords.filter { text.contains($0) }
@@ -70,8 +74,35 @@ public struct BillingEmailParser: Sendable {
             cadence: cadence,
             effectiveDay: effective,
             provesRecurring: proves,
+            isSenderVerified: isVerified(domain: domain, merchant: merchant.name, service: merchant.service),
             subject: subject
         )]
+    }
+
+    // MARK: Sender
+
+    /// `billing.apple.com` belongs to `apple.com`; `pineapple.com` does not.
+    private static func domain(_ domain: String, belongsTo owner: String) -> Bool {
+        domain == owner || domain.hasSuffix("." + owner)
+    }
+
+    private static func isPlatform(_ domain: String) -> Bool {
+        platforms.contains { Self.domain(domain, belongsTo: $0) }
+    }
+
+    private static func isMultiProduct(_ domain: String) -> Bool {
+        multiProductDomains.contains { Self.domain(domain, belongsTo: $0) }
+    }
+
+    private func isVerified(domain: String, merchant: String, service: Service?) -> Bool {
+        if Self.isPlatform(domain) || Self.isMultiProduct(domain) { return true }
+        if let service { return service.domains.contains { Self.domain(domain, belongsTo: $0) } }
+        // A small shop has no brand to imitate; its own name in the domain will do.
+        let labels = domain.split(separator: ".").dropLast()
+        let owner = labels.last.map { $0.count <= 3 && labels.count > 1 ? labels[labels.endIndex - 2] : $0 } ?? ""
+        let name = merchant.lowercased().filter { $0.isLetter || $0.isNumber }
+        let label = owner.filter { $0.isLetter || $0.isNumber }
+        return min(name.count, label.count) >= 3 && (name.contains(label) || label.contains(name))
     }
 
     // MARK: Kind
@@ -91,7 +122,7 @@ public struct BillingEmailParser: Sendable {
     }
 
     private func isBiller(_ domain: String) -> Bool {
-        Self.platforms.contains { domain.hasSuffix($0) } || catalog.service(domain: domain) != nil
+        Self.isPlatform(domain) || catalog.service(domain: domain) != nil
     }
 
     private static let subjectRules: [(BillingEvent.Kind, [String])] = [
@@ -146,17 +177,17 @@ public struct BillingEmailParser: Sendable {
     private static let ignoredSenders = ["notifications@github.com", "@notification.intuit.com", "calendar-notification@google.com", "noreply@medium.com", "@reply.", "jobalerts"]
     static let platforms = [
         "stripe.com", "paddle.com", "paddle.net", "lemonsqueezy.com", "lemonsqueezy-mail.com", "fastspring.com", "gumroad.com", "paypal.com", "recurly.com", "chargebee.com", "skio.com",
-        "sealsubscriptions-email.com", "rechargepayments.com", "rechargeapps.com", "shopifyemail.com", "googleplay-noreply@google.com", "polar.sh", "creem.io", "square.com", "squareup.com", "mercurypay.com"
+        "sealsubscriptions-email.com", "rechargepayments.com", "rechargeapps.com", "shopifyemail.com", "polar.sh", "creem.io", "square.com", "squareup.com", "mercurypay.com"
     ]
 
     // MARK: Merchant
 
     private func merchant(message: MIMEMessage, subject: String, lines: [String], domain: String) -> (name: String, service: Service?) {
-        let isPlatform = Self.platforms.contains { domain.hasSuffix($0) }
+        let isPlatform = Self.isPlatform(domain)
         let sender = isPlatform ? nil : catalog.service(domain: domain)
         if let sender, sender.kind != .mixed { return (sender.name, sender) }
         // Google, Microsoft and Amazon bill for many products from one address.
-        if Self.multiProductDomains.contains(where: { domain == $0 || domain.hasSuffix("." + $0) }), let service = resolved(subject).service {
+        if Self.isMultiProduct(domain), let service = resolved(subject).service {
             return (service.name, service)
         }
         if let name = Self.merchantName(in: subject) { return resolved(name) }
@@ -302,6 +333,7 @@ public struct BillingEmailParser: Sendable {
                 cadence: Self.cadence(in: nearby.lowercased(), subject: "") ?? (kind == .charge ? effective.flatMap { Cadence.nearest(toDays: $0 - day) } : nil),
                 effectiveDay: effective,
                 provesRecurring: true,
+                isSenderVerified: true,
                 subject: subject
             ))
             blockStart = index + 1
