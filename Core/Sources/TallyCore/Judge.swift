@@ -348,7 +348,8 @@ struct Judge {
             detection.nextDay = ends
             detection.reasons.append("Free trial until \(ends.short)")
         }
-        if let change = events.last(where: { $0.kind == .priceChange }), let new = change.amount, let old = change.oldAmount, old != new, today - change.day < 400 {
+        if let change = events.last(where: { $0.kind == .priceChange }), let new = change.amount, let old = change.oldAmount, old != new, today - change.day < 400,
+           detection.priceChange?.new != new {
             let starts = change.effectiveDay ?? change.day
             detection.priceChange = .init(old: old, new: new, day: starts)
             if starts <= today, detection.lastDay < starts { detection.amount = new }

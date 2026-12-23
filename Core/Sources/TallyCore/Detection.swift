@@ -1,7 +1,7 @@
 import Foundation
 
 /// Something Tally believes repeats, with the evidence behind it.
-public struct Detection: Sendable, Identifiable, Equatable {
+public struct Detection: Sendable, Identifiable, Equatable, Codable {
     public enum Verdict: String, Sendable, Codable {
         /// Confident enough to add without asking.
         case subscription
@@ -58,4 +58,7 @@ public struct Detection: Sendable, Identifiable, Equatable {
     public var manageURL: URL?
 
     public var isPriceKnown: Bool { amount > 0 }
+
+    /// What `MerchantInsight` answers are filed under.
+    public var merchantKey: String { String(id.prefix { $0 != "|" }) }
 }

@@ -6,11 +6,14 @@ let package = Package(
     platforms: [.macOS("26.0"), .iOS("26.0")],
     products: [
         .library(name: "TallyCore", targets: ["TallyCore"]),
-        .library(name: "TallySources", targets: ["TallySources"])
+        .library(name: "TallySources", targets: ["TallySources"]),
+        .library(name: "TallyLibrary", targets: ["TallyLibrary"])
     ],
     targets: [
         .target(name: "TallyCore"),
         .target(name: "TallySources", dependencies: ["TallyCore"]),
+        .target(name: "TallyLibrary", dependencies: ["TallyCore"]),
+        .testTarget(name: "TallyLibraryTests", dependencies: ["TallyLibrary", "TallyCore"]),
         .testTarget(name: "TallyCoreTests", dependencies: ["TallyCore"]),
         .testTarget(name: "TallySourcesTests", dependencies: ["TallySources", "TallyCore"])
     ]

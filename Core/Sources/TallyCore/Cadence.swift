@@ -3,7 +3,7 @@ import Foundation
 public enum Cadence: String, CaseIterable, Sendable, Codable {
     case weekly, biweekly, fourWeeks, monthly, bimonthly, quarterly, semiannual, annual
 
-    var months: Int? {
+    public var months: Int? {
         switch self {
         case .weekly, .biweekly, .fourWeeks: nil
         case .monthly: 1

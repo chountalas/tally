@@ -1,0 +1,117 @@
+import Foundation
+import Testing
+@testable import TallyCore
+@testable import TallyLibrary
+
+private let today = Day(2026, 6, 15)
+
+private func charge(_ day: Day, _ amount: String, _ line: String, prefix: String = "a") -> Charge {
+    Charge(id: "\(prefix)-\(line)-\(day.number)", day: day, amount: Decimal(string: amount) ?? 0, descriptor: line, account: "card")
+}
+
+private func monthly(_ count: Int, ending: Day, _ amount: String, _ line: String, prefix: String = "a") -> [Charge] {
+    (0..<count).map { charge(ending.adding(months: -$0), amount, line, prefix: prefix) }
+}
+
+private func library(_ charges: [Charge], kind: Source.Kind = .bank) -> (Library, UUID) {
+    var library = Library()
+    let source = Source(kind: kind, name: "Test", added: today)
+    library.add(source)
+    library.record(charges: charges, from: source.id, today: today)
+    return (library, source.id)
+}
+
+struct LibraryTests {
+    /// An answer or correction must never be lost to a later update.
+    @Test func answersSurviveNewData() throws {
+        var (library, source) = library(
+            monthly(4, ending: Day(2026, 5, 20), "17.99", "NETFLIX.COM") + monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH")
+        )
+        let netflix = try #require(library.plans.first { $0.name == "Netflix" })
+        let question = try #require(library.questions(on: today).first)
+        library.update(netflix.id) { $0.edits.notes = "Shared with Sam" }
+        library.remove(question.id)
+
+        library.record(
+            charges: [charge(Day(2026, 6, 20), "19.99", "NETFLIX.COM"), charge(Day(2026, 6, 28), "42.00", "HARLOW AND FINCH"), charge(Day(2025, 11, 28), "42.00", "HARLOW AND FINCH")],
+            from: source, today: Day(2026, 6, 30)
+        )
+        #expect(library.plans.count == 2)
+        #expect(library.plans.first { $0.id == netflix.id }?.edits.notes == "Shared with Sam")
+        #expect(library.plans.first { $0.id == netflix.id }?.amount == Decimal(string: "19.99"))
+        #expect(library.questions(on: Day(2026, 6, 30)).isEmpty)
+        #expect(library.plans.first { $0.id == question.id }?.isListed == false)
+    }
+
+    @Test func removingASourceRemovesWhatItFoundButNotYourOwnEntries() {
+        var (library, source) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+        library.add(Plan(name: "Pottery studio", amount: 80, currency: "USD", cadence: .monthly, nextDay: Day(2026, 6, 20), category: "Other", added: today), today: today)
+        library.removeSource(source, today: today)
+        #expect(library.plans.map(\.name) == ["Pottery studio"])
+    }
+
+    /// An old export and a new bank feed usually cover some of the same months.
+    @Test func aChargeInTwoPlacesCountsOnce() {
+        var (library, _) = library(monthly(3, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM", prefix: "feed"))
+        let file = Source(kind: .file, name: "old.csv", added: today)
+        library.add(file)
+        library.record(charges: monthly(8, ending: Day(2026, 6, 4), "17.99", "Netflix.com 866-579-7172", prefix: "file"), from: file.id, today: today)
+        #expect(library.charges.count == 8)
+        #expect(library.plans.count == 1)
+        #expect(library.history(months: 2, today: today).map(\.total) == [Decimal(string: "17.99"), Decimal(string: "17.99")])
+    }
+
+    @Test func aHandTypedPlanIsNotDoubledWhenTheBankConfirmsIt() throws {
+        var (library, source) = library([])
+        library.add(Plan(name: "Netflix", amount: 17, currency: "USD", cadence: .monthly, nextDay: Day(2026, 7, 3), category: "Streaming", added: today), today: today)
+        library.record(charges: monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"), from: source, today: today)
+        #expect(library.plans.count == 1)
+        #expect(library.plans.first?.isManual == false)
+    }
+
+    @Test func warnsWhenACancelledPlanChargesAgain() throws {
+        var (library, source) = library(monthly(4, ending: Day(2026, 5, 3), "17.99", "NETFLIX.COM"))
+        let id = try #require(library.plans.first?.id)
+        library.update(id) { $0.edits.endedOn = Day(2026, 5, 10) }
+        #expect(library.plans.first?.status(on: today) == .ended)
+        #expect(library.notices(on: today).isEmpty)
+
+        library.record(charges: [charge(Day(2026, 6, 3), "17.99", "NETFLIX.COM")], from: source, today: today)
+        let notice = try #require(library.notices(on: today).first)
+        #expect(notice.kind == .chargedAfterCancelling)
+        library.hiddenNotices.insert(notice.id)
+        #expect(library.notices(on: today).isEmpty)
+    }
+
+    @Test func savingKeepsEverythingAndSurvivesADamagedFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = LibraryFile(url: folder.appending(path: "library.json"))
+        #expect(try file.load() == nil)
+
+        let sample = Library.sample(today: today)
+        try file.save(sample)
+        #expect(try file.load() == sample)
+        try file.save(sample)
+        try Data("{\"version\": 1, half a fi".utf8).write(to: file.url)
+        #expect(try file.load() == sample)
+
+        try Data("{\"version\": 99}".utf8).write(to: file.url)
+        #expect(throws: LibraryFile.Failure.self) { try file.load() }
+        #expect(FileManager.default.fileExists(atPath: file.url.path))
+    }
+
+    /// The sample is the first thing many people see, so it has to show the
+    /// app at its best.
+    @Test(arguments: [Day(2026, 6, 15), Day(2026, 12, 31), Day(2027, 3, 1)])
+    func theSampleShowsEveryKindOfFinding(day: Day) {
+        let library = Library.sample(today: day)
+        let kinds = Set(library.notices(on: day).map(\.kind))
+        #expect(kinds.isSuperset(of: [.trialEnding, .priceRise, .yearlyRenewal]))
+        #expect(library.questions(on: day).count == 1)
+        #expect(library.monthlyTotals(bills: true, on: day)["USD"] ?? 0 > 0)
+        #expect(library.plans.contains { $0.status(on: day) == .ended })
+        #expect(library.plans.contains { $0.name.hasPrefix("iCloud") })
+    }
+}

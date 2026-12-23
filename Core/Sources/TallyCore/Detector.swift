@@ -2,8 +2,10 @@ import Foundation
 
 /// A business that charges repeatedly but is not a subscription, kept so the
 /// app can show what was left out and why.
-public struct Skipped: Sendable, Equatable, Identifiable {
-    public var id: String { name + currency }
+public struct Skipped: Sendable, Equatable, Identifiable, Codable {
+    public var id: String { merchantKey + currency }
+    /// What `MerchantInsight` answers are filed under.
+    public let merchantKey: String
     public let name: String
     public let currency: String
     public let chargeCount: Int
@@ -63,6 +65,7 @@ public struct Detector: Sendable {
             let used = Set(detections.flatMap(\.chargeIDs))
             if detections.isEmpty, group.charges.count >= 3, let reason = judge.skipReason() {
                 result.skipped.append(Skipped(
+                    merchantKey: group.key,
                     name: group.name,
                     currency: group.currency,
                     chargeCount: group.charges.count,
@@ -113,12 +116,28 @@ private struct Grouper {
         var groups: [String: Group] = [:]
         let receipts = ReceiptIndex(emails: emails.filter(\.isSenderVerified))
 
+        var identified: [(charge: Charge, descriptor: Descriptor, identity: Identity)] = []
+        var named: [String: [(day: Day, identity: Identity)]] = [:]
         for charge in charges {
             let descriptor = descriptors[charge.descriptor] ?? Descriptor(charge.descriptor)
             var identity = identity(of: descriptor)
             if identity.service == nil || identity.service?.kind == .mixed || identity.isOpaque,
                let receipt = receipts.match(charge, descriptor: descriptor, isOpaque: identity.isOpaque) {
+                if identity.isOpaque {
+                    named["\(identity.key) \(charge.amount) \(charge.currency)", default: []].append((charge.day, self.identity(of: receipt)))
+                }
                 identity = self.identity(of: receipt)
+            }
+            identified.append((charge, descriptor, identity))
+        }
+
+        for (charge, descriptor, original) in identified {
+            var identity = original
+            if identity.isOpaque, let siblings = named["\(identity.key) \(charge.amount) \(charge.currency)"] {
+                // One receipt names the whole run: same price, same day of the
+                // month. Two apps that both fit leave the charge unnamed.
+                let fits = siblings.filter { Self.isWholeMonthsApart($0.day, charge.day) }
+                if let only = fits.first, Set(fits.map(\.identity.key)).count == 1 { identity = only.identity }
             }
             groups[identity.key + charge.currency, default: Group(
                 key: identity.key, name: identity.name, service: identity.service, currency: charge.currency,
@@ -147,6 +166,11 @@ private struct Grouper {
             groups[key]?.unverifiedEmails.removeAll(where: isVouched)
         }
         return groups.values.sorted { $0.key + $0.currency < $1.key + $1.currency }
+    }
+
+    private static func isWholeMonthsApart(_ first: Day, _ second: Day) -> Bool {
+        let months = Int((Double(second - first) / 30.44).rounded())
+        return abs(first.adding(months: months) - second) <= 3
     }
 
     private func identity(of descriptor: Descriptor) -> Identity {
