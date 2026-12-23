@@ -246,8 +246,11 @@ struct Judge {
     // MARK: Email only
 
     private func emailOnly() -> Detection? {
-        let relevant = group.emails.filter { $0.provesRecurring && $0.kind != .paymentFailed }.sorted { $0.day < $1.day }
+        let isVerified = group.emails.isEmpty == false
+        let relevant = (isVerified ? group.emails : group.unverifiedEmails).filter { $0.provesRecurring && $0.kind != .paymentFailed }.sorted { $0.day < $1.day }
         guard let latest = relevant.last, kind != .bill, kind != .usage else { return nil }
+        // One stray notice is likelier spam than a subscription.
+        guard isVerified || relevant.count >= 2 else { return nil }
         // A price or a schedule is the least that makes a useful entry.
         guard let amount = relevant.last(where: { $0.amount != nil })?.amount ?? nil else {
             guard kind == .subscription || [.trial, .renewalNotice, .started, .charge].contains(latest.kind) else { return nil }
@@ -270,13 +273,15 @@ struct Judge {
         return Detection(
             id: "\(group.key)|\(group.currency)|0",
             name: group.name, plan: nil, serviceID: group.service?.id, category: category,
-            verdict: amount > 0 && isFresh ? .subscription : .unsure,
+            verdict: amount > 0 && isFresh && latest.isSenderVerified ? .subscription : .unsure,
             status: isStale ? .ended : .active,
             confidence: amount > 0 ? 0.9 : 0.55,
-            reasons: ["Confirmed by \(relevant.count == 1 ? "an email" : "\(relevant.count) emails")"],
+            reasons: [latest.isSenderVerified
+                ? "Confirmed by \(relevant.count == 1 ? "an email" : "\(relevant.count) emails")"
+                : "Mentioned in \(relevant.count) emails from an address Tally can't match to it"],
             amount: amount, isVariable: false, currency: group.currency, cadence: cadence,
             firstDay: relevant[0].day, lastDay: anchorDay, nextDay: isStale ? nil : next, priceChange: nil,
-            chargeIDs: [], emailIDs: group.emails.map(\.id), manageURL: manageURL
+            chargeIDs: [], emailIDs: relevant.map(\.id), manageURL: manageURL
         )
     }
 

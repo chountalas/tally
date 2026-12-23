@@ -80,4 +80,16 @@ struct DetectorTests {
         #expect(netflix.status == .ending)
         #expect(netflix.nextDay == Day(2026, 7, 3))
     }
+
+    /// A scam notice must not add a service, or touch a real one.
+    @Test func aFakeNoticeChangesNothing() throws {
+        let fake = events(email(from: "billing@renewals.example", name: "Netflix", "Your Netflix membership has been canceled", on: Day(2026, 6, 10), [
+            "Your Netflix subscription has been cancelled. Your new price is $399.99 per month."
+        ]))
+        #expect(fake.count == 1)
+        #expect(detect([], emails: fake).detections.isEmpty)
+        let netflix = try #require(detect(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"), emails: fake).detections.first)
+        #expect(netflix.status == .active)
+        #expect(netflix.amount == Decimal(string: "17.99"))
+    }
 }

@@ -51,6 +51,8 @@ public struct Detector: Sendable {
         today: Day = .today()
     ) -> DetectionResult {
         let outgoing = charges.filter { $0.amount > 0 }
+        // A date in the future would let one email outrank everything real.
+        let emails = emails.filter { $0.day <= today.adding(days: 1) }
         let groups = Grouper(catalog: catalog).groups(charges: outgoing, emails: emails)
         let coverage = Dictionary(charges.map { ($0.account, $0.day) }, uniquingKeysWith: max)
         var result = DetectionResult(detections: [], skipped: [])
@@ -85,6 +87,9 @@ struct Group {
     let currency: String
     var charges: [Charge]
     var emails: [BillingEvent]
+    /// Emails whose sender can't be tied to this business. Worth a question at
+    /// most, since anyone can send a fake renewal notice.
+    var unverifiedEmails: [BillingEvent] = []
     var descriptors: [Descriptor]
     /// `APPLE.COM/BILL` with nothing to say which app.
     let isOpaque: Bool
@@ -106,7 +111,7 @@ private struct Grouper {
             descriptors[charge.descriptor] = Descriptor(charge.descriptor, memo: charge.memo)
         }
         var groups: [String: Group] = [:]
-        let receipts = ReceiptIndex(emails: emails)
+        let receipts = ReceiptIndex(emails: emails.filter(\.isSenderVerified))
 
         for charge in charges {
             let descriptor = descriptors[charge.descriptor] ?? Descriptor(charge.descriptor)
@@ -126,10 +131,12 @@ private struct Grouper {
             let identity = identity(of: email)
             // A cancellation rarely states a currency; file it with the plan.
             let currency = email.currency ?? groups.values.first { $0.key == identity.key }?.currency ?? "USD"
-            groups[identity.key + currency, default: Group(
+            var group = groups[identity.key + currency] ?? Group(
                 key: identity.key, name: identity.name, service: identity.service, currency: currency,
                 charges: [], emails: [], descriptors: [], isOpaque: false
-            )].emails.append(email)
+            )
+            if email.isSenderVerified { group.emails.append(email) } else { group.unverifiedEmails.append(email) }
+            groups[identity.key + currency] = group
         }
         return groups.values.sorted { $0.key + $0.currency < $1.key + $1.currency }
     }
