@@ -29,7 +29,10 @@ struct Pattern {
 /// do charges of one price follow a schedule? And do two of those runs meet end
 /// to end, which means the price changed rather than a second plan started?
 enum PatternFinder {
-    ///
+    /// Nobody holds this many plans with a business Tally has never heard of.
+    /// A shop visited often enough lines up with some schedule by chance.
+    private static let mostUnknownPlans = 3
+
     /// `isKnownPlan` says every charge here is from a subscription service. Then
     /// a price can jump freely between bills, since that is just a plan change,
     /// and several plans are told apart by the day they bill.
@@ -40,7 +43,7 @@ enum PatternFinder {
         if let whole = bestRun(in: sorted), whole.purity >= 0.8, isKnownPlan || isCoherent(whole) { return [whole] }
 
         let byPrice = runsByPrice(sorted)
-        guard isKnownPlan else { return byPrice }
+        guard isKnownPlan else { return byPrice.count > mostUnknownPlans ? [] : byPrice }
         let byDay = extractRuns(from: sorted, maxDrift: 2, cadences: Cadence.allCases.filter(\.isCommon)).runs
         let covered = { (runs: [Pattern]) in runs.reduce(0) { $0 + $1.charges.count } }
         return covered(byDay) >= covered(byPrice) ? byDay : byPrice

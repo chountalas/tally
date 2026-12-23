@@ -32,12 +32,21 @@ struct BillingEmailTests {
     }
 
     @Test func onlyTheReceivingServerVouchesForASender() {
-        func passes(_ header: String?) -> Bool { MIMEMessage.passesAuthentication(header, sender: "info@account.netflix.com") }
+        func passes(_ headers: String..., from server: String = "example.com") -> Bool {
+            MIMEMessage.passesAuthentication(headers, sender: "info@account.netflix.com", trustedServer: server)
+        }
         #expect(passes("mx.example.com; dkim=pass header.i=@netflix.com; dmarc=pass header.from=netflix.com"))
         #expect(passes("mx.example.com; dkim=pass header.d=netflix.com"))
         #expect(passes("mx.example.com; dkim=pass header.i=@bulkmailer.example; spf=pass") == false)
         #expect(passes("mx.example.com; dkim=pass header.i=@netflix.com; dmarc=fail") == false)
-        #expect(passes(nil) == false)
+        #expect(passes() == false)
+        // Written by the sender, not by the server that delivers this mailbox.
+        #expect(passes("attacker.example; dmarc=pass header.from=netflix.com") == false)
+        #expect(passes("notexample.com; dmarc=pass header.from=netflix.com") == false)
+        #expect(passes("mx.example.com; spf=pass", "mx.example.com; dmarc=pass header.from=netflix.com") == false)
+        // iCloud splits its verdict across headers; the topmost DMARC one is final.
+        #expect(passes("bimi.icloud.com; bimi=none", "dmarc.icloud.com; dmarc=pass header.from=netflix.com", from: "icloud.com"))
+        #expect(passes("dmarc.icloud.com; dmarc=fail", "dmarc.icloud.com; dmarc=pass", from: "icloud.com") == false)
     }
 
     /// PayPal will deliver an invoice in anybody's name.

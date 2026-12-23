@@ -25,7 +25,10 @@ public struct MIMEMessage: Sendable {
     }
 
     /// `receivedAt` is the mail server's own clock, which a sender can't fake.
-    public init?(data: Data, receivedAt: Date? = nil) {
+    /// `trustedServer` is the domain of the server that delivers this mailbox,
+    /// such as `google.com`. Without it no sender counts as confirmed, because
+    /// anyone can write a header that says they passed.
+    public init?(data: Data, receivedAt: Date? = nil, trustedServer: String? = nil) {
         let part = Part(data)
         guard part.headers.isEmpty == false else { return nil }
         let sender = Self.address(from: part.headers["from"] ?? "")
@@ -34,7 +37,7 @@ public struct MIMEMessage: Sendable {
         subject = Self.decodeWords(part.headers["subject"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         messageID = (part.headers["message-id"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n"))
         date = receivedAt ?? part.headers["date"].flatMap(Self.date(from:))
-        isAuthenticated = Self.passesAuthentication(part.headers["authentication-results"], sender: sender.address)
+        isAuthenticated = trustedServer.map { Self.passesAuthentication(part.verdicts, sender: sender.address, trustedServer: $0) } ?? false
 
         let leaves = part.leaves(depth: 0)
         if let html = leaves.first(where: { $0.contentType.hasPrefix("text/html") }) {
@@ -50,6 +53,8 @@ public struct MIMEMessage: Sendable {
 
     private struct Part {
         let headers: [String: String]
+        /// Every `Authentication-Results` header above the next hop, topmost first.
+        let verdicts: [String]
         let body: Data
 
         init(_ data: Data) {
@@ -59,16 +64,24 @@ public struct MIMEMessage: Sendable {
             body = split.map { Data(data[$0.upperBound...]) } ?? Data()
 
             var headers: [String: String] = [:]
+            var verdicts: [String] = []
+            var isPastVerdicts = false
             var current: String?
             let text = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1) ?? ""
             for line in text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
                 if line.first == " " || line.first == "\t" {
-                    if let current { headers[current, default: ""] += " " + line.trimmingCharacters(in: .whitespaces) }
+                    let more = " " + line.trimmingCharacters(in: .whitespaces)
+                    if current == Self.verdictHeader { verdicts[verdicts.count - 1] += more } else if let current { headers[current, default: ""] += more }
                 } else if let colon = line.firstIndex(of: ":") {
                     let name = line[..<colon].lowercased()
+                    let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                    if name == "received", verdicts.isEmpty == false { isPastVerdicts = true }
                     // The first occurrence wins; later copies come from relays.
-                    if headers[name] == nil {
-                        headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                    if name == Self.verdictHeader, isPastVerdicts == false {
+                        verdicts.append(value)
+                        current = name
+                    } else if headers[name] == nil {
+                        headers[name] = value
                         current = name
                     } else {
                         current = nil
@@ -76,7 +89,10 @@ public struct MIMEMessage: Sendable {
                 }
             }
             self.headers = headers
+            self.verdicts = verdicts
         }
+
+        private static let verdictHeader = "authentication-results"
 
         var contentType: String { (headers["content-type"] ?? "text/plain").lowercased() }
 
@@ -219,11 +235,22 @@ public struct MIMEMessage: Sendable {
 
     /// Reads the verdict the receiving server wrote: DMARC passed, or a DKIM
     /// signature by the sender's own domain did.
-    static func passesAuthentication(_ header: String?, sender: String) -> Bool {
-        guard let results = header?.lowercased(), let domain = sender.split(separator: "@").last else { return false }
-        if results.contains("dmarc=pass") { return true }
-        if results.contains("dmarc=fail") { return false }
-        return results.split(separator: ";").contains { result in
+    static func passesAuthentication(_ headers: [String], sender: String, trustedServer: String) -> Bool {
+        let headers = headers.map { $0.lowercased() }
+        func isTrusted(_ header: String) -> Bool {
+            let server = header.prefix { $0 != ";" && $0 != " " }
+            return server == trustedServer || server.hasSuffix("." + trustedServer)
+        }
+        guard let first = headers.first, isTrusted(first), let domain = sender.split(separator: "@").last else { return false }
+        // iCloud writes one header per check (`dmarc.icloud.com; dmarc=pass`).
+        // Everyone else writes one in all, so a second is not to be believed.
+        let own = trustedServer == "icloud.com" ? headers.filter(isTrusted) : [first]
+        switch own.first(where: { $0.contains("dmarc=") })?.firstMatch(of: /dmarc=([a-z]+)/)?.1 {
+        case "pass": return true
+        case "fail": return false
+        default: break
+        }
+        return first.split(separator: ";").contains { result in
             guard result.contains("dkim=pass"), let signer = result.firstMatch(of: /header\.(?:i|d)=(?:[^@\s]*@)?([a-z0-9.-]+)/)?.1 else { return false }
             return domain == signer || domain.hasSuffix("." + signer) || signer.hasSuffix("." + domain)
         }

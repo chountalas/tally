@@ -42,18 +42,27 @@ struct Judge {
             let isCharged = group.charges.contains { plan.chargeIDs.contains($0.id) && $0.amount == amount && abs($0.day - email.day) <= 6 }
             return isCharged || amount == plan.amount
         }
-        guard let day = email.effectiveDay, let next = plan.nextDay else { return false }
-        return abs(day - next) <= 3
+        guard let day = email.effectiveDay else { return false }
+        // Checked against the whole schedule: once a cancelled plan's last day
+        // passes, its next due day has moved on to a month it won't reach.
+        let due = plan.cadence.upcoming(after: plan.lastDay, onOrAfter: day.adding(days: -3), anchor: plan.lastDay.components.day)
+        return abs(day - due) <= 3
     }
 
     /// Built from what defines a plan, its schedule and billing day, so adding
     /// older history never hands one plan's id to another.
-    private func planID(_ cadence: Cadence, billingDay: Int) -> String {
-        "\(group.key)|\(group.currency)|\(cadence.rawValue)-\(billingDay)"
-    }
-
-    private func planID(_ cadence: Cadence, on day: Day) -> String {
-        planID(cadence, billingDay: cadence.months == nil ? (day.number % 7 + 7) % 7 : day.components.day)
+    private func planID(_ cadence: Cadence, on day: Day, anchor: Int? = nil) -> String {
+        let phase: String
+        if let months = cadence.months {
+            let parts = day.components
+            // Two yearly plans can share a day of the month but not the month.
+            let month = months == 1 ? "" : "\((parts.year * 12 + parts.month - 1) % months + 1)."
+            phase = month + "\(anchor ?? parts.day)"
+        } else {
+            let length = cadence.approximateDays
+            phase = "\((day.number % length + length) % length)"
+        }
+        return "\(group.key)|\(group.currency)|\(cadence.rawValue)-\(phase)"
     }
 
     func skipReason() -> String? {
@@ -110,7 +119,7 @@ struct Judge {
         let last = pattern.last
         let state = status(last: last, cadence: pattern.cadence, anchor: pattern.anchor)
         return Detection(
-            id: pattern.anchor.map { planID(pattern.cadence, billingDay: $0) } ?? planID(pattern.cadence, on: last.day),
+            id: planID(pattern.cadence, on: last.day, anchor: pattern.anchor),
             name: displayName(for: pattern),
             plan: nil,
             serviceID: group.service?.id,
