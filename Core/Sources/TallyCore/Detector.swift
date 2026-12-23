@@ -138,6 +138,14 @@ private struct Grouper {
             if email.isSenderVerified { group.emails.append(email) } else { group.unverifiedEmails.append(email) }
             groups[identity.key + currency] = group
         }
+        for (key, group) in groups where group.unverifiedEmails.isEmpty == false {
+            // Money that left the account on cue vouches for the email.
+            let isVouched = { (email: BillingEvent) in
+                email.amount.map { amount in group.charges.contains { $0.amount == amount && abs($0.day - email.day) <= 6 } } ?? false
+            }
+            groups[key]?.emails += group.unverifiedEmails.filter(isVouched)
+            groups[key]?.unverifiedEmails.removeAll(where: isVouched)
+        }
         return groups.values.sorted { $0.key + $0.currency < $1.key + $1.currency }
     }
 
