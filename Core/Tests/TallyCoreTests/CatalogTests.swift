@@ -23,6 +23,11 @@ struct CatalogTests {
         #expect(ServiceCatalog.standard.service(matching: Descriptor(line))?.name == service)
     }
 
+    @Test func whereACardWasRunDoesNotSplitABusiness() {
+        #expect(Descriptor("PADDLE.NET* LANTERN LONDON GBR").key == Descriptor("PADDLE.NET* LANTERN").key)
+        #expect(Descriptor("LANTERN TOOLS AUSTIN TX").key == Descriptor("LANTERN TOOLS").key)
+    }
+
     @Test(arguments: ["AMAZON MKTPL*2K8XY1AB3", "UBER *TRIP HELP.UBER.COM", "APPLE STORE #R123", "SHELL OIL 57444212"])
     func everydaySpendingIsNotASubscription(line: String) {
         #expect(ServiceCatalog.standard.service(matching: Descriptor(line))?.kind != .subscription)
