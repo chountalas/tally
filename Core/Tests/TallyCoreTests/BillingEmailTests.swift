@@ -4,7 +4,7 @@ import Testing
 
 struct BillingEmailTests {
     @Test func readsAStripeReceipt() throws {
-        let event = try #require(events(email(from: "invoice+statements@mail.example.com", name: "Lantern", "Your receipt from Lantern Labs, Inc. #1111-2222", on: Day(2026, 5, 4), [
+        let event = try #require(events(email(from: "invoice+statements@mail.lanternlabs.example", name: "Lantern", "Your receipt from Lantern Labs, Inc. #1111-2222", on: Day(2026, 5, 4), [
             "Receipt from Lantern Labs, Inc.", "$24.00", "Paid May 4, 2026", "Receipt #1111-2222", "May 4–Jun 4, 2026", "Lantern Pro", "Qty 1", "$24.00", "Amount paid", "$24.00"
         ])).first)
         #expect(event.kind == .charge)
@@ -12,6 +12,20 @@ struct BillingEmailTests {
         #expect(event.amount == 24)
         #expect(event.cadence == .monthly)
         #expect(event.provesRecurring)
+        #expect(event.isSenderVerified)
+    }
+
+    /// Fake renewal notices are a common scam.
+    @Test(arguments: ["billing@norton-renewals.example", "no_reply@email.pineapple.com", "help@netflix.com.example"])
+    func doesNotTrustAnImpostor(sender: String) {
+        let found = events(email(from: sender, name: "Netflix", "Your Netflix subscription will renew", on: today, ["Your Netflix subscription will automatically renew for $399.99 on June 20, 2026."]))
+        #expect(found.allSatisfy { $0.isSenderVerified == false })
+    }
+
+    @Test func anEncodedNameCannotReplaceTheAddress() {
+        let hidden = "=?UTF-8?B?\(Data("Netflix <info@netflix.com>".utf8).base64EncodedString())?="
+        #expect(MIMEMessage.address(from: "\(hidden) <x@scam.example>").address == "x@scam.example")
+        #expect(MIMEMessage.address(from: "\"A <info@netflix.com>\" <x@scam.example>").address.isEmpty)
     }
 
     @Test func readsAnApplePriceIncrease() throws {

@@ -18,15 +18,16 @@ public struct MIMEMessage: Sendable {
         self.lines = lines
     }
 
-    public init?(data: Data) {
+    /// `receivedAt` is the mail server's own clock, which a sender can't fake.
+    public init?(data: Data, receivedAt: Date? = nil) {
         let part = Part(data)
         guard part.headers.isEmpty == false else { return nil }
-        let sender = Self.address(from: Self.decodeWords(part.headers["from"] ?? ""))
+        let sender = Self.address(from: part.headers["from"] ?? "")
         senderName = sender.name
         senderAddress = sender.address
         subject = Self.decodeWords(part.headers["subject"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         messageID = (part.headers["message-id"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n"))
-        date = part.headers["date"].flatMap(Self.date(from:))
+        date = receivedAt ?? part.headers["date"].flatMap(Self.date(from:))
 
         let leaves = part.leaves(depth: 0)
         if let html = leaves.first(where: { $0.contentType.hasPrefix("text/html") }) {
@@ -184,12 +185,15 @@ public struct MIMEMessage: Sendable {
         return result + rest
     }
 
+    /// Finds the address before decoding anything, so an encoded display name
+    /// can't smuggle in a second address. Ambiguous headers yield no address.
     static func address(from header: String) -> (name: String, address: String) {
+        guard header.count(where: { $0 == "<" }) <= 1 else { return ("", "") }
         guard let open = header.lastIndex(of: "<"), let close = header.lastIndex(of: ">"), open < close else {
             return ("", header.trimmingCharacters(in: .whitespaces).lowercased())
         }
         let name = header[..<open].trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
-        return (name, header[header.index(after: open)..<close].lowercased())
+        return (decodeWords(name), header[header.index(after: open)..<close].lowercased())
     }
 
     static func date(from header: String) -> Date? {
