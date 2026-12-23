@@ -112,5 +112,26 @@ struct DetectorTests {
         let found = detect(personal + work, emails: canceled).detections
         #expect(found.first { $0.amount == 20 }?.status == .active)
         #expect(found.first { $0.amount == 100 }?.status == .ending)
+
+        // A month later, with no newer bank history, it is over rather than renewed.
+        let later = Detector().detect(charges: personal + work, emails: canceled, today: Day(2026, 7, 20)).detections
+        #expect(later.first { $0.amount == 100 }?.status == .ended)
+        #expect(later.first { $0.amount == 20 }?.status == .active)
+    }
+
+    @Test func yearlyPlansInDifferentMonthsHaveDifferentIdentities() {
+        let yearly = { (month: Int) in (2023...2025).map { charge(Day($0, month, 5), "20.00", "CLAUDE.AI SUBSCRIPTION") } }
+        let ids = detect(yearly(1) + yearly(10)).detections.map(\.id)
+        #expect(ids.count == 2)
+        #expect(Set(ids).count == 2)
+    }
+
+    /// The same basket prices come round every month at a shop used daily.
+    @Test func aShopVisitedDailyIsNotManySubscriptions() {
+        let visits = (0..<120).map { offset in
+            let day = today.adding(days: -offset)
+            return charge(day, "\(40 + day.components.day * 3).50", "HARLOW BAIT AND TACKLE")
+        }
+        #expect(detect(visits).detections.isEmpty)
     }
 }
