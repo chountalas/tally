@@ -71,14 +71,19 @@ public struct Library: Codable, Sendable, Equatable {
         change(&sources[index])
     }
 
+    /// Files new data and looks for subscriptions again.
+    public mutating func record(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID, today: Day = .today()) {
+        file(charges: charges, mail: mail, from: id)
+        refresh(today: today)
+    }
+
     /// Files new data under its source. Seeing the same item twice is normal,
     /// since every update looks back a few days.
-    public mutating func record(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID, today: Day = .today()) {
+    public mutating func file(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID) {
         updateSource(id) { source in
             source.charges = Self.merged(source.charges, charges).sorted { ($0.day, $0.id) < ($1.day, $1.id) }
             source.mail = Self.merged(source.mail, mail).sorted { ($0.day, $0.id) < ($1.day, $1.id) }
         }
-        refresh(today: today)
     }
 
     private static func merged<Item: Identifiable>(_ old: [Item], _ new: [Item]) -> [Item] {
@@ -107,10 +112,19 @@ public struct Library: Codable, Sendable, Equatable {
 
     // MARK: Finding
 
-    /// Runs detection again and fits the results to the existing list, keeping
-    /// every answer and correction the person has made.
+    /// Runs detection again. Fine for small changes; the app does the two halves
+    /// separately so the slow one stays off the main thread.
     public mutating func refresh(today: Day = .today()) {
-        let result = Detector().detect(charges: charges, emails: sources.flatMap(\.mail), insights: insights, today: today)
+        apply(findings(today: today), today: today)
+    }
+
+    public func findings(today: Day = .today()) -> DetectionResult {
+        Detector().detect(charges: charges, emails: sources.flatMap(\.mail), insights: insights, today: today)
+    }
+
+    /// Fits what detection found to the existing list, keeping every answer and
+    /// correction the person has made.
+    public mutating func apply(_ result: DetectionResult, today: Day = .today()) {
         skipped = result.skipped
 
         struct Match { let plan: Int, detection: Int, score: Int }
@@ -182,18 +196,18 @@ public struct Library: Codable, Sendable, Equatable {
         }
     }
 
-    /// Businesses worth asking a model about: Tally is unsure, or left them out
-    /// with a regular rhythm, and nobody has answered yet.
-    public func unknownMerchants(on today: Day = .today()) -> [(key: String, name: String)] {
-        let questions = plans.filter { $0.isQuestion(on: today) && $0.serviceID == nil }.compactMap { plan in
-            plan.detection.map { (key: $0.merchantKey, name: $0.name) }
-        }
-        var seen = Set(insights.keys)
-        return questions.filter { $0.key.isEmpty == false && seen.insert($0.key).inserted }
+    /// Businesses the catalog doesn't know and nobody has looked up yet.
+    /// `includingGuesses` adds the ones only the small on-device model has seen.
+    public func unknownMerchants(on today: Day = .today(), includingGuesses: Bool = false) -> [(key: String, name: String)] {
+        let candidates = plans.filter { $0.decision != .dismissed && $0.serviceID == nil && $0.status(on: today) != .ended }
+            .sorted { $0.isQuestion(on: today) && $1.isQuestion(on: today) == false }
+            .compactMap { plan in plan.detection.map { (key: $0.merchantKey, name: $0.name) } }
+        var seen = Set(insights.filter { includingGuesses == false || $0.value.confidence > 0 }.keys)
+        return candidates.filter { $0.key.isEmpty == false && seen.insert($0.key).inserted }
     }
 
-    public mutating func learn(_ answers: [String: MerchantInsight], today: Day = .today()) {
+    /// Files answers. Call `findings` and `apply` afterwards to use them.
+    public mutating func file(_ answers: [String: MerchantInsight]) {
         insights.merge(answers) { _, new in new }
-        refresh(today: today)
     }
 }

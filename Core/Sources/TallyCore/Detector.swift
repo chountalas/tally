@@ -23,7 +23,8 @@ public struct MerchantInsight: Sendable, Equatable, Codable {
     public let name: String
     public let category: String
     public let isSubscription: Bool
-    /// 0…1
+    /// 0…1. Zero says nothing about whether it is a subscription, only what
+    /// the business is called and what kind it is.
     public let confidence: Double
 
     public init(name: String, category: String, isSubscription: Bool, confidence: Double) {
@@ -31,6 +32,12 @@ public struct MerchantInsight: Sendable, Equatable, Codable {
         self.category = category
         self.isSubscription = isSubscription
         self.confidence = confidence
+    }
+
+    /// "The Coup" for `Thecoup`: better spacing and capitals, same letters.
+    func isTidierSpelling(of other: String) -> Bool {
+        func letters(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        return letters(name) == letters(other) && name != name.uppercased()
     }
 }
 
