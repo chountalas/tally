@@ -26,6 +26,33 @@ struct BillingEmailTests {
         let hidden = "=?UTF-8?B?\(Data("Netflix <info@netflix.com>".utf8).base64EncodedString())?="
         #expect(MIMEMessage.address(from: "\(hidden) <x@scam.example>").address == "x@scam.example")
         #expect(MIMEMessage.address(from: "\"A <info@netflix.com>\" <x@scam.example>").address.isEmpty)
+        #expect(MIMEMessage.address(from: "info@netflix.com, <x@scam.example>").address.isEmpty)
+        #expect(MIMEMessage.address(from: "<info@netflix.com>, x@scam.example").address.isEmpty)
+        #expect(MIMEMessage.address(from: "Netflix <info@netflix.com>").address == "info@netflix.com")
+    }
+
+    @Test func onlyTheReceivingServerVouchesForASender() {
+        func passes(_ header: String?) -> Bool { MIMEMessage.passesAuthentication(header, sender: "info@account.netflix.com") }
+        #expect(passes("mx.example.com; dkim=pass header.i=@netflix.com; dmarc=pass header.from=netflix.com"))
+        #expect(passes("mx.example.com; dkim=pass header.d=netflix.com"))
+        #expect(passes("mx.example.com; dkim=pass header.i=@bulkmailer.example; spf=pass") == false)
+        #expect(passes("mx.example.com; dkim=pass header.i=@netflix.com; dmarc=fail") == false)
+        #expect(passes(nil) == false)
+    }
+
+    /// PayPal will deliver an invoice in anybody's name.
+    @Test func anInvoiceSentThroughAPlatformIsNotProof() {
+        let found = events(email(from: "service@paypal.com", "Invoice from Norton Renewals (0042)", on: today, ["Amount due", "$399.99", "Your subscription renews today"]))
+        #expect(found.allSatisfy { $0.isSenderVerified == false })
+    }
+
+    @Test func readsAnAppleDateOnTheLineBelowItsLabel() throws {
+        let event = try #require(events(email(from: "no_reply@email.apple.com", "Your Subscription is Confirmed", on: Day(2026, 5, 10), [
+            "Subscription Confirmed", "Paprika Recipes", "Paprika Plus (1 month)", "$4.99", "Renewal Date:", "June 10, 2026"
+        ])).first)
+        #expect(event.merchant.hasPrefix("Paprika"))
+        #expect(event.effectiveDay == Day(2026, 6, 10))
+        #expect(event.amount == Decimal(string: "4.99"))
     }
 
     @Test func readsAnApplePriceIncrease() throws {
@@ -69,8 +96,10 @@ struct BillingEmailTests {
         #expect(events(email(from: sender, subject, on: today, ["$19.99 per month", "invoice", "subscription"])).isEmpty)
     }
 
-    @Test func decodesARawMessage() throws {
-        let body = Data("<p>Amount paid</p><p>$8.00</p><style>p{color:red}</style>".utf8).base64EncodedString()
+    /// Every length, so losing the padded last group can't clip `$8.00` to `$8.`.
+    @Test(arguments: ["", " ", "  "])
+    func decodesARawMessage(tail: String) throws {
+        let body = Data("<style>p{color:red}</style><p>Amount paid</p>\(tail)<p>$8.00".utf8).base64EncodedString()
         let raw = [
             "Message-ID: <abc@example.com>", "From: =?UTF-8?Q?Caf=C3=A9_Club?= <billing@example.com>", "Subject: =?UTF-8?B?\(Data("Your receipt ☕".utf8).base64EncodedString())?=",
             "Date: Thu, 04 Jun 2026 10:00:00 +0000", "Content-Type: text/html; charset=utf-8", "Content-Transfer-Encoding: base64", "", body
@@ -80,5 +109,6 @@ struct BillingEmailTests {
         #expect(message.senderAddress == "billing@example.com")
         #expect(message.subject == "Your receipt ☕")
         #expect(message.lines == ["Amount paid", "$8.00"])
+        #expect(message.isAuthenticated == false)
     }
 }

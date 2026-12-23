@@ -5,7 +5,7 @@ import Foundation
 let today = Day(2026, 6, 15)
 
 func email(from address: String, name: String = "", _ subject: String, on day: Day, _ lines: [String]) -> MIMEMessage {
-    MIMEMessage(messageID: "\(subject)-\(day.number)", senderName: name, senderAddress: address, subject: subject, date: day.date(), lines: lines)
+    MIMEMessage(messageID: "\(subject)-\(day.number)", senderName: name, senderAddress: address, subject: subject, date: day.date(), lines: lines, isAuthenticated: true)
 }
 
 func events(_ messages: MIMEMessage...) -> [BillingEvent] {

@@ -8,14 +8,20 @@ public struct MIMEMessage: Sendable {
     public let subject: String
     public let date: Date?
     public let lines: [String]
+    /// The receiving mail server confirmed the message came from the sender's
+    /// domain. Without this, "From" is only a claim.
+    public let isAuthenticated: Bool
 
-    public init(messageID: String, senderName: String, senderAddress: String, subject: String, date: Date?, lines: [String]) {
+    public init(
+        messageID: String, senderName: String, senderAddress: String, subject: String, date: Date?, lines: [String], isAuthenticated: Bool
+    ) {
         self.messageID = messageID
         self.senderName = senderName
         self.senderAddress = senderAddress
         self.subject = subject
         self.date = date
         self.lines = lines
+        self.isAuthenticated = isAuthenticated
     }
 
     /// `receivedAt` is the mail server's own clock, which a sender can't fake.
@@ -28,6 +34,7 @@ public struct MIMEMessage: Sendable {
         subject = Self.decodeWords(part.headers["subject"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         messageID = (part.headers["message-id"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n"))
         date = receivedAt ?? part.headers["date"].flatMap(Self.date(from:))
+        isAuthenticated = Self.passesAuthentication(part.headers["authentication-results"], sender: sender.address)
 
         let leaves = part.leaves(depth: 0)
         if let html = leaves.first(where: { $0.contentType.hasPrefix("text/html") }) {
@@ -93,8 +100,12 @@ public struct MIMEMessage: Sendable {
             let decoded: Data
             switch headers["content-transfer-encoding"]?.lowercased().trimmingCharacters(in: .whitespaces) {
             case "base64":
-                let clean = body.filter { ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) || $0 == 43 || $0 == 47 }
-                decoded = Data(base64Encoded: clean.prefix(clean.count / 4 * 4)) ?? Data()
+                var clean = body.filter { ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) || $0 == 43 || $0 == 47 }
+                // Restore the padding the filter drops. One stray character is
+                // the tail of a cut-off fetch and carries no whole byte.
+                if clean.count % 4 == 1 { clean.removeLast() }
+                clean.append(contentsOf: repeatElement(UInt8(ascii: "="), count: (4 - clean.count % 4) % 4))
+                decoded = Data(base64Encoded: clean) ?? Data()
             case "quoted-printable":
                 decoded = MIMEMessage.quotedPrintable(body)
             default:
@@ -190,10 +201,32 @@ public struct MIMEMessage: Sendable {
     static func address(from header: String) -> (name: String, address: String) {
         guard header.count(where: { $0 == "<" }) <= 1 else { return ("", "") }
         guard let open = header.lastIndex(of: "<"), let close = header.lastIndex(of: ">"), open < close else {
-            return ("", header.trimmingCharacters(in: .whitespaces).lowercased())
+            return ("", singleAddress(header))
         }
         let name = header[..<open].trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
-        return (decodeWords(name), header[header.index(after: open)..<close].lowercased())
+        // `victim@bank.com, <x@scam.com>` is two senders, and mail apps disagree
+        // about which one to show.
+        guard header[header.index(after: close)...].allSatisfy(\.isWhitespace) else { return ("", "") }
+        let isQuoted = header.trimmingCharacters(in: .whitespaces).hasPrefix("\"")
+        guard isQuoted || header[..<open].contains(where: { $0 == "," || $0 == "@" }) == false else { return ("", "") }
+        return (decodeWords(name), singleAddress(header[header.index(after: open)..<close]))
+    }
+
+    private static func singleAddress(_ text: some StringProtocol) -> String {
+        let address = text.trimmingCharacters(in: .whitespaces).lowercased()
+        return address.wholeMatch(of: /[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/) == nil ? "" : address
+    }
+
+    /// Reads the verdict the receiving server wrote: DMARC passed, or a DKIM
+    /// signature by the sender's own domain did.
+    static func passesAuthentication(_ header: String?, sender: String) -> Bool {
+        guard let results = header?.lowercased(), let domain = sender.split(separator: "@").last else { return false }
+        if results.contains("dmarc=pass") { return true }
+        if results.contains("dmarc=fail") { return false }
+        return results.split(separator: ";").contains { result in
+            guard result.contains("dkim=pass"), let signer = result.firstMatch(of: /header\.(?:i|d)=(?:[^@\s]*@)?([a-z0-9.-]+)/)?.1 else { return false }
+            return domain == signer || domain.hasSuffix("." + signer) || signer.hasSuffix("." + domain)
+        }
     }
 
     static func date(from header: String) -> Date? {
