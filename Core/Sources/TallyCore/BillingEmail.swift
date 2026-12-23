@@ -36,14 +36,20 @@ public struct BillingEmailParser: Sendable {
         self.catalog = catalog
     }
 
+    /// Whether an email could be about billing, judged without reading its body.
+    public func isWorthOpening(subject: String, sender: String) -> Bool {
+        let domain = sender.split(separator: "@").last.map(String.init) ?? ""
+        // People discuss invoices; companies send them.
+        guard Self.personalDomains.contains(domain) == false, subject.firstMatch(of: /^(re|fwd?):/.ignoresCase()) == nil else { return false }
+        return Self.ignoredSenders.contains(where: sender.contains) == false
+    }
+
     public func events(in message: MIMEMessage) -> [BillingEvent] {
         guard let date = message.date else { return [] }
         let day = Day(date)
         let subject = message.subject
         let domain = message.senderAddress.split(separator: "@").last.map(String.init) ?? ""
-        // People discuss invoices; companies send them.
-        guard Self.personalDomains.contains(domain) == false, subject.firstMatch(of: /^(re|fwd?):/.ignoresCase()) == nil else { return [] }
-        guard Self.ignoredSenders.contains(where: { message.senderAddress.contains($0) }) == false else { return [] }
+        guard isWorthOpening(subject: subject, sender: message.senderAddress) else { return [] }
 
         let lines = Array(message.lines.prefix(160))
         let text = ([subject] + lines).joined(separator: "\n").lowercased()
@@ -194,6 +200,9 @@ public struct BillingEmailParser: Sendable {
 
     // QuickBooks relays invoices from tradespeople, not its own bills.
     private static let ignoredSenders = ["notifications@github.com", "@notification.intuit.com", "calendar-notification@google.com", "noreply@medium.com", "@reply.", "jobalerts"]
+    /// Companies that send receipts for many businesses, plus Apple. Their mail
+    /// is worth finding whatever its subject says.
+    public static let billingSenders = platforms + ["apple.com"]
     static let platforms = [
         "stripe.com", "paddle.com", "paddle.net", "lemonsqueezy.com", "lemonsqueezy-mail.com", "fastspring.com", "gumroad.com", "paypal.com", "recurly.com", "chargebee.com", "skio.com",
         "sealsubscriptions-email.com", "rechargepayments.com", "rechargeapps.com", "shopifyemail.com", "polar.sh", "creem.io", "square.com", "squareup.com", "mercurypay.com"
