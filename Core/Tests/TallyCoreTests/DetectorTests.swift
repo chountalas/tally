@@ -1,0 +1,83 @@
+import Foundation
+import Testing
+@testable import TallyCore
+
+struct DetectorTests {
+    @Test func addsAKnownServiceWithItsNextBillingDay() throws {
+        let found = detect(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM 866-579-7172 CA")).detections
+        let netflix = try #require(found.first)
+        #expect(found.count == 1)
+        #expect(netflix.verdict == .subscription)
+        #expect(netflix.status == .active)
+        #expect(netflix.cadence == .monthly)
+        #expect(netflix.nextDay == Day(2026, 7, 3))
+    }
+
+    @Test func habitsAreNotSubscriptions() {
+        let coffee = (0..<12).map { charge(today.adding(days: -$0 * 7), "5.75", "STARBUCKS STORE 04512") }
+        let groceries = monthly(5, ending: Day(2026, 6, 1), "84.20", "WHOLE FOODS MKT 10234")
+        #expect(detect(coffee + groceries).detections.isEmpty)
+    }
+
+    /// Rent to a landlord repeats as perfectly as any subscription.
+    @Test func neverAddsAnUnknownBusinessWithoutAsking() {
+        let found = detect(monthly(8, ending: Day(2026, 6, 1), "42.00", "HARLOW AND FINCH")).detections
+        #expect(found.allSatisfy { $0.verdict == .unsure })
+    }
+
+    @Test func householdBillsAreListedApart() {
+        let found = detect(monthly(4, ending: Day(2026, 6, 5), "79.99", "COMCAST CABLE COMM")).detections
+        #expect(found.map(\.verdict) == [.bill])
+    }
+
+    @Test func reportsAPriceRise() throws {
+        let old = monthly(3, ending: Day(2026, 4, 9), "11.99", "SPOTIFY USA")
+        let new = monthly(2, ending: Day(2026, 6, 9), "13.99", "SPOTIFY USA")
+        let spotify = try #require(detect(old + new).detections.first)
+        #expect(spotify.amount == Decimal(string: "13.99"))
+        #expect(spotify.priceChange?.old == Decimal(string: "11.99"))
+        #expect(spotify.chargeIDs.count == 5)
+    }
+
+    @Test func twoPlansFromOneCompanyStaySeparate() {
+        let personal = monthly(4, ending: Day(2026, 6, 2), "20.00", "CLAUDE.AI SUBSCRIPTION")
+        let work = monthly(4, ending: Day(2026, 6, 13), "100.00", "CLAUDE.AI SUBSCRIPTION")
+        let found = detect(personal + work).detections
+        #expect(found.map(\.amount).sorted() == [20, 100])
+        #expect(Set(found.map(\.id)).count == 2)
+    }
+
+    @Test func aStoppedSubscriptionIsMarkedEnded() {
+        let found = detect(monthly(5, ending: Day(2026, 2, 10), "17.99", "HULU 877-8244858 CA")).detections
+        #expect(found.map(\.status) == [.ended])
+    }
+
+    /// An old file is not evidence that everything was cancelled.
+    @Test func silenceAfterTheHistoryEndsProvesNothing() {
+        let charges = monthly(4, ending: Day(2026, 3, 10), "17.99", "HULU 877-8244858 CA")
+        let found = Detector().detect(charges: charges, today: today).detections
+        #expect(found.map(\.status) == [.active])
+    }
+
+    @Test func aReceiptNamesAnAppleCharge() throws {
+        let receipt = events(email(from: "no_reply@email.apple.com", "Your receipt from Apple.", on: Day(2026, 6, 4), [
+            "Receipt", "June 4, 2026", "Order ID:", "M1ABCDEFGH", "Apple Account:", "someone@example.com",
+            "Halide Mark II - Pro Camera", "Halide Membership (Annual)", "Renews June 4, 2027", "$19.99", "Billing and Payment", "$19.99"
+        ]))
+        let found = detect([charge(Day(2026, 6, 5), "19.99", "APPLE.COM/BILL 866-712-7753 CA")], emails: receipt).detections
+        let app = try #require(found.first)
+        #expect(app.name.hasPrefix("Halide"))
+        #expect(app.cadence == .annual)
+        #expect(app.nextDay == Day(2027, 6, 4))
+        #expect(app.chargeIDs.count == 1)
+    }
+
+    @Test func aCancellationEmailEndsThePlanAtItsLastDay() throws {
+        let canceled = events(email(from: "info@account.netflix.com", name: "Netflix", "Your membership has been canceled", on: Day(2026, 6, 10), [
+            "We've canceled your membership.", "You have access until July 3, 2026."
+        ]))
+        let netflix = try #require(detect(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"), emails: canceled).detections.first)
+        #expect(netflix.status == .ending)
+        #expect(netflix.nextDay == Day(2026, 7, 3))
+    }
+}
