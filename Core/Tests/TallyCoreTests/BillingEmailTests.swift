@@ -50,6 +50,9 @@ struct BillingEmailTests {
         // A verdict tucked inside an address or a comment is the sender's own.
         #expect(passes("mx.example.com; spf=pass smtp.mailfrom=\"dmarc=pass header.from=netflix.com\"@attacker.example; dmarc=fail header.from=netflix.com") == false)
         #expect(passes("mx.example.com; spf=pass (x; dmarc=pass header.from=netflix.com) smtp.mailfrom=a@b.example") == false)
+        #expect(passes("mx.example.com; spf=pass (a \" b) smtp.mailfrom=x; dmarc=fail (\") ; dmarc=pass header.from=netflix.com") == false)
+        #expect(passes("mx.example.com; spf=pass (\\) ; dmarc=pass header.from=netflix.com") == false)
+        #expect(passes("mx.example.com; dmarc=pass (p=REJECT sp=REJECT) header.from=netflix.com"))
         #expect(passes("mx.example.com; dmarc=pass header.from=attacker.example") == false)
     }
 
