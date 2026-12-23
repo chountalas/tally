@@ -47,7 +47,7 @@ public struct BillingEmailParser: Sendable {
 
         let lines = Array(message.lines.prefix(160))
         let text = ([subject] + lines).joined(separator: "\n").lowercased()
-        if Self.domain(domain, belongsTo: "apple.com") { return appleEvents(subject: subject, lines: lines, text: text, day: day, id: message.messageID) }
+        if Self.domain(domain, belongsTo: "apple.com") { return appleEvents(message, lines: lines, text: text, day: day) }
 
         guard let kind = kind(subject: subject.lowercased(), text: text, isKnownBiller: isBiller(domain)) else { return [] }
         let words = Self.recurringWords.filter { text.contains($0) }
@@ -74,7 +74,7 @@ public struct BillingEmailParser: Sendable {
             cadence: cadence,
             effectiveDay: effective,
             provesRecurring: proves,
-            isSenderVerified: isVerified(domain: domain, merchant: merchant.name, service: merchant.service),
+            isSenderVerified: message.isAuthenticated && isVerified(message.senderAddress, domain: domain, merchant: merchant.name, service: merchant.service, subject: subject),
             subject: subject
         )]
     }
@@ -94,16 +94,35 @@ public struct BillingEmailParser: Sendable {
         multiProductDomains.contains { Self.domain(domain, belongsTo: $0) }
     }
 
-    private func isVerified(domain: String, merchant: String, service: Service?) -> Bool {
-        if Self.isPlatform(domain) || Self.isMultiProduct(domain) { return true }
-        if let service { return service.domains.contains { Self.domain(domain, belongsTo: $0) } }
-        // A small shop has no brand to imitate; its own name in the domain will do.
+    private func isVerified(_ address: String, domain: String, merchant: String, service: Service?, subject: String) -> Bool {
+        if let service, service.domains.contains(where: { Self.domain(domain, belongsTo: $0) }), Self.isMultiProduct(domain) == false { return true }
+        // Anyone can have PayPal or Stripe send an invoice in any name. A
+        // receipt means money really moved.
+        if Self.isPlatform(domain) {
+            return Self.openInvoicing.contains { Self.domain(domain, belongsTo: $0) } == false && subject.lowercased().contains("invoice") == false
+        }
+        // Google and Microsoft also mail out forms and shared reports.
+        if Self.isMultiProduct(domain) {
+            let mailbox = address.prefix { $0 != "@" }
+            return Self.billingMailboxes.contains(where: mailbox.contains)
+        }
+        guard service == nil else { return false }
+        // A small shop has no brand to imitate; its own name as the domain will do.
         let labels = domain.split(separator: ".").dropLast()
-        let owner = labels.last.map { $0.count <= 3 && labels.count > 1 ? labels[labels.endIndex - 2] : $0 } ?? ""
-        let name = merchant.lowercased().filter { $0.isLetter || $0.isNumber }
-        let label = owner.filter { $0.isLetter || $0.isNumber }
-        return min(name.count, label.count) >= 3 && (name.contains(label) || label.contains(name))
+        let isCountrySuffix = labels.count > 1 && labels.last.map { ["co", "com", "org", "net", "ac"].contains($0) } == true
+        let owner = Self.plain(String(isCountrySuffix ? labels[labels.endIndex - 2] : labels.last ?? ""))
+        let words = merchant.split(separator: " ").map { Self.plain(String($0)) }
+        return owner.count >= 3 && (owner == words.joined() || owner == words.first)
     }
+
+    private static func plain(_ text: String) -> String {
+        text.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    private static let openInvoicing = ["paypal.com", "square.com", "squareup.com", "mercurypay.com"]
+    private static let billingMailboxes = [
+        "payments", "googleplay", "googleone", "workspace", "billing", "microsoft-noreply", "auto-confirm", "digital-no-reply", "prime"
+    ]
 
     // MARK: Kind
 
@@ -275,7 +294,8 @@ public struct BillingEmailParser: Sendable {
     // MARK: Apple
 
     /// Apple lists each item as a block that ends in `Renews <date>` and a price.
-    private func appleEvents(subject: String, lines: [String], text: String, day: Day, id: String) -> [BillingEvent] {
+    private func appleEvents(_ message: MIMEMessage, lines: [String], text: String, day: Day) -> [BillingEvent] {
+        let (subject, id) = (message.subject, message.messageID)
         let lowerSubject = subject.lowercased()
         let kind: BillingEvent.Kind
         if lowerSubject.contains("price increase") || lowerSubject.contains("price change") {
@@ -296,11 +316,11 @@ public struct BillingEmailParser: Sendable {
         var blockStart = 0
         for (index, line) in lines.enumerated() {
             let lower = line.lowercased()
-            if lower.hasSuffix(":") || lower.contains("@") || lower.contains("apple account") || lower.contains("order id") || lower.contains("document") || Self.appleHeadings.contains(lower) {
+            let isDateLine = Self.appleDateLabels.contains(where: lower.hasPrefix)
+            if isDateLine == false, lower.hasSuffix(":") || lower.contains("@") || lower.contains("apple account") || lower.contains("order id") || lower.contains("document") || Self.appleHeadings.contains(lower) {
                 blockStart = index + 1
                 continue
             }
-            let isDateLine = lower.hasPrefix("renews") || lower.hasPrefix("expires") || lower.hasPrefix("starting") || lower.hasPrefix("renewal date") || lower.hasPrefix("se renouvelle")
             guard isDateLine, index > blockStart else { continue }
             let block = lines[blockStart..<index].filter { Self.money(in: $0).isEmpty && Self.day(in: $0) == nil }
             guard let title = block.first else { continue }
@@ -333,7 +353,7 @@ public struct BillingEmailParser: Sendable {
                 cadence: Self.cadence(in: nearby.lowercased(), subject: "") ?? (kind == .charge ? effective.flatMap { Cadence.nearest(toDays: $0 - day) } : nil),
                 effectiveDay: effective,
                 provesRecurring: true,
-                isSenderVerified: true,
+                isSenderVerified: message.isAuthenticated,
                 subject: subject
             ))
             blockStart = index + 1
@@ -341,6 +361,7 @@ public struct BillingEmailParser: Sendable {
         return events
     }
 
+    private static let appleDateLabels = ["renews", "renewal date", "expires", "starting", "se renouvelle"]
     private static let appleHeadings: Set<String> = [
         "receipt", "invoice", "app store", "subscriptions", "subscription confirmed", "subscription renewal", "subscription expiring", "subscription price increase", "your subscription is confirmed",
         "apple", "billing and payment", "apps", "apple services"
