@@ -31,7 +31,7 @@ struct CalendarScreen: View {
     }
 
     private func move(to month: Int) {
-        withAnimation(reduceMotion ? nil : Theme.Animation.quickSmooth) { offset = month }
+        withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) { offset = month }
     }
 
     private func summary(of entries: [CalendarEntry]) -> String {

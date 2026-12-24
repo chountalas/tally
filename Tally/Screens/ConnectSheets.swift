@@ -20,8 +20,8 @@ struct ConnectMailSheet: View {
 
     /// Work addresses often live at one of these too, so it can be picked by hand.
     private var provider: MailProvider? {
-        if let picked { return picked }
-        if let known = MailProvider.matching(address) { return known }
+        // The address wins: once it is recognised, the picker is gone.
+        if let known = MailProvider.matching(address) ?? picked { return known }
         let host = server.trimmingCharacters(in: .whitespaces)
         return host.isEmpty ? nil : .other(host: host)
     }
