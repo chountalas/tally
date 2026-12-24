@@ -83,20 +83,32 @@ struct PlanEditor: View {
                         ForEach(categories, id: \.self) { Text($0).tag($0) }
                     }
                 }
-                Field("Reminder") {
-                    Picker("Reminder", selection: $reminder) {
-                        Text("As usual").tag(-2)
-                        Text("Never").tag(-1)
-                        Text("On the day").tag(0)
-                        ForEach([1, 2, 3, 7, 14], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag($0) }
-                    }
-                }
+                #if os(macOS)
+                Field("Reminder") { reminderPicker }
+                #endif
             }
+            #if os(iOS)
+            // A third column leaves no room for a long category.
+            HStack {
+                Text("Reminder").font(.system(size: 13.5, weight: .medium)).accessibilityHidden(true)
+                Spacer()
+                reminderPicker.labelsHidden()
+            }
+            #endif
             if isDenied, reminder >= 0 { ProblemText(Reminders.deniedText) }
             Toggle("This is a regular bill, like rent or power", isOn: $isBill).font(.system(size: 13.5, weight: .medium)).padding(.trailing, 4)
             Field("Notes") { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4).fieldStyle() }
         }
         .task { isDenied = await Reminders.isDenied() }
+    }
+
+    private var reminderPicker: some View {
+        Picker("Reminder", selection: $reminder) {
+            Text("As usual").tag(-2)
+            Text("Never").tag(-1)
+            Text("On the day").tag(0)
+            ForEach([1, 2, 3, 7, 14], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag($0) }
+        }
     }
 
     private var currencies: [String] {
