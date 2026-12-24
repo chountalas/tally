@@ -140,6 +140,7 @@ struct BillingEmailTests {
         ("Your Dropbox trial has expired", "You have not been charged.", .trialEnded),
         ("Your free trial has ended", "You will be charged $11.99 a month if you upgrade.", .trialEnded),
         ("Your trial has ended", "Your plan is now Dropbox Basic, which is free. Upgrade for $11.99/month.", .trialEnded),
+        ("Your trial has ended", "Once you've upgraded, your plan starts today.", .trialEnded),
         ("Your trial has ended", "A Dropbox Plus plan starts at $11.99/month.", .trialEnded),
         ("Your trial has ended", "Your Dropbox subscription is now inactive. Reactivate it for $11.99/month.", .trialEnded),
         ("Your trial has ended", "Your subscription has started at $11.99/month. You have not been charged yet.", .started),
