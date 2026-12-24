@@ -124,7 +124,7 @@ public struct Library: Codable, Sendable, Equatable {
                 let shared = evidence.isEmpty ? 0 : (detection.chargeIDs + detection.emailIDs).count(where: evidence.contains)
                 var score = shared * 10
                 if plan.detection?.id == detection.id { score += 5 }
-                if plan.isManual, Self.isSamePlan(plan, detection) { score += 3 }
+                if plan.isManual ? Self.isSamePlan(plan, detection) : Self.isSamePlan(plan.detection, detection) { score += 3 }
                 if score > 0 { matches.append(Match(plan: planIndex, detection: index, score: score)) }
             }
         }
@@ -138,6 +138,16 @@ public struct Library: Codable, Sendable, Equatable {
         // What nobody touched goes when its evidence does.
         plans = plans.enumerated().filter { updated.contains($0.offset) || $0.element.isTouched }.map(\.element)
         plans += result.detections.enumerated().filter { taken.contains($0.offset) == false }.map { Plan(detection: $0.element, added: today) }
+    }
+
+    /// The same plan read from somewhere else. A bank feed that takes over from
+    /// a file, or a bank connected a second time, gives every charge a new id
+    /// and sometimes a day's difference.
+    private static func isSamePlan(_ old: Detection?, _ new: Detection) -> Bool {
+        guard let old, old.merchantKey == new.merchantKey, old.currency == new.currency, old.cadence == new.cadence else { return false }
+        guard new.amount >= old.amount * Decimal(string: "0.75")!, new.amount <= old.amount * Decimal(string: "1.25")! else { return false }
+        let (first, last) = (min(old.lastDay, new.lastDay), max(old.lastDay, new.lastDay))
+        return last - first <= 4 || abs(old.cadence.upcoming(after: first, onOrAfter: last.adding(days: -4), anchor: old.billingDay) - last) <= 4
     }
 
     /// A plan typed in by hand that the bank or mail now confirms.
