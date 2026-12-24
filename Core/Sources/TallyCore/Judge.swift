@@ -433,8 +433,9 @@ struct Judge {
         let events = emails.filter { email in
             if Self.isAboutTrial(email) { return isOwnTrial(email) }
             guard email.kind == .canceled, email.subject.lowercased().contains("trial"), isOwnTrial(email) == false else { return true }
-            // Cancelling a trial ends this plan only if nothing was paid since it began.
-            return emails.contains { trial in trial.kind == .trial && isOwnTrial(trial) && paid.contains { $0.day > trial.day } == false }
+            // Cancelling a trial ends this plan only if nothing was paid since it
+            // began. What the trial itself cost can reach the bank days later.
+            return emails.contains { trial in trial.kind == .trial && isOwnTrial(trial) && paid.contains { $0.day > trial.day.adding(days: 4) } == false }
         }.sorted { $0.day < $1.day }
         guard events.isEmpty == false else { return detection }
         detection.emailIDs = events.map(\.id)
