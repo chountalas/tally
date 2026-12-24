@@ -89,13 +89,13 @@ struct BillingEmailTests {
     }
 
     /// Plain text emails break lines in the middle of a sentence.
-    @Test(arguments: [["Your Netflix subscription", "has been canceled."], ["Your membership was successfully canceled."]])
+    @Test(arguments: [["Your Netflix subscription", "has been canceled."], ["Your membership was automatically canceled."]])
     func aCancellationIsReadHoweverItIsWorded(lines: [String]) {
         let found = events(email(from: "info@account.netflix.com", name: "Netflix", "Cancellation confirmation", on: today, lines))
         #expect(found.map(\.kind) == [.canceled])
     }
 
-    @Test(arguments: ["Your membership has not been canceled.", "Your membership was not successfully canceled.", "Your membership is eligible for cancellation."])
+    @Test(arguments: ["Your membership has not been canceled.", "Your membership has not been automatically canceled.", "Your membership is eligible for cancellation."])
     func aPlanThatWasNotCanceledStays(line: String) {
         #expect(events(email(from: "info@account.netflix.com", name: "Netflix", "Cancellation request", on: today, [line])).isEmpty)
     }
