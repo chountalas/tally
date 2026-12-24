@@ -1,0 +1,249 @@
+import SwiftUI
+import TallyCore
+import TallyLibrary
+
+/// What it all costs, what needs an answer, and what is coming.
+struct HomeView: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        let overview = store.overview
+        Page(title: nil) {
+            if store.isSample { SampleBanner() }
+            if store.isUpdating { UpdatingCard() }
+
+            if overview.subscriptionCount + overview.billCount == 0, overview.questions.isEmpty, overview.nextMonth.isEmpty {
+                if store.isUpdating == false { NothingFoundYet() }
+            } else {
+                Hero(overview: overview)
+                if overview.questions.isEmpty == false { QuestionDeck(questions: overview.questions) }
+                NoticeList(notices: overview.notices)
+                ReminderNudge()
+                if overview.nextMonth.isEmpty == false { ComingUp(due: overview.nextMonth, currency: overview.currency) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: Theme.Spacing.gap) { charts(overview) }
+                    VStack(spacing: Theme.Spacing.gap) { charts(overview) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func charts(_ overview: Overview) -> some View {
+        if overview.history.contains(where: { $0.total > 0 }) {
+            HistoryChart(months: overview.history, currency: overview.currency).frame(minWidth: 340, maxWidth: .infinity)
+        }
+        if overview.categories.isEmpty == false {
+            CategoryChart(shares: overview.categories, currency: overview.currency).frame(minWidth: 260, maxWidth: .infinity)
+        }
+    }
+}
+
+// MARK: - Total
+
+private struct Hero: View {
+    let overview: Overview
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown: Decimal = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Your subscriptions cost").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.Colors.textSecondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(styled(shown))
+                    .kerning(-1.5)
+                    .contentTransition(.numericText(value: shown.doubleValue))
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                Text("a month").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.Colors.textTertiary)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            detail.font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
+        }
+        .accessibilityElement(children: .combine)
+        .onAppear { withAnimation(reduceMotion ? nil : Theme.Animation.tally(0.9)) { shown = overview.subscriptions } }
+        .onChange(of: overview.subscriptions) { _, new in withAnimation(reduceMotion ? nil : Theme.Animation.smooth) { shown = new } }
+    }
+
+    /// Big whole number, small cents, whatever order the currency puts them in.
+    private func styled(_ amount: Decimal) -> AttributedString {
+        var text = amount.formatted(.currency(code: overview.currency).attributed)
+        text.font = Theme.Typography.rounded(76)
+        for run in text.runs where run.numberPart == .fraction || run.numberSymbol == .decimalSeparator {
+            text[run.range].font = Theme.Typography.rounded(38)
+            text[run.range].foregroundColor = Theme.Colors.textTertiary
+        }
+        return text
+    }
+
+    private var detail: Text {
+        let year = Text((overview.subscriptions * 12).money(overview.currency, rounded: true)).foregroundStyle(Theme.Colors.textPrimary).bold()
+        var text = Text("That’s \(year) a year across \(overview.subscriptionCount) \(overview.subscriptionCount == 1 ? "subscription" : "subscriptions").")
+        if overview.billCount > 0 { text = Text("\(text) Regular bills add \(overview.bills.money(overview.currency, rounded: true)) a month.") }
+        if overview.otherCurrencies.isEmpty == false {
+            let others = overview.otherCurrencies.sorted { $0.key < $1.key }.map { $0.value.money($0.key) }.formatted(.list(type: .and))
+            text = Text("\(text) Plus \(others) a month in other currencies.")
+        }
+        return text
+    }
+}
+
+/// Asks for notification permission once there is something to remind about.
+private struct ReminderNudge: View {
+    @Environment(LibraryStore.self) private var store
+    @State private var isShown = false
+
+    var body: some View {
+        Group {
+            if isShown {
+                HStack(spacing: 14) {
+                    Image(systemName: "bell.badge").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.Colors.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Want a reminder before each charge?").font(.system(size: 14.5, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
+                        Text("Tally tells you two days ahead, while there’s still time to cancel.").font(.system(size: 13)).foregroundStyle(Theme.Colors.textSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    TallyActionButton(title: "Not now") { answer(false) }
+                    TallyActionButton(title: "Remind me", kind: .primary) { answer(true) }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(Theme.Colors.accentSoft.opacity(0.6), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+            }
+        }
+        .task(id: store.overview.nextMonth.isEmpty) {
+            guard store.isSample == false, store.overview.nextMonth.isEmpty == false, store.library.settings.reminderDays != nil else { return }
+            isShown = await Reminders.isUndecided()
+        }
+    }
+
+    private func answer(_ wantsReminders: Bool) {
+        isShown = false
+        Task {
+            let isAllowed = wantsReminders ? await Reminders.askPermission() : false
+            store.change { $0.settings.reminderDays = isAllowed ? $0.settings.reminderDays : nil }
+        }
+    }
+}
+
+// MARK: - Coming up
+
+private struct ComingUp: View {
+    let due: [Library.Due]
+    let currency: String
+    @Environment(Navigator.self) private var navigator
+    @Environment(LibraryStore.self) private var store
+
+    private var total: Decimal {
+        due.filter { $0.plan.currency == currency }.reduce(0) { $0 + ($1.plan.amount ?? 0) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHead("Next 30 days") {
+                Text(total.money(currency)).font(Theme.Typography.rounded(16, .bold)).foregroundStyle(Theme.Colors.textSecondary)
+                    .help("Everything due, bills included")
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
+                ForEach(due.prefix(6)) { item in
+                    DueCard(due: item, today: store.today) { navigator.planID = item.plan.id }
+                }
+            }
+            if due.count > 6 { LinkButton(title: "See all \(due.count) on the calendar") { navigator.go(to: .calendar) } }
+        }
+    }
+}
+
+private struct DueCard: View {
+    let due: Library.Due
+    let today: Day
+    let action: () -> Void
+
+    var body: some View {
+        let isTrial = due.plan.status(on: today) == .trial
+        let isSoon = due.day - today <= 3
+        Button(action: action) {
+            HStack(spacing: 12) {
+                ServiceTile(due.plan, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(due.plan.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
+                    Text("\(isTrial ? "Trial ends " : "")\(due.day.phrase(relativeTo: today))".capitalizedFirst).minimumScaleFactor(0.85)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(isTrial ? Theme.Colors.warning : isSoon ? Theme.Colors.accent : Theme.Colors.textTertiary)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 4)
+                if let amount = due.plan.amount {
+                    Text(amount.money(due.plan.currency)).font(Theme.Typography.rounded(15, .bold)).foregroundStyle(Theme.Colors.textPrimary).fixedSize()
+                }
+            }
+            .padding(14)
+            .listCard()
+        }
+        .buttonStyle(PressableStyle())
+        .hoverLift()
+    }
+}
+
+// MARK: - Banners
+
+private struct SampleBanner: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "sparkles").foregroundStyle(Theme.Colors.accent)
+            Text("You’re looking at made-up data.").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.Colors.textPrimary)
+            Spacer()
+            SolidAccentButton(title: "Use my own") { store.leaveSample() }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 10)
+        .padding(.vertical, 9)
+        .background(Theme.Colors.accentSoft, in: .capsule)
+    }
+}
+
+/// Progress for each source being read.
+private struct UpdatingCard: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ForEach(store.library.sources.filter { store.activity[$0.id] != nil }) { source in
+                let activity = store.activity[source.id]
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(source.name).font(.system(size: 13.5, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
+                        Spacer()
+                        Text(activity?.text ?? "").font(.system(size: 12.5, weight: .medium)).monospacedDigit().foregroundStyle(Theme.Colors.textSecondary)
+                    }
+                    ProgressView(value: activity?.fraction).progressViewStyle(.linear).tint(Theme.Colors.accent)
+                }
+            }
+        }
+        .padding(18)
+        .listCard()
+    }
+}
+
+private struct NothingFoundYet: View {
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "magnifyingglass").font(.system(size: 34, weight: .light)).foregroundStyle(Theme.Colors.accent)
+            Text("No subscriptions found yet").font(Theme.Typography.rounded(24)).foregroundStyle(Theme.Colors.textPrimary)
+            Text("Your email and your bank each see things the other misses, so connect both for the full picture.")
+                .font(.system(size: 14.5)).foregroundStyle(Theme.Colors.textSecondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            HStack(spacing: 10) {
+                TallyActionButton(title: "Type one in") { navigator.sheet = .newPlan }
+                TallyActionButton(title: "Add a source", kind: .primary) { navigator.go(to: .sources) }
+            }
+            .padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 90)
+    }
+}

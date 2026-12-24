@@ -1,122 +1,112 @@
-import CoreSpotlight
-import SwiftData
 import SwiftUI
+import UserNotifications
 
 @main
 struct TallyApp: App {
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var appModel = AppModel()
-    @State private var bootstrap: ModelContainerFactory.BootstrapResult?
-    @AppStorage("appearanceMode") private var appearanceMode: AppearanceOption = .system
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    #else
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+    #endif
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("appearance") private var appearance = Appearance.system
+    private let store = LibraryStore.shared
+    private let navigator = Navigator.shared
 
     var body: some Scene {
         #if os(macOS)
-        Window("Tally", id: "main") {
-            rootView
-        }
-        .defaultSize(width: 1320, height: 880)
-        .onChange(of: scenePhase) { _, newValue in
-            guard newValue == .active else { return }
-            appModel.refreshIntelligenceProviderState()
-        }
+        Window("Tally", id: "main") { root.frame(minWidth: 860, minHeight: 600) }
+            .windowStyle(.hiddenTitleBar)
+            .defaultSize(width: 1140, height: 800)
+            .commands { TallyCommands(store: store, navigator: navigator) }
         #else
-        WindowGroup {
-            rootView
-        }
-        .onChange(of: scenePhase) { _, newValue in
-            guard newValue == .active else { return }
-            appModel.refreshIntelligenceProviderState()
-        }
+        WindowGroup { root }
         #endif
     }
 
-    /// Route a tapped Spotlight result back into the app. Both indexed item
-    /// kinds ("subscription.<uuid>" and "renewal.<uuid>", per
-    /// `SubscriptionSpotlightIndexer`) open the matching subscription, reusing
-    /// the same `tally://subscription/<uuid>` path as deep-link handling.
-    private func handleSpotlightActivity(_ activity: NSUserActivity) {
-        guard let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-              let rawID = identifier.split(separator: ".").last,
-              let subscriptionID = UUID(uuidString: String(rawID)),
-              let url = URL(string: "tally://subscription/\(subscriptionID.uuidString)") else {
+    private var root: some View {
+        AppShell()
+            .environment(store)
+            .environment(navigator)
+            .preferredColorScheme(appearance.scheme)
+            .task { await start() }
+            .onChange(of: phase) { if phase == .active { store.refreshDay() } }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshDay() }
+            .onOpenURL { url in
+                if url.isFileURL { Task { await store.openStatements([url]) } }
+            }
+    }
+
+    private func start() async {
+        #if DEBUG
+        // `-sample YES -screen calendar` opens one screen with invented data.
+        let options = UserDefaults.standard
+        if options.bool(forKey: "sample") {
+            store.showSample()
+            if let screen = options.string(forKey: "screen").flatMap(Screen.init) { navigator.go(to: screen) }
             return
         }
-        appModel.handleIncomingURL(url)
-    }
-
-    private var resolvedColorScheme: ColorScheme? {
-        #if DEBUG
-        if let forced = TallyPreview.forcedColorScheme { return forced }
         #endif
-        switch appearanceMode {
-        case .light: return .light
-        case .dark: return .dark
-        case .system: return nil
-        }
+        await store.open()
     }
+}
 
-    @ViewBuilder
-    private var rootView: some View {
-        if let bootstrap {
-            if let sharedModelContainer = bootstrap.container {
-                RootTabView()
-                    .environment(appModel)
-                    .modelContainer(sharedModelContainer)
-                    .preferredColorScheme(resolvedColorScheme)
-                    .onOpenURL { url in
-                        appModel.handleIncomingURL(url)
-                    }
-                    .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                        handleSpotlightActivity(activity)
-                    }
-            } else {
-                StartupFailureView(message: bootstrap.startupMessage ?? "Tally could not start.")
-                    .preferredColorScheme(resolvedColorScheme)
+#if os(macOS)
+private struct TallyCommands: Commands {
+    let store: LibraryStore
+    let navigator: Navigator
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Subscription…") { navigator.sheet = .newPlan }.keyboardShortcut("n")
+            Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { navigator.go(to: .settings) }.keyboardShortcut(",").disabled(store.library.isEmpty)
+        }
+        CommandGroup(before: .sidebar) {
+            ForEach(Array(Screen.main.enumerated()), id: \.element) { index, screen in
+                Button(screen.title) { navigator.go(to: screen) }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
             }
-        } else {
-            StartupLoadingView()
-                .preferredColorScheme(resolvedColorScheme)
-                .task {
-                    guard bootstrap == nil else {
-                        return
-                    }
-
-                    let result = ModelContainerFactory.makeBootstrapResult()
-                    bootstrap = result
-                    appModel.startupMessage = result.startupMessage
-
-                    #if DEBUG
-                    if TallyPreview.isActive {
-                        TallyPreview.apply(to: appModel, container: result.container)
-                    }
-                    #endif
-                }
+            .disabled(store.library.isEmpty)
+            Divider()
+            Button("Update Now") { store.update() }.keyboardShortcut("r").disabled(store.isUpdating)
+            Divider()
         }
     }
 }
 
-private struct StartupLoadingView: View {
-    var body: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-            Text("Opening your library...")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    /// Quitting right after a change must not lose it.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task {
+            await LibraryStore.shared.finishSaving()
+            sender.reply(toApplicationShouldTerminate: true)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
+        return .terminateLater
     }
 }
+#else
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+}
+#endif
 
-private struct StartupFailureView: View {
-    let message: String
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    /// Tapping a reminder opens the subscription it is about.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let id = (response.notification.request.content.userInfo["plan"] as? String).flatMap(UUID.init) else { return }
+        await MainActor.run { Navigator.shared.planID = id }
+    }
 
-    var body: some View {
-        ContentUnavailableView(
-            "Startup Failed",
-            systemImage: "externaldrive.badge.xmark",
-            description: Text(message)
-        )
-        .padding()
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
     }
 }
