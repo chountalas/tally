@@ -106,7 +106,8 @@ struct BillingEmailTests {
         ("Your credit card is expiring soon", "The credit card on file for your Dropbox subscription is expiring soon."),
         ("Your card has expired: update it to keep your plan", "Your plan is active."),
         ("Your free trial has ended", "Your Dropbox subscription has started."),
-        ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends.")
+        ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends."),
+        ("Cancellation request", "After you ask to cancel, your subscription has a notice period before it is canceled.")
     ])
     func aPlanOutlivesItsCard(subject: String, line: String) {
         #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, [line])).contains { $0.kind == .canceled } == false)
