@@ -84,7 +84,7 @@ struct PlanDetailView: View {
     private var actions: some View {
         HStack(spacing: 8) {
             if let url = plan.manageURL, status != .ended {
-                TallyActionButton(title: "Manage or cancel", systemImage: "arrow.up.right", kind: .primary) { openURL(url) }
+                TallyActionButton(title: status == .ending ? "Manage" : "Manage or cancel", systemImage: "arrow.up.right", kind: .primary) { openURL(url) }
             }
             TallyActionButton(title: "Edit", systemImage: "slider.horizontal.3") { navigator.sheet = .editPlan(plan.id) }
             Menu {

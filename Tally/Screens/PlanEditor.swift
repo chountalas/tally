@@ -82,7 +82,7 @@ struct PlanEditor: View {
                 }
                 Field("Reminder") {
                     Picker("Reminder", selection: $reminder) {
-                        Text("Same as the rest").tag(-2)
+                        Text("As usual").tag(-2)
                         Text("Never").tag(-1)
                         Text("On the day").tag(0)
                         ForEach([1, 2, 3, 7, 14], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag($0) }
