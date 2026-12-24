@@ -65,7 +65,9 @@ struct PlanEditor: View {
                         ForEach(currencies, id: \.self) { Text($0).tag($0) }
                     }
                 }
+                #if os(iOS)
                 .frame(width: 100)
+                #endif
                 Field("Billed") {
                     Picker("Billed", selection: $cadence) {
                         ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) }

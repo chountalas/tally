@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import TallyCore
 import TallyLibrary
 import UserNotifications
@@ -22,6 +22,15 @@ enum Reminders {
         "Notifications for Tally are turned off in System Settings"
         #else
         "Notifications for Tally are turned off in the Settings app"
+        #endif
+    }
+
+    /// Where notifications can be turned back on.
+    static var systemSettings: URL? {
+        #if os(macOS)
+        URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+        #else
+        URL(string: UIApplication.openNotificationSettingsURLString)
         #endif
     }
 
