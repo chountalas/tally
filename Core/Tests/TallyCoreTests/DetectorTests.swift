@@ -121,7 +121,7 @@ struct DetectorTests {
 
     @Test func aBiggerPlansTrialLeavesAPaidPlanAlone() {
         let yearly = [charge(Day(2026, 1, 20), "119.88", "DROPBOX*2K4 DROPBOX.COM CA")]
-        for (subject, line) in [("Your Dropbox Professional trial has started", "Your trial ends on July 10, 2026. Then $19.99/month."), ("Your Dropbox Professional trial has ended", "Upgrade for $19.99/month.")] {
+        for (subject, line) in [("Your Dropbox Professional trial has started", "Your trial ends on July 10, 2026. Then $19.99/month."), ("Your Dropbox Professional trial has ended", "Upgrade for $19.99/month."), ("Your Dropbox Professional trial has been canceled", "You won't be charged. Your Dropbox Plus plan stays the same.")] {
             let trial = events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: Day(2026, 6, 10), [line]))
             #expect(trial.count == 1)
             let found = detect(yearly, emails: trial).detections
@@ -129,6 +129,14 @@ struct DetectorTests {
             #expect(found.map(\.cadence) == [.annual])
             #expect(found.map(\.nextDay) == [Day(2027, 1, 20)])
         }
+    }
+
+    @Test(arguments: ["1.00", "4.99"]) func cancellingATrialThatCostALittleEndsIt(price: String) {
+        let mail = { (subject: String, day: Day, line: String) in events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: day, [line])) }
+        let start = mail("Your free trial has started", Day(2026, 6, 5), "Your Dropbox trial ends on July 5, 2026. Then $11.99/month.")
+        let canceled = mail("Your free trial has been canceled", Day(2026, 6, 10), "We've canceled your Dropbox trial.")
+        #expect(start.map(\.kind) + canceled.map(\.kind) == [.trial, .canceled])
+        #expect(detect([charge(Day(2026, 6, 5), price, "DROPBOX*2K4 DROPBOX.COM CA")], emails: start + canceled).detections.map(\.status) == [.ending])
     }
 
     /// The catalog knows the word "yoga", not this studio.
