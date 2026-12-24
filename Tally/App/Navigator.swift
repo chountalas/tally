@@ -1,7 +1,8 @@
 import SwiftUI
+import TallyLibrary
 
 enum Screen: String, CaseIterable, Identifiable {
-    case home, calendar, sources, settings
+    case home, calendar, settings
 
     var id: String { rawValue }
 
@@ -14,7 +15,6 @@ enum Screen: String, CaseIterable, Identifiable {
         case .home: "Subscriptions"
         #endif
         case .calendar: "Calendar"
-        case .sources: "Sources"
         case .settings: "Settings"
         }
     }
@@ -27,13 +27,12 @@ enum Screen: String, CaseIterable, Identifiable {
         case .home: "creditcard"
         #endif
         case .calendar: "calendar"
-        case .sources: "tray.and.arrow.down"
         case .settings: "gearshape"
         }
     }
 
     /// Settings sits apart from these, behind the gear.
-    static let main: [Screen] = [.home, .calendar, .sources]
+    static let main: [Screen] = [.home, .calendar]
 }
 
 enum Sheet: Identifiable, Equatable {
@@ -44,6 +43,16 @@ enum Sheet: Identifiable, Equatable {
     case bank
 
     var id: String { "\(self)" }
+
+    /// Signs in again, when that is what a source needs.
+    static func reconnect(_ source: Source) -> Sheet? {
+        guard source.trouble == .signIn else { return nil }
+        return switch source.kind {
+        case let .mail(host, address): .reconnectMail(host: host, address: address)
+        case .bank: .bank
+        case .file: nil
+        }
+    }
 }
 
 /// Where the person is in the app.

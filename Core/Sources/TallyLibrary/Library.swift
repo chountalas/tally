@@ -23,9 +23,19 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     public var readAccounts: Set<String> = []
     /// Why the last update failed, or what the bank wants the person to know.
     public var problem: String?
+    public var trouble: Trouble?
     public var accounts: [String] = []
     public internal(set) var charges: [Charge] = []
     public internal(set) var mail: [BillingEvent] = []
+
+    /// What kind of problem it is. Lists saved before Tally kept this don't say.
+    public enum Trouble: String, Codable, Sendable {
+        /// The password or the access stopped working, so checking again won't help.
+        case signIn
+        case failed
+        /// The check worked. The bank has something to say.
+        case notice
+    }
 
     public init(id: UUID = UUID(), kind: Kind, name: String, added: Day) {
         self.id = id

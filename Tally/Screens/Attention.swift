@@ -2,24 +2,29 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-/// Everything waiting on the person: a yes-or-no question, things worth
-/// knowing, and the offer of reminders.
+/// Everything waiting on the person: a source that stopped working, a
+/// yes-or-no question, things worth knowing, and one offer at a time.
 struct NeedsAttention: View {
+    let troubled: [Source]
     let questions: [Plan]
     let notices: [Notice]
+    let offersSource: Bool
     let offersReminders: Bool
     let onAnswerReminders: () -> Void
+    @AppStorage("hidesSourceOffer") private var hidesSourceOffer = false
     @State private var showsAll = false
 
     var body: some View {
-        if questions.isEmpty == false || notices.isEmpty == false || offersReminders {
+        let offersSource = offersSource && hidesSourceOffer == false
+        if troubled.isEmpty == false || questions.isEmpty == false || notices.isEmpty == false || offersSource || offersReminders {
             PageSection(title: "Worth a look") {
                 VStack(alignment: .leading, spacing: 6) {
+                    Troubles(sources: troubled)
                     QuestionPanel(questions: questions).padding(.vertical, 4)
                     let shown = showsAll || notices.count <= 4 ? notices : Array(notices.prefix(3))
                     Rows(items: shown, inset: NoticeRow.inset) { NoticeRow(notice: $0) }
                     if shown.count < notices.count { MoreButton(title: "Show all \(notices.count)") { showsAll = true } }
-                    if offersReminders { ReminderOffer(onAnswer: onAnswerReminders) }
+                    if offersSource { SourceOffer { hidesSourceOffer = true } } else if offersReminders { ReminderOffer(onAnswer: onAnswerReminders) }
                 }
             }
         }
@@ -228,7 +233,82 @@ private extension Notice.Kind {
     }
 }
 
-// MARK: - Reminders
+// MARK: - Sources and offers
+
+/// A line with something to press, beside it or under it.
+private struct Prompt<Buttons: View>: View {
+    let icon: String
+    var tint = Theme.Colors.inkSoft
+    let text: String
+    var detail: String?
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                words
+                Spacer(minLength: 8)
+                ButtonRow { buttons }.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                words
+                ButtonRow { buttons }.padding(.leading, NoticeRow.inset)
+            }
+        }
+        .buttonStyle(.tally)
+        .padding(.vertical, 10)
+    }
+
+    private var words: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: icon).foregroundStyle(tint).frame(minWidth: 24, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text).font(detail == nil ? .body : .body.weight(.medium)).foregroundStyle(Theme.Colors.ink)
+                if let detail { Text(detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Mailboxes and banks Tally can't read, so new charges there go unseen, and what a bank wants the person to know.
+struct Troubles: View {
+    let sources: [Source]
+    @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        ForEach(sources) { source in
+            let isChecking = store.activity[source.id] != nil
+            let isNotice = source.trouble == .notice
+            Prompt(
+                icon: isNotice ? "info.circle" : "exclamationmark.triangle", tint: isNotice ? Theme.Colors.inkSoft : Theme.Colors.destructive,
+                text: isNotice ? "About \(source.name)" : "Tally can’t check \(source.name)", detail: isChecking ? "Checking…" : source.problem
+            ) {
+                Group {
+                    if let sheet = Sheet.reconnect(source) {
+                        Button("Reconnect") { navigator.sheet = sheet }
+                    } else {
+                        Button("Check again") { store.update([source.id]) }
+                    }
+                }
+                .disabled(isChecking)
+            }
+        }
+    }
+}
+
+private struct SourceOffer: View {
+    let onHide: () -> Void
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        Prompt(icon: "envelope", text: "Connect your email and Tally finds the rest.") {
+            Button("Connect") { navigator.sheet = .mail }
+            Button("Not now", action: onHide)
+        }
+    }
+}
 
 /// Asks before the system does, so its question comes as no surprise.
 private struct ReminderOffer: View {
@@ -236,33 +316,10 @@ private struct ReminderOffer: View {
     @Environment(LibraryStore.self) private var store
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                offer
-                Spacer(minLength: 8)
-                buttons.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                offer
-                buttons.padding(.leading, NoticeRow.inset)
-            }
-        }
-        .padding(.vertical, 10)
-    }
-
-    private var offer: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "bell").foregroundStyle(Theme.Colors.inkSoft).frame(minWidth: 24, alignment: .leading)
-            Text("Want a reminder two days before each charge?").foregroundStyle(Theme.Colors.ink).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var buttons: some View {
-        ButtonRow {
+        Prompt(icon: "bell", text: "Want a reminder two days before each charge?") {
             Button("Remind me") { answer(true) }
             Button("Not now") { answer(false) }
         }
-        .buttonStyle(.tally)
     }
 
     private func answer(_ wantsReminders: Bool) {

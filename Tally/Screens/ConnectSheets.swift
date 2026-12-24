@@ -80,7 +80,7 @@ struct ConnectMailSheet: View {
         work = Task {
             do {
                 try await store.connectMail(provider, address: address, password: password)
-                navigator.go(to: .sources)
+                navigator.go(to: .home)
                 dismiss()
             } catch {
                 problem = error.localizedDescription
@@ -132,7 +132,7 @@ struct ConnectBankSheet: View {
         work = Task {
             do {
                 try await store.connectBank(setupToken: token)
-                navigator.go(to: .sources)
+                navigator.go(to: .home)
                 dismiss()
             } catch {
                 problem = error.localizedDescription

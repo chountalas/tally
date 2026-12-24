@@ -35,15 +35,7 @@ struct AppShell: View {
             navigator.go(to: .home)
             if case .editPlan = navigator.sheet { navigator.sheet = nil }
         }
-        .sheet(item: $navigator.sheet) { sheet in
-            switch sheet {
-            case let .newPlan(name): PlanEditor(plan: nil, name: name)
-            case let .editPlan(id): PlanEditor(plan: store.library.plans.first { $0.id == id })
-            case .mail: ConnectMailSheet(address: "", host: nil)
-            case let .reconnectMail(host, address): ConnectMailSheet(address: address, host: host)
-            case .bank: ConnectBankSheet()
-            }
-        }
+        .sheet(item: $navigator.sheet) { SheetContent(sheet: $0) }
         .fileImporter(isPresented: $navigator.isPickingFile, allowedContentTypes: StatementFile.types, allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { open(urls) }
         }
@@ -52,6 +44,21 @@ struct AppShell: View {
 
     private func open(_ urls: [URL]) {
         Task { await store.openStatements(urls) }
+    }
+}
+
+struct SheetContent: View {
+    let sheet: Sheet
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        switch sheet {
+        case let .newPlan(name): PlanEditor(plan: nil, name: name)
+        case let .editPlan(id): PlanEditor(plan: store.library.plans.first { $0.id == id })
+        case .mail: ConnectMailSheet(address: "", host: nil)
+        case let .reconnectMail(host, address): ConnectMailSheet(address: address, host: host)
+        case .bank: ConnectBankSheet()
+        }
     }
 }
 
@@ -124,6 +131,7 @@ private struct MainView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(isSearching: $isSearching)
+                .toolbar { ToolbarItem { AddButton() } }
                 .safeAreaBar(edge: .bottom, alignment: .leading) {
                     SettingsLink { Label("Settings", systemImage: "gearshape").contentShape(.rect) }
                         .buttonStyle(.plain)
@@ -197,68 +205,31 @@ private struct PlanPage: View {
 private struct ScreenView: View {
     let screen: Screen
     @Environment(LibraryStore.self) private var store
-    #if os(macOS)
-    @State private var now = Date.now
-    #endif
 
     var body: some View {
         Group {
             switch screen {
             case .home: HomeView()
             case .calendar: CalendarScreen()
-            case .sources: SourcesView()
             case .settings: SettingsScreen()
             }
         }
         .navigationTitle(screen.title)
         #if os(macOS)
-        .navigationSubtitle(store.updateStatus(at: now))
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
+        .navigationSubtitle(store.isUpdating ? "Checking for new charges…" : "")
         #else
-        .toolbarTitleDisplayMode(screen == .home || screen == .calendar ? .inline : .large)
-        #endif
+        .toolbarTitleDisplayMode(screen == .settings ? .large : .inline)
         .toolbar {
-            if screen != .settings {
-                #if os(macOS)
-                if store.lastChecked != nil, store.isSample == false {
-                    ToolbarItem {
-                        Button("Update now", systemImage: "arrow.clockwise") { store.update() }.disabled(store.isUpdating).help("Check for new charges now")
-                    }
-                }
-                #endif
-                ToolbarItem(placement: .primaryAction) { AddMenu() }
-            }
+            if screen != .settings { ToolbarItem(placement: .primaryAction) { AddButton() } }
         }
+        #endif
     }
 }
 
-// MARK: - Shared pieces
-
-/// Every way to put something into Tally, in one place.
-struct AddMenu: View {
+struct AddButton: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        Menu("Add", systemImage: "plus") {
-            Button("Type one in", systemImage: "square.and.pencil") { navigator.sheet = .newPlan() }
-            Divider()
-            Button("Connect email", systemImage: "envelope") { navigator.sheet = .mail }
-            Button("Connect your bank", systemImage: "building.columns") { navigator.sheet = .bank }
-            Button("Open a bank file", systemImage: "doc") { navigator.isPickingFile = true }
-        }
-        .menuIndicator(.hidden)
-        .help("Add a subscription or a source")
+        Button("Add a subscription", systemImage: "plus") { navigator.sheet = .newPlan() }.help("Add a subscription")
     }
 }
-
-#if os(macOS)
-private extension LibraryStore {
-    /// "Updated 2 hours ago", or what is happening right now.
-    func updateStatus(at now: Date) -> String {
-        if isSample { return "Made-up data" }
-        if isUpdating { return "Updating…" }
-        guard let lastChecked else { return "" }
-        return now.timeIntervalSince(lastChecked) < 60 ? "Updated just now" : "Updated \(lastChecked.formatted(.relative(presentation: .named)))"
-    }
-}
-#endif

@@ -17,7 +17,7 @@ struct TallyApp: App {
         Window("Tally", id: "main") { root.frame(minWidth: 860, minHeight: 600) }
             .defaultSize(width: 1080, height: 780)
             .commands { TallyCommands(store: store, navigator: navigator) }
-        Settings { SettingsWindow().environment(store).preferredColorScheme(appearance.scheme) }
+        Settings { SettingsWindow().environment(store).environment(navigator).preferredColorScheme(appearance.scheme) }
         #else
         WindowGroup { root }
         #endif
@@ -82,6 +82,9 @@ private struct TallyCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Group {
                 Button("New Subscription…") { navigator.sheet = .newPlan() }.keyboardShortcut("n")
+                Divider()
+                Button("Connect Email…") { navigator.sheet = .mail }
+                Button("Connect Bank…") { navigator.sheet = .bank }
                 Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
             }
             .disabled(store.phase != .ready)
@@ -92,7 +95,7 @@ private struct TallyCommands: Commands {
             }
             .disabled(store.library.isEmpty)
             Divider()
-            Button("Update Now") { store.update() }.keyboardShortcut("r").disabled(store.isUpdating)
+            Button("Check for New Charges") { store.update() }.keyboardShortcut("r").disabled(store.isUpdating)
             Divider()
         }
     }
