@@ -196,7 +196,7 @@ public struct BillingEmailParser: Sendable {
     nonisolated(unsafe) private static let ownPrice =
         /\b(?:price (?:of|for) your|your (?:new |current |monthly |yearly |annual |subscription |membership |plan )*(?:price|rate|cost)|your [^\n.!?]{0,60}(?:subscription|membership|plan) (?:price|will (?:increase|change|cost|go up|renew at)|is (?:increasing|changing|going up)))\b/
     nonisolated(unsafe) private static let ownEnding =
-        /\b(?:your [^\n.!?]{0,60}(?:subscription|membership|plan|trial|auto-renew\w*)[^\n.!?]{0,40}(?:(?:has|have|was|is|been|now) (?:(?:been|now|just|successfully|officially) ){0,2}cancell?ed|ended|has expired|is expiring|expires on|will end|will expire|will not (?:auto-)?renew|won't (?:auto-)?renew|turned off|is off)|(?:cancell?ed|ended) your [^\n.!?]{0,60}(?:subscription|membership|plan|trial|auto-renew\w*)|you will not be charged again)/
+        /\b(?:your [^\n.!?]{0,60}(?:subscription|membership|plan|trial|auto-renew\w*)[^\n.!?]{0,40}(?:(?:has|have|was|is|been|now) (?:(?:been|now|just|\w+ly) ){0,2}cancell?ed|ended|has expired|is expiring|expires on|will end|will expire|will not (?:auto-)?renew|won't (?:auto-)?renew|turned off|is off)|(?:cancell?ed|ended) your [^\n.!?]{0,60}(?:subscription|membership|plan|trial|auto-renew\w*)|you will not be charged again)/
 
     private func isBiller(_ domain: String) -> Bool {
         Self.isPlatform(domain) || catalog.service(domain: domain) != nil
