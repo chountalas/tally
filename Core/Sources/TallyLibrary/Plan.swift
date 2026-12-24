@@ -72,7 +72,11 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     public var cadence: Cadence { edits.cadence ?? detection?.cadence ?? .monthly }
     public var isBill: Bool { edits.isBill ?? (detection?.verdict == .bill) }
     public var serviceID: String? { detection?.serviceID }
-    public var manageURL: URL? { detection?.manageURL }
+    /// One typed in by hand gets the link its name is known by.
+    public var manageURL: URL? {
+        guard let detection else { return ServiceCatalog.standard.service(named: name)?.manageURL }
+        return detection.manageURL
+    }
     public var isManual: Bool { detection == nil }
 
     /// `nil` when no source ever stated a price.
