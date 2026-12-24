@@ -48,7 +48,7 @@ public struct ClaudeLookup: Sendable {
         request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         request.httpBody = try JSONSerialization.data(withJSONObject: Self.body(names: batch.map(\.name)))
 
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: SameHostOnly())
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try Self.decode(data, batch: batch)
         case 401: throw Failure.badKey

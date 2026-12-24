@@ -110,12 +110,11 @@ private final class SharedStrings: NSObject, XMLParserDelegate {
 }
 
 private final class SheetReader: NSObject, XMLParserDelegate {
-    private static let mostCells = 5_000_000
     private var cells = 0
     /// Counts text every time it appears. One long shared text can fill a
     /// million cells and still make a tiny file.
     private var textBytes = 0
-    private var isTooLarge: Bool { cells > Self.mostCells || textBytes > StatementReader.mostBytes }
+    private var isTooLarge: Bool { cells > StatementReader.mostCells || textBytes > StatementReader.mostBytes }
     private let shared: [String]
     private var rows: [[String]] = []
     private var row: [String] = []
@@ -172,7 +171,7 @@ private final class SheetReader: NSObject, XMLParserDelegate {
             guard isTooLarge == false else { return parser.abortParsing() }
             while row.count < column { row.append("") }
             row.append(text)
-        case "row": rows.append(row)
+        case "row": if row.isEmpty == false { rows.append(row) }
         default: break
         }
     }
