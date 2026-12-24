@@ -135,7 +135,11 @@ struct PlanRow: View {
     let plan: Plan
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.horizontalSizeClass) private var width
     @State private var isHovered = false
+
+    /// A phone has room for the date or the category, not both.
+    private var isCompact: Bool { width == .compact }
 
     var body: some View {
         let today = store.today
@@ -144,10 +148,14 @@ struct PlanRow: View {
             HStack(spacing: 14) {
                 ServiceTile(plan, size: 42).saturation(status == .ended ? 0 : 1).opacity(status == .ended ? 0.6 : 1)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(plan.name).font(.system(size: 15, weight: .bold)).foregroundStyle(status == .ended ? Theme.Colors.textSecondary : Theme.Colors.textPrimary)
-                        if status == .trial { TallyBadge(text: "Trial", kind: .priceUp) }
-                        if status == .ending { TallyBadge(text: "Cancelled", kind: .ended) }
+                    let name = Text(plan.name).font(.system(size: 15, weight: .bold)).foregroundStyle(status == .ended ? Theme.Colors.textSecondary : Theme.Colors.textPrimary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            name
+                            if status == .trial { TallyBadge(text: "Trial", kind: .priceUp) }
+                            if status == .ending { TallyBadge(text: "Cancelled", kind: .ended) }
+                        }
+                        name
                     }
                     Text(detail(status: status, today: today)).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
                 }
@@ -177,7 +185,8 @@ struct PlanRow: View {
         return switch status {
         case .trial: "Trial ends \(day.phrase(relativeTo: today))"
         case .ending: "Yours until \(day.label(relativeTo: today))"
-        default: "\(plan.category) · \(plan.isBill ? "due" : "renews") \(day.phrase(relativeTo: today))"
+        default: isCompact ? "\(plan.isBill ? "Due" : "Renews") \(day.phrase(relativeTo: today))"
+            : "\(plan.category) · \(plan.isBill ? "due" : "renews") \(day.phrase(relativeTo: today))"
         }
     }
 
@@ -187,7 +196,7 @@ struct PlanRow: View {
             if let amount = plan.amount {
                 Text("\(plan.detection?.isVariable == true && plan.edits.amount == nil ? "~" : "")\(amount.money(plan.currency))")
                     .font(Theme.Typography.rounded(16)).foregroundStyle(status == .ended ? Theme.Colors.textTertiary : Theme.Colors.textPrimary)
-                Text(plan.cadence == .monthly || status == .ended ? plan.cadence.each : "\(plan.cadence.each) · \(plan.monthlyAmount.money(plan.currency)) a month")
+                Text(plan.cadence == .monthly || status == .ended || isCompact ? plan.cadence.each : "\(plan.cadence.each) · \(plan.monthlyAmount.money(plan.currency)) a month")
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.Colors.textTertiary)
             } else {
                 Text("Price unknown").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.Colors.textTertiary)
