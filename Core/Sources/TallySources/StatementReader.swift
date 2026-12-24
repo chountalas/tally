@@ -31,7 +31,7 @@ public enum StatementReader {
         }
     }
 
-    static let mostBytes = 60_000_000
+    public static let mostBytes = 60_000_000
 
     /// CSV, TSV, OFX, QFX, QBO and XLSX. Old `.xls` files are turned into CSV by the app first.
     public static func read(_ data: Data) throws -> Statement {
