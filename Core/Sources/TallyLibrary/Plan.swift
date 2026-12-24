@@ -92,7 +92,8 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         if let ended = edits.endedOn { return ended < today ? .ended : .ending }
         guard let detection else { return .active }
         // A saved trial or last day passes even when nothing new comes in.
-        guard let day = detection.nextDay, day < today else { return detection.status }
+        let ends = detection.status == .trial ? edits.nextDay ?? detection.nextDay : detection.nextDay
+        guard let day = ends, day < today else { return detection.status }
         return switch detection.status {
         case .trial: .active
         case .ending: .ended
