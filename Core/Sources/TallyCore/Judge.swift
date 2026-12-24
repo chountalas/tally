@@ -386,10 +386,11 @@ struct Judge {
         let isStale = isOver || silence > (cadence.approximateDays >= 180 ? 60 : 200)
         let isFresh = silence <= (cadence.approximateDays >= 180 ? 30 : 100)
         let next = due >= today ? due : cadence.upcoming(after: due, onOrAfter: today)
+        let isCertain = amount > 0 && isFresh && latest.isSenderVerified && isHearsay == false && (latest.kind == .trial || Self.isAboutTrial(latest) == false)
         return Detection(
             id: planID(cadence, on: due),
             name: group.name, plan: nil, serviceID: group.service?.id, category: category,
-            verdict: amount > 0 && isFresh && latest.isSenderVerified && isHearsay == false ? .subscription : .unsure,
+            verdict: isCertain ? .subscription : .unsure,
             status: isStale ? .ended : .active,
             confidence: amount > 0 ? 0.9 : 0.55,
             reasons: [latest.isSenderVerified
@@ -404,8 +405,19 @@ struct Judge {
     // MARK: State
 
     private var explicitCadence: Cadence? {
-        let stated = group.emails.sorted { $0.day < $1.day }.compactMap(\.cadence)
-        return stated.last
+        let paid = group.charges.map(\.value) + group.emails.filter { $0.kind == .charge }.compactMap { $0.amount.map { NSDecimalNumber(decimal: $0).doubleValue } }
+        return group.emails.sorted { $0.day < $1.day }.last { email in
+            guard email.cadence != nil else { return false }
+            // A trial of a bigger plan says nothing about the one being paid for.
+            guard paid.isEmpty == false, Self.isAboutTrial(email) else { return true }
+            guard let price = email.amount.map({ NSDecimalNumber(decimal: $0).doubleValue }) else { return false }
+            return paid.contains { abs($0 - price) <= price * 0.15 }
+        }?.cadence
+    }
+
+    /// "Your trial has ended" can only sound like the start of a paid plan.
+    private static func isAboutTrial(_ email: BillingEvent) -> Bool {
+        [.trial, .trialEnded].contains(email.kind) || email.kind == .started && email.subject.lowercased().contains("trial")
     }
 
     /// Emails state what charges can only imply: trials, cancellations, plan
