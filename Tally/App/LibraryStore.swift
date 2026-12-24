@@ -44,6 +44,9 @@ final class LibraryStore {
     @ObservationIgnored private var needsSave = false
     @ObservationIgnored private var finding: Task<Void, Never>?
     @ObservationIgnored private var needsFinding = false
+    /// When a check last failed. Asking a server again on every visit could
+    /// lock the account or use up the day's requests.
+    @ObservationIgnored private var failures: [UUID: Date] = [:]
     /// Goes up when the whole library is swapped or erased, so work that began
     /// before can't bring the old one back.
     @ObservationIgnored private var era = 0
@@ -72,12 +75,10 @@ final class LibraryStore {
                 if saved.isFromBackup {
                     message = "Your list was damaged, so Tally went back to the version saved just before. Check that your last change is still there."
                 }
-            } else {
-                await OldVersion.retire()
             }
             // Ready first: until then nothing may change the list or save it.
             phase = .ready
-            if saved != nil { await find() }
+            if saved != nil { await find() } else { await OldVersion.retire() }
             updateIfStale()
         } catch {
             phase = .failed(error.localizedDescription)
@@ -156,12 +157,14 @@ final class LibraryStore {
         saving = Task {
             while needsSave {
                 needsSave = false
+                // The sample can open while this waits its turn.
+                let list = isSample ? own : library
                 do {
-                    try await Self.write(library, to: file)
+                    try await Self.write(list, to: file)
                 } catch {
                     message = "Tally couldn’t save your list. \(error.localizedDescription)"
                 }
-                await Reminders.refresh(for: library, today: today)
+                await Reminders.refresh(for: list, today: today)
             }
             saving = nil
         }
@@ -205,6 +208,7 @@ final class LibraryStore {
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let era = era
         try await MailScanner(provider: provider, address: address, password: password).checkSignIn()
+        try Task.checkCancellation()
         guard era == self.era, phase == .ready else { throw Interrupted() }
         leaveSample()
         let kind = Source.Kind.mail(host: provider.host, address: address)
@@ -217,6 +221,7 @@ final class LibraryStore {
     func connectBank(setupToken: String) async throws {
         let era = era
         let access = try await SimpleFINClient.claim(setupToken: setupToken)
+        try Task.checkCancellation()
         guard era == self.era, phase == .ready else { throw Interrupted() }
         leaveSample()
         let source = library.sources.first { $0.kind == .bank } ?? Source(kind: .bank, name: "Bank feed", added: today)
@@ -255,6 +260,9 @@ final class LibraryStore {
                     library.file(charges: statement.charges, from: source.id)
                     library.updateSource(source.id) { $0.lastChecked = .now }
                 }
+                if statement.unreadable > 0 {
+                    message = "\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing."
+                }
             } catch {
                 message = "\(url.lastPathComponent): \(error.localizedDescription)"
             }
@@ -291,7 +299,8 @@ final class LibraryStore {
 
     private func updateIfStale() {
         let limit = Date.now.addingTimeInterval(-12 * 3600)
-        update(library.sources.filter { ($0.lastChecked ?? .distantPast) < limit }.map(\.id))
+        let recently = Date.now.addingTimeInterval(-3600)
+        update(library.sources.filter { ($0.lastChecked ?? .distantPast) < limit && (failures[$0.id] ?? .distantPast) < recently }.map(\.id))
     }
 
     func update(_ ids: [UUID]? = nil) {
@@ -329,14 +338,23 @@ final class LibraryStore {
                 let oldest = today.adding(days: -400)
                 let start = max(source.completeThrough?.adding(days: -10) ?? oldest, oldest)
                 let end = today
-                let snapshot = try await SimpleFINClient(accessURL: access).snapshot(from: start, through: end.adding(days: 1))
-                change { library in
+                let client = SimpleFINClient(accessURL: access)
+                var snapshot = try await client.snapshot(from: start, through: end.adding(days: 1))
+                let accounts = Set(snapshot.accounts.map(\.id))
+                if start > oldest, accounts.isSubset(of: source.readAccounts) == false {
+                    activity[id]?.text = "Reading a new account…"
+                    snapshot = try await client.snapshot(from: oldest, through: end.adding(days: 1))
+                }
+                change { [snapshot] library in
                     library.file(charges: snapshot.charges, from: id)
                     library.updateSource(id) { source in
                         let banks = Set(snapshot.accounts.map(\.bank)).filter { $0.isEmpty == false }.sorted()
                         if banks.isEmpty == false { source.name = banks.formatted(.list(type: .and)) }
                         source.accounts = snapshot.accounts.map(\.name)
-                        if snapshot.isComplete { source.completeThrough = end }
+                        if snapshot.isComplete {
+                            source.completeThrough = end
+                            source.readAccounts.formUnion(accounts)
+                        }
                     }
                 }
                 if let notice = snapshot.notices.first { throw BankNotice(errorDescription: notice) }
@@ -366,6 +384,7 @@ final class LibraryStore {
 
     private func finish(_ id: UUID, at date: Date?, problem: String?) {
         activity[id] = nil
+        failures[id] = date == nil ? .now : nil
         change { library in
             library.updateSource(id) { source in
                 if let date { source.lastChecked = date }

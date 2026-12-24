@@ -19,3 +19,9 @@ import Testing
     let refused = Data("{\"stop_reason\":\"refusal\",\"content\":[]}".utf8)
     #expect(throws: ClaudeLookup.Failure.unreadable) { try ClaudeLookup.decode(refused, batch: batch) }
 }
+
+/// Bank lines can carry the account a payment came from.
+@Test func accountNumbersStayOnThisDevice() {
+    #expect(ClaudeLookup.withoutNumbers("DE89370400440532013000 HARLOW FINCH REF 99812") == "HARLOW FINCH REF")
+    #expect(ClaudeLookup.withoutNumbers("24 HOUR FITNESS 365") == "24 HOUR FITNESS 365")
+}

@@ -18,6 +18,9 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     /// The last day a bank has answered for in full. The next update starts
     /// from here, so a day it left out is asked for again.
     public var completeThrough: Day?
+    /// Accounts whose whole history has been read. A card the person adds at
+    /// the bank feed later is missing here, so its past gets read too.
+    public var readAccounts: Set<String> = []
     /// Why the last update failed, or what the bank wants the person to know.
     public var problem: String?
     public var accounts: [String] = []
@@ -99,15 +102,20 @@ public struct Library: Codable, Sendable, Equatable {
 
     /// Every charge once, even when a bank feed and an old export both have it.
     var charges: [Charge] {
-        let feed = sources.filter { $0.kind != .file }.flatMap(\.charges)
-        let known = Dictionary(grouping: feed, by: \.amount)
+        var result = sources.filter { $0.kind != .file }.flatMap(\.charges)
+        var known = Dictionary(grouping: result.map { (charge: $0, slack: 3) }, by: \.charge.amount)
         var seen: Set<String> = []
-        let filed = sources.filter { $0.kind == .file }.flatMap(\.charges).filter { charge in
-            guard seen.insert(charge.id).inserted else { return false }
-            let key = Descriptor(charge.descriptor).key
-            return known[charge.amount]?.contains { $0.currency == charge.currency && abs($0.day - charge.day) <= 3 && Self.isSameShop($0, key) } != true
+        for file in sources where file.kind == .file {
+            let new = file.charges.filter { charge in
+                guard seen.insert(charge.id).inserted else { return false }
+                let key = Descriptor(charge.descriptor).key
+                return known[charge.amount]?.contains { $0.charge.currency == charge.currency && abs($0.charge.day - charge.day) <= $0.slack && Self.isSameShop($0.charge, key) } != true
+            }
+            result += new
+            // The same account saved twice, as CSV and as OFX, agrees on the day.
+            for charge in new { known[charge.amount, default: []].append((charge, 0)) }
         }
-        return feed + filed
+        return result
     }
 
     private static func isSameShop(_ charge: Charge, _ key: String) -> Bool {
@@ -140,7 +148,7 @@ public struct Library: Codable, Sendable, Equatable {
                 let shared = evidence.isEmpty ? 0 : (detection.chargeIDs + detection.emailIDs).count(where: evidence.contains)
                 var score = shared * 10
                 if plan.detection?.id == detection.id { score += 5 }
-                if plan.isManual, Self.isSamePlan(plan, detection) { score += 3 }
+                if plan.isManual ? Self.isSamePlan(plan, detection) : Self.isSamePlan(plan.detection, detection) { score += 3 }
                 if score > 0 { matches.append(Match(plan: planIndex, detection: index, score: score)) }
             }
         }
@@ -154,6 +162,16 @@ public struct Library: Codable, Sendable, Equatable {
         // What nobody touched goes when its evidence does.
         plans = plans.enumerated().filter { updated.contains($0.offset) || $0.element.isTouched }.map(\.element)
         plans += result.detections.enumerated().filter { taken.contains($0.offset) == false }.map { Plan(detection: $0.element, added: today) }
+    }
+
+    /// The same plan read from somewhere else. A bank feed that takes over from
+    /// a file, or a bank connected a second time, gives every charge a new id
+    /// and sometimes a day's difference.
+    private static func isSamePlan(_ old: Detection?, _ new: Detection) -> Bool {
+        guard let old, old.merchantKey == new.merchantKey, old.currency == new.currency, old.cadence == new.cadence else { return false }
+        guard new.amount >= old.amount * Decimal(string: "0.75")!, new.amount <= old.amount * Decimal(string: "1.25")! else { return false }
+        let (first, last) = (min(old.lastDay, new.lastDay), max(old.lastDay, new.lastDay))
+        return last - first <= 4 || abs(old.cadence.upcoming(after: first, onOrAfter: last.adding(days: -4), anchor: old.billingDay) - last) <= 4
     }
 
     /// A plan typed in by hand that the bank or mail now confirms.

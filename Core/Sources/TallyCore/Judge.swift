@@ -18,6 +18,9 @@ struct Judge {
 
     private var looksInPerson: Bool { group.descriptors.filter(\.looksInPerson).count * 2 > max(1, group.descriptors.count) }
     private var proof: [BillingEvent] { group.emails.filter(\.provesRecurring) }
+    /// `SQ *CRAVE COOKIES` and `PANDORA #1234` are shops that share a service's
+    /// name. Only a steady rhythm makes up for being paid at a till.
+    private var couldBeAShop: Bool { looksInPerson && saysRecurring == false && proof.isEmpty }
 
     /// A named shop or restaurant, unless something explicitly says membership.
     /// A standing transfer calls itself recurring too, but buys nothing.
@@ -42,7 +45,13 @@ struct Judge {
         let shared = Dictionary(grouping: found, by: \.id).filter { $0.value.count > 1 }.keys
         for index in found.indices where shared.contains(found[index].id) { found[index].id += "-\(found[index].amount)" }
         for index in found.indices where found[..<index].contains(where: { $0.id == found[index].id }) { found[index].id += "-\(index)" }
-        return found.map { detection in applyEmailState(detection, from: emails(about: detection, among: found)) }
+        let unbilled = Set(group.unbilled.map(\.id))
+        return found.map { plan in
+            let emails = emails(about: plan, among: found)
+            var detection = applyEmailState(plan, from: emails)
+            detection.unbilledIDs = unbilled.intersection(emails.map(\.id)).union(detection.unbilledIDs).sorted()
+            return detection
+        }
     }
 
     /// Emails that concern this plan. With several plans at one company, an
@@ -173,7 +182,7 @@ struct Judge {
         // A catalog row for "gyms" can't tell a membership from drop-in classes.
         let isMembership = saysRecurring(pattern) || proof.isEmpty == false || pattern.cadence.months != nil && pattern.charges.count >= 3 && max(pattern.purity, pattern.regularity) >= 0.95
         if verdict == .subscription, group.service?.isGeneric == true, isMembership == false { verdict = .unsure }
-        if verdict == .subscription, isHearsay { verdict = .unsure }
+        if verdict == .subscription, isHearsay || couldBeAShop && pattern.charges.count < 3 { verdict = .unsure }
 
         let last = pattern.last
         let state = status(last: last, cadence: pattern.cadence, anchor: pattern.anchor)
@@ -198,6 +207,7 @@ struct Judge {
             priceChange: priceChange(in: pattern),
             chargeIDs: pattern.charges.map(\.id).filter { $0.hasPrefix(Self.emailPrefix) == false },
             emailIDs: [],
+            unbilledIDs: pattern.charges.filter { $0.id.hasPrefix(Self.emailPrefix) }.map { String($0.id.dropFirst(Self.emailPrefix.count)) },
             manageURL: manageURL
         )
     }
@@ -310,7 +320,7 @@ struct Judge {
         } ?? true
         return make(
             from: last, all: charges, cadence: cadence, state: state,
-            verdict: isPlausible || proof.isEmpty == false ? .subscription : .unsure,
+            verdict: isPlausible && couldBeAShop == false || proof.isEmpty == false ? .subscription : .unsure,
             confidence: isPlausible ? 0.78 : 0.5,
             reasons: ["\(service.name) is a subscription service", charges.count == 1 ? "First charge Tally has seen" : "\(charges.count) charges so far"]
         )

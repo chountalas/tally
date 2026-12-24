@@ -33,8 +33,11 @@ enum Reminders {
         center.removeAllPendingNotificationRequests()
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
         let planned = library.due(from: today, through: today.adding(days: 60), today: today).compactMap { due -> (Library.Due, Int)? in
-            guard let days = lead(for: due, settings: library.settings) else { return nil }
-            return (due, days)
+            guard var days = lead(for: due, settings: library.settings) else { return nil }
+            // Found too late for its usual day, like a week's trial with a
+            // week's notice: say so the morning after instead.
+            if due.day.adding(days: -days) <= due.plan.added { days = due.day - due.plan.added - 1 }
+            return days >= 0 ? (due, days) : nil
         }
         for (due, days) in planned.prefix(most) {
             let day = due.day.adding(days: -days).components

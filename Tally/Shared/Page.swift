@@ -11,14 +11,16 @@ struct Page<Content: View, Trailing: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.xxl) {
                 if let title {
-                    HStack(alignment: .bottom, spacing: Theme.Spacing.lg) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(title).font(Theme.Typography.rounded(32)).kerning(-0.6).foregroundStyle(Theme.Colors.textPrimary)
-                                .accessibilityAddTraits(.isHeader)
-                            detail?.font(.system(size: 14.5, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .bottom, spacing: Theme.Spacing.lg) {
+                            heading(title)
+                            Spacer(minLength: 0)
+                            trailing
                         }
-                        Spacer(minLength: 0)
-                        trailing
+                        VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+                            heading(title)
+                            trailing
+                        }
                     }
                 }
                 content
@@ -32,6 +34,14 @@ struct Page<Content: View, Trailing: View>: View {
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .background(Theme.Colors.bg)
+    }
+
+    private func heading(_ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(Theme.Typography.rounded(32)).kerning(-0.6).foregroundStyle(Theme.Colors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            detail?.font(.system(size: 14.5, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
+        }
     }
 
     #if os(macOS)
