@@ -2,81 +2,235 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-/// The whole list: what you pay for, your regular bills, and what has ended.
-struct PlanListView: View {
-    private enum Order: String, CaseIterable {
-        case nextCharge = "Next charge", price = "Price", name = "Name"
+enum PlanOrder: String, CaseIterable {
+    case nextCharge = "Next charge", price = "Price", name = "Name"
+}
 
-        /// The stored value stays "Price", so a saved choice still works.
-        var title: String { self == .price ? "Cost per month" : rawValue }
-    }
+/// The list in its parts: what you pay for, your bills, what has ended and, in
+/// a search, what Tally is still asking about.
+struct PlanGroups {
+    let subscriptions, bills, ended, unsure: [Plan]
 
-    @Environment(LibraryStore.self) private var store
-    @AppStorage("planOrder") private var order = Order.nextCharge
-    @State private var search = ""
+    var isEmpty: Bool { subscriptions.isEmpty && bills.isEmpty && ended.isEmpty && unsure.isEmpty }
 
-    var body: some View {
-        let overview = store.overview
-        let groups = groups
-        Page {
-            if overview.questions.isEmpty == false, search.isEmpty { QuestionPanel(questions: overview.questions) }
-            ForEach(groups, id: \.title) { group in
-                PageSection(title: group.title) {
-                    if let total = group.total { Text("\(total) a month").font(Theme.Typography.money()).foregroundStyle(Theme.Colors.inkSoft) }
-                } content: {
-                    Rows(items: group.plans, inset: PlanRow.inset) { PlanRow(plan: $0) }
-                }
-            }
-            if groups.isEmpty {
-                Text(search.isEmpty ? "Nothing here yet." : "Nothing matches “\(search)”.").foregroundStyle(Theme.Colors.inkSoft)
-            }
-        }
-        .searchable(text: $search, prompt: "Search")
-        .toolbar {
-            ToolbarItem {
-                Menu("Sort", systemImage: "arrow.up.arrow.down") {
-                    Picker("Sort by", selection: $order) {
-                        ForEach(Order.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                }
-                .menuIndicator(.hidden)
-                .help("Sort by \(order.title.lowercased())")
-            }
-        }
-    }
-
-    private var groups: [(title: String, plans: [Plan], total: String?)] {
+    @MainActor
+    init(_ store: LibraryStore, matching search: String, by order: PlanOrder) {
         let today = store.today
-        let listed = store.library.plans.filter { plan in
-            plan.isListed && (search.isEmpty || plan.name.localizedStandardContains(search) || plan.category.localizedStandardContains(search))
+        let matching = store.library.plans.filter { plan in
+            search.isEmpty || plan.name.localizedStandardContains(search) || plan.category.localizedStandardContains(search)
         }
-        let current = sorted(listed.filter { $0.status(on: today) != .ended })
-        let ended = listed.filter { $0.status(on: today) == .ended }.sorted { ($0.detection?.lastDay ?? $0.added) > ($1.detection?.lastDay ?? $1.added) }
-        let overview = store.overview
-        let isWhole = search.isEmpty
-        return [
-            (title: "You’re paying for", plans: current.filter { $0.isBill == false }, total: isWhole ? overview.subscriptionTotals.sum(mainly: overview.currency) : nil),
-            (title: "Regular bills", plans: current.filter(\.isBill), total: isWhole ? overview.billTotals.sum(mainly: overview.currency) : nil),
-            (title: "Ended", plans: ended, total: nil)
-        ].filter { $0.plans.isEmpty == false }
+        let listed = matching.filter(\.isListed)
+        unsure = search.isEmpty ? [] : matching.filter { $0.isQuestion(on: today) }
+        let current = listed.filter { $0.status(on: today) != .ended }.sorted { one, other in
+            switch order {
+            case .nextCharge: (one.nextDay(on: today)?.number ?? .max, one.name) < (other.nextDay(on: today)?.number ?? .max, other.name)
+            case .price: (one.monthlyAmount, other.name) > (other.monthlyAmount, one.name)
+            case .name: one.name.localizedStandardCompare(other.name) == .orderedAscending
+            }
+        }
+        subscriptions = current.filter { $0.isBill == false }
+        bills = current.filter(\.isBill)
+        ended = listed.filter { $0.status(on: today) == .ended }.sorted { ($0.detection?.lastDay ?? $0.added) > ($1.detection?.lastDay ?? $1.added) }
     }
+}
 
-    private func sorted(_ plans: [Plan]) -> [Plan] {
-        let today = store.today
-        return switch order {
-        case .nextCharge: plans.sorted { ($0.nextDay(on: today)?.number ?? .max, $0.name) < ($1.nextDay(on: today)?.number ?? .max, $1.name) }
-        case .price: plans.sorted { ($0.monthlyAmount, $1.name) > ($1.monthlyAmount, $0.name) }
-        case .name: plans.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+private extension Cadence {
+    /// "/yr". Most are monthly, so those go without saying.
+    var short: String {
+        switch self {
+        case .weekly: "/wk"
+        case .biweekly: "/2 wk"
+        case .fourWeeks: "/4 wk"
+        case .monthly: ""
+        case .bimonthly: "/2 mo"
+        case .quarterly: "/3 mo"
+        case .semiannual: "/6 mo"
+        case .annual: "/yr"
         }
     }
 }
 
-struct PlanRow: View {
+private struct SortPicker: View {
+    @Binding var order: PlanOrder
+
+    var body: some View {
+        Picker("Sort by", selection: $order) { ForEach(PlanOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+    }
+}
+
+/// What can be done to a subscription without opening it.
+private struct PlanMenu: View {
     let plan: Plan
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.undoManager) private var undo
+
+    var body: some View {
+        Button("Edit") { navigator.sheet = .editPlan(plan.id) }
+        if let url = plan.manageURL { Link("Manage or cancel", destination: url) }
+        Button(plan.isManual ? "Delete" : "Not a subscription", role: .destructive) {
+            if navigator.planID == plan.id { navigator.planID = nil }
+            store.remove(plan.id, undo: undo)
+        }
+    }
+}
+
+private struct NoMatch: View {
+    let search: String
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.row) {
+            Text("Nothing matches “\(search)”.").foregroundStyle(Theme.Colors.inkSoft)
+            Button("Add it") { navigator.sheet = .newPlan(named: search) }.buttonStyle(.tally)
+        }
+    }
+}
+
+#if os(macOS)
+// MARK: - Mac
+
+/// The screens, then every subscription.
+struct Sidebar: View {
+    private enum Place: Hashable { case screen(Screen), plan(UUID) }
+
+    @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @AppStorage("planOrder") private var order = PlanOrder.nextCharge
+    @AppStorage("showsEnded") private var showsEnded = false
+    @State private var search = ""
+    let isSearching: FocusState<Bool>.Binding
+
+    private var place: Binding<Place?> {
+        Binding { navigator.planID.map(Place.plan) ?? .screen(navigator.screen) } set: { place in
+            switch place {
+            case let .screen(screen): navigator.go(to: screen)
+            case let .plan(id): navigator.planID = id
+            case nil: break
+            }
+        }
+    }
+
+    var body: some View {
+        let groups = PlanGroups(store, matching: search, by: order)
+        List(selection: place) {
+            if search.isEmpty {
+                ForEach(Screen.main) { screen in
+                    Label(screen.title, systemImage: screen.icon)
+                        .badge(screen == .sources ? store.library.sources.count { $0.problem != nil } : 0)
+                        .tag(Place.screen(screen))
+                }
+            }
+            if groups.subscriptions.isEmpty == false {
+                Section {
+                    sortable("Subscriptions")
+                    rows(groups.subscriptions)
+                }
+            }
+            if groups.bills.isEmpty == false {
+                if groups.subscriptions.isEmpty {
+                    Section {
+                        sortable("Bills")
+                        rows(groups.bills)
+                    }
+                } else {
+                    Section("Bills") { rows(groups.bills) }
+                }
+            }
+            if groups.ended.isEmpty == false {
+                Section("Ended", isExpanded: Binding { showsEnded || search.isEmpty == false } set: { showsEnded = $0 }) { rows(groups.ended) }
+            }
+            if groups.unsure.isEmpty == false { Section("Tally isn’t sure about") { rows(groups.unsure) } }
+            if groups.isEmpty, search.isEmpty == false { NoMatch(search: search).selectionDisabled() }
+        }
+        .searchable(text: $search, placement: .sidebar, prompt: "Search")
+        .searchFocused(isSearching)
+    }
+
+    /// The first section's title carries the sort menu for the whole list. It is
+    /// a row, because pressing a menu in a real section title folds the section.
+    private func sortable(_ title: String) -> some View {
+        HStack {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Menu("Sort", systemImage: "arrow.up.arrow.down") { SortPicker(order: $order).pickerStyle(.inline) }
+                .labelStyle(.iconOnly)
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
+                .tint(.secondary)
+                .fixedSize()
+                .help("Sort by \(order.rawValue.lowercased())")
+        }
+        .selectionDisabled()
+    }
+
+    private func rows(_ plans: [Plan]) -> some View {
+        ForEach(plans) { plan in
+            SidebarRow(plan: plan, status: plan.status(on: store.today)).tag(Place.plan(plan.id)).contextMenu { PlanMenu(plan: plan) }
+        }
+    }
+}
+
+/// Its colours are the system's, which turn white on the selected row.
+private struct SidebarRow: View {
+    let plan: Plan
+    let status: Detection.Status
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ServiceIcon(plan, size: 20).saturation(status == .ended ? 0 : 1).opacity(status == .ended ? 0.6 : 1)
+            Text(plan.name).foregroundStyle(status == .ended ? .secondary : .primary).lineLimit(1)
+            Spacer(minLength: 4)
+            Text(note).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+        }
+        .help(plan.name)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var note: String {
+        switch status {
+        case .trial: "Trial"
+        case .ending: "Ending"
+        case .ended: ""
+        default: plan.amount.map { $0.money(plan.currency) + plan.cadence.short } ?? ""
+        }
+    }
+}
+#else
+// MARK: - iPhone
+
+/// The list on the main screen, or only what matches a search.
+struct PlanSections: View {
+    let search: String
+    @Environment(LibraryStore.self) private var store
+    @AppStorage("planOrder") private var order = PlanOrder.nextCharge
+    @AppStorage("showsEnded") private var showsEnded = false
+
+    var body: some View {
+        let groups = PlanGroups(store, matching: search, by: order)
+        if groups.subscriptions.isEmpty == false { section("You’re paying for", groups.subscriptions) { sort } }
+        if groups.bills.isEmpty == false { section("Bills", groups.bills) { if groups.subscriptions.isEmpty { sort } } }
+        if groups.ended.isEmpty == false {
+            section("Ended", showsEnded || search.isEmpty == false ? groups.ended : []) {
+                if search.isEmpty { Button(showsEnded ? "Hide" : "Show \(groups.ended.count)") { showsEnded.toggle() }.foregroundStyle(Theme.Colors.coralText) }
+            }
+        }
+        if groups.unsure.isEmpty == false { section("Tally isn’t sure about", groups.unsure) {} }
+        if groups.isEmpty, search.isEmpty == false { NoMatch(search: search) }
+    }
+
+    private var sort: some View { SortPicker(order: $order).pickerStyle(.menu).labelsHidden().padding(.trailing, -12) }
+
+    private func section(_ title: String, _ plans: [Plan], @ViewBuilder trailing: () -> some View) -> some View {
+        PageSection(title: title, trailing: trailing) { Rows(items: plans, inset: PlanRow.inset) { PlanRow(plan: $0) } }
+    }
+}
+
+private struct PlanRow: View {
+    let plan: Plan
+    @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// Where the hairline under a row starts.
@@ -96,14 +250,11 @@ struct PlanRow: View {
                         Text(detail(status: status, today: today)).font(Theme.Typography.detail).foregroundStyle(status == .trial ? Theme.Colors.warning : Theme.Colors.inkSoft)
                     }
                     if isLarge == false { Spacer(minLength: 20) }
-                    VStack(alignment: isLarge ? .leading : .trailing, spacing: 1) {
-                        if let amount = plan.amount {
-                            Text("\(plan.detection?.isVariable == true && plan.edits.amount == nil ? "~" : "")\(amount.money(plan.currency))")
-                                .font(Theme.Typography.money()).foregroundStyle(status == .ended ? Theme.Colors.inkSoft : Theme.Colors.ink)
-                            Text(plan.cadence.each).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
-                        } else {
-                            Text("Price unknown").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
-                        }
+                    if let amount = plan.amount {
+                        let isRough = plan.detection?.isVariable == true && plan.edits.amount == nil
+                        Text("\(isRough ? "~" : "")\(amount.money(plan.currency))\(Text(plan.cadence.short).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft))")
+                            .font(Theme.Typography.money()).foregroundStyle(status == .ended ? Theme.Colors.inkSoft : Theme.Colors.ink)
+                            .accessibilityLabel("\(amount.money(plan.currency)) \(plan.cadence.each)")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,11 +264,7 @@ struct PlanRow: View {
             .padding(.vertical, 9)
         }
         .buttonStyle(.row)
-        .contextMenu {
-            Button("Edit") { navigator.sheet = .editPlan(plan.id) }
-            if let url = plan.manageURL { Link("Manage or cancel", destination: url) }
-            Button(plan.isManual ? "Delete" : "Not a subscription", role: .destructive) { store.remove(plan.id, undo: undo) }
-        }
+        .contextMenu { PlanMenu(plan: plan) }
     }
 
     private func detail(status: Detection.Status, today: Day) -> String {
@@ -131,3 +278,4 @@ struct PlanRow: View {
         }
     }
 }
+#endif

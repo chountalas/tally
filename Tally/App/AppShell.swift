@@ -37,7 +37,7 @@ struct AppShell: View {
         }
         .sheet(item: $navigator.sheet) { sheet in
             switch sheet {
-            case .newPlan: PlanEditor(plan: nil)
+            case let .newPlan(name): PlanEditor(plan: nil, name: name)
             case let .editPlan(id): PlanEditor(plan: store.library.plans.first { $0.id == id })
             case .mail: ConnectMailSheet(address: "", host: nil)
             case let .reconnectMail(host, address): ConnectMailSheet(address: address, host: host)
@@ -117,40 +117,39 @@ private struct CannotOpenView: View {
 private struct MainView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @FocusState private var isSearching: Bool
 
     var body: some View {
-        NavigationSplitView {
-            List(selection: Binding<Screen?> { navigator.screen } set: { if let screen = $0 { navigator.go(to: screen) } }) {
-                ForEach(Screen.main) { screen in
-                    Label(screen.title, systemImage: screen.icon)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(.rect)
-                        // Clicking the row you're on goes back to its list. Selecting it again says nothing.
-                        .simultaneousGesture(TapGesture().onEnded { navigator.go(to: screen) })
-                        .badge(badge(for: screen))
-                        .tag(screen)
+        NavigationSplitView(columnVisibility: $columns) {
+            Sidebar(isSearching: $isSearching)
+                .safeAreaBar(edge: .bottom, alignment: .leading) {
+                    SettingsLink { Label("Settings", systemImage: "gearshape").contentShape(.rect) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.Colors.inkSoft)
+                        .padding(18)
+                }
+                // The list scrolls under Settings, so it needs a clear edge there.
+                .scrollEdgeEffectStyle(.hard, for: .bottom)
+                .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 360)
+        } detail: {
+            // Not a navigation stack: picking a row in the sidebar empties it, which would close the page that row opens.
+            Group {
+                if let plan = navigator.planID.flatMap({ id in store.library.plans.first { $0.id == id } }) {
+                    PlanDetailView(plan: plan).id(plan.id)
+                } else {
+                    ScreenView(screen: navigator.screen)
                 }
             }
-            .safeAreaInset(edge: .bottom, alignment: .leading) {
-                SettingsLink { Label("Settings", systemImage: "gearshape").contentShape(.rect) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.Colors.inkSoft)
-                    .padding(18)
-            }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
-        } detail: {
-            NavigationStack(path: openPlan(on: navigator.screen)) {
-                ScreenView(screen: navigator.screen).navigationDestination(for: UUID.self) { PlanPage(id: $0) }
-            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
         }
+        // Out here, so it also works while the sidebar is folded away.
+        .background { Button("Find", action: find).keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
     }
 
-    private func badge(for screen: Screen) -> Int {
-        switch screen {
-        case .home: store.overview.questions.count
-        case .sources: store.library.sources.count { $0.problem != nil }
-        default: 0
-        }
+    private func find() {
+        withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { columns = .all } completion: { isSearching = true }
     }
 }
 #else
@@ -164,19 +163,17 @@ private struct MainView: View {
             ForEach(Screen.allCases) { screen in
                 Tab(screen.title, systemImage: screen.icon, value: screen) {
                     NavigationStack(path: openPlan(on: screen)) {
-                        ScreenView(screen: screen).navigationDestination(for: UUID.self) { PlanPage(id: $0) }
+                        ScreenView(screen: screen)
+                            .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
+                            .navigationDestination(for: UUID.self) { PlanPage(id: $0) }
                     }
                 }
-                .badge(screen == .home ? store.overview.questions.count : 0)
             }
         }
     }
-}
-#endif
 
-private extension MainView {
     /// The subscription open over a screen, if any. Only the visible screen has one, and it closes when the subscription leaves the list.
-    func openPlan(on screen: Screen) -> Binding<[UUID]> {
+    private func openPlan(on screen: Screen) -> Binding<[UUID]> {
         Binding {
             guard navigator.screen == screen, let id = navigator.planID, store.library.plans.contains(where: { $0.id == id }) else { return [] }
             return [id]
@@ -195,6 +192,7 @@ private struct PlanPage: View {
         if let plan = store.library.plans.first(where: { $0.id == id }) { PlanDetailView(plan: plan).id(id) }
     }
 }
+#endif
 
 private struct ScreenView: View {
     let screen: Screen
@@ -207,13 +205,11 @@ private struct ScreenView: View {
         Group {
             switch screen {
             case .home: HomeView()
-            case .plans: PlanListView()
             case .calendar: CalendarScreen()
             case .sources: SourcesView()
             case .settings: SettingsScreen()
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
         .navigationTitle(screen.title)
         #if os(macOS)
         .navigationSubtitle(store.updateStatus(at: now))
@@ -244,7 +240,7 @@ struct AddMenu: View {
 
     var body: some View {
         Menu("Add", systemImage: "plus") {
-            Button("Type one in", systemImage: "square.and.pencil") { navigator.sheet = .newPlan }
+            Button("Type one in", systemImage: "square.and.pencil") { navigator.sheet = .newPlan() }
             Divider()
             Button("Connect email", systemImage: "envelope") { navigator.sheet = .mail }
             Button("Connect your bank", systemImage: "building.columns") { navigator.sheet = .bank }
