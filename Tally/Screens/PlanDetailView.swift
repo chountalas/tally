@@ -162,7 +162,7 @@ struct PlanDetailView: View {
             question == .whether ? "Did you cancel \(plan.name)?" : "When does \(plan.name) stop?",
             isPresented: Binding { question != nil } set: { if $0 == false { question = nil } }, titleVisibility: .visible, presenting: question
         ) { question in
-            if let next = plan.nextDay(on: today) { Button("\(question == .whether ? "Yes, it stops" : "On") \(next.label(relativeTo: today))") { end(on: next, insteadOfCharge: true) } }
+            if let next = plan.nextDay(on: today) { Button("\(question == .whether ? "Yes, it stops" : "On") \(next.label(relativeTo: today))") { end(on: next, insteadOfChargeAsOf: today) } }
             Button(question == .whether ? "Yes, it has stopped already" : "It has stopped already") { end(on: today.adding(days: -1)) }
             if question == .whether {
                 // An iPhone leaves out a cancel button, and a question needs its no.
@@ -179,8 +179,8 @@ struct PlanDetailView: View {
         }
     }
 
-    private func end(on day: Day, insteadOfCharge: Bool = false) {
-        store.change { $0.update(plan.id) { $0.end(on: day, insteadOfCharge: insteadOfCharge) } }
+    private func end(on day: Day, insteadOfChargeAsOf today: Day? = nil) {
+        store.change { $0.update(plan.id) { $0.end(on: day, insteadOfChargeAsOf: today) } }
     }
 
     // MARK: Evidence

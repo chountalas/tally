@@ -59,17 +59,17 @@ public extension Library {
         return result
     }
 
-    /// When a plan was to stop instead of a charge, that charge is already one too
-    /// many. When it had stopped before, its last one still counts as fair. Either can
+    /// Cancelled ahead of a charge, that one is already one too many, but anything up to
+    /// the day they said so was fair. Otherwise the last charge was fair too. Either can
     /// land a day or two off. Whatever the currency, and even if a receipt names no price.
     private func chargeAfterEnd(of plan: Plan, today: Day) -> (day: Day, price: String?)? {
         guard let ended = plan.edits.endedOn else { return nil }
-        let first = max(ended.adding(days: plan.edits.skippedCharge == ended ? -2 : 3), today.adding(days: -60))
+        let first = plan.edits.cancelledOn.map { max(ended.adding(days: -2), $0.adding(days: 1)) } ?? ended.adding(days: 3)
         let evidence = evidence(for: plan)
         let charges = evidence.charges.map { ($0.day, $0.amount as Decimal?, $0.currency as String?) }
             + evidence.mail.filter { $0.kind == .charge }.map { ($0.day, $0.amount, $0.currency) }
-        return charges.filter { $0.0 >= first && $0.0 <= today }.max { $0.0 < $1.0 }.map { day, amount, currency in
-            (day, amount.map { $0.formatted(.currency(code: currency ?? plan.currency)) })
+        return charges.filter { $0.0 >= max(first, today.adding(days: -60)) && $0.0 <= today }.max { $0.0 < $1.0 }.map { day, amount, currency in
+            (day, amount.map { $0.formatted(.currency(code: plan.edits.currency ?? currency ?? plan.currency)) })
         }
     }
 

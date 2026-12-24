@@ -210,19 +210,30 @@ struct LibraryTests {
         #expect(library.notices(on: today).isEmpty)
     }
 
-    /// "It stops Jun 3" means the charge due that day shouldn't come.
-    @Test func warnsWhenTheChargeAPlanWasToStopBeforeStillComes() throws {
+    /// "It stops Jun 3" means the charge due that day shouldn't come. One from before
+    /// they said so was fair, even if the bank shows it later.
+    @Test(arguments: [(Day(2026, 5, 20), true), (Day(2026, 6, 2), true), (Day(2026, 6, 3), false)])
+    func warnsWhenTheChargeAPlanWasToStopBeforeStillComes(said: Day, warns: Bool) throws {
         var (library, source) = library(monthly(4, ending: Day(2026, 5, 3), "17.99", "NETFLIX.COM"))
         let id = try #require(library.plans.first?.id)
         // Even when the bank's file and the person name different currencies.
         library.update(id) {
             $0.edits.currency = "CAD"
-            $0.end(on: Day(2026, 6, 3), insteadOfCharge: true)
+            $0.end(on: Day(2026, 6, 3), insteadOfChargeAsOf: said)
         }
         #expect(library.notices(on: today).isEmpty)
 
         library.record(charges: [charge(Day(2026, 6, 3), "17.99", "NETFLIX.COM")], from: source, today: today)
-        #expect(library.notices(on: today).map(\.kind) == [.chargedAfterCancelling])
+        #expect(library.notices(on: today).map(\.kind) == (warns ? [.chargedAfterCancelling] : []))
+    }
+
+    /// A charge can come a day early, just before they cancel.
+    @Test func aChargeOnTheDayTheyCancelledWasFair() throws {
+        var (library, source) = library(monthly(4, ending: Day(2026, 5, 3), "17.99", "NETFLIX.COM"))
+        let id = try #require(library.plans.first?.id)
+        library.update(id) { $0.end(on: Day(2026, 6, 3), insteadOfChargeAsOf: Day(2026, 6, 2)) }
+        library.record(charges: [charge(Day(2026, 6, 2), "17.99", "NETFLIX.COM")], from: source, today: today)
+        #expect(library.notices(on: today).isEmpty)
     }
 
     @Test func savingKeepsEverythingAndSurvivesADamagedFile() throws {

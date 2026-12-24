@@ -144,7 +144,7 @@ struct PlanEditor: View {
                     if currency != plan.currency { saved.edits.currency = currency }
                     if cadence != plan.cadence { saved.edits.cadence = cadence }
                     if day != plan.nextDay(on: store.today), plan.nextDay(on: store.today) != nil {
-                        if isEnding { saved.edits.endedOn = day } else { saved.edits.nextDay = day }
+                        if isEnding { saved.end(on: day) } else { saved.edits.nextDay = day }
                     }
                     if category != plan.category { saved.edits.category = category }
                     if isBill != plan.isBill { saved.edits.isBill = isBill }
