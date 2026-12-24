@@ -45,8 +45,9 @@ struct LibraryTests {
 
     @Test func removingASourceRemovesWhatItFoundButNotYourOwnEntries() {
         var (library, source) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
-        library.add(Plan(name: "Pottery studio", amount: 80, currency: "USD", cadence: .monthly, nextDay: Day(2026, 6, 20), category: "Other", added: today), today: today)
-        library.removeSource(source, today: today)
+        library.add(Plan(name: "Pottery studio", amount: 80, currency: "USD", cadence: .monthly, nextDay: Day(2026, 6, 20), category: "Other", added: today))
+        library.removeSource(source)
+        library.refresh(today: today)
         #expect(library.plans.map(\.name) == ["Pottery studio"])
     }
 
@@ -56,6 +57,9 @@ struct LibraryTests {
         let file = Source(kind: .file, name: "old.csv", added: today)
         library.add(file)
         library.record(charges: monthly(8, ending: Day(2026, 6, 4), "17.99", "Netflix.com 866-579-7172", prefix: "file"), from: file.id, today: today)
+        let again = Source(kind: .file, name: "old.ofx", added: today)
+        library.add(again)
+        library.record(charges: monthly(8, ending: Day(2026, 6, 4), "17.99", "NETFLIX.COM", prefix: "ofx"), from: again.id, today: today)
         #expect(library.charges.count == 8)
         #expect(library.plans.count == 1)
         #expect(library.history(months: 2, today: today).map(\.total) == [Decimal(string: "17.99"), Decimal(string: "17.99")])
@@ -103,7 +107,7 @@ struct LibraryTests {
 
     @Test func aHandTypedPlanIsNotDoubledWhenTheBankConfirmsIt() throws {
         var (library, source) = library([])
-        library.add(Plan(name: "Netflix", amount: 17, currency: "USD", cadence: .monthly, nextDay: Day(2026, 7, 3), category: "Streaming", added: today), today: today)
+        library.add(Plan(name: "Netflix", amount: 17, currency: "USD", cadence: .monthly, nextDay: Day(2026, 7, 3), category: "Streaming", added: today))
         library.record(charges: monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"), from: source, today: today)
         #expect(library.plans.count == 1)
         #expect(library.plans.first?.isManual == false)
@@ -140,7 +144,7 @@ struct LibraryTests {
         #expect(plan.status(on: Day(2026, 7, 11)) == .active)
 
         var monthEnd = Library()
-        monthEnd.add(Plan(name: "Rent", amount: 900, currency: "USD", cadence: .monthly, nextDay: Day(2026, 1, 31), category: "Home", added: today), today: Day(2026, 2, 1))
+        monthEnd.add(Plan(name: "Rent", amount: 900, currency: "USD", cadence: .monthly, nextDay: Day(2026, 1, 31), category: "Home", added: today))
         let due = monthEnd.due(from: Day(2026, 2, 1), through: Day(2026, 4, 30), today: Day(2026, 2, 1))
         #expect(due.map(\.day) == [Day(2026, 2, 28), Day(2026, 3, 31), Day(2026, 4, 30)])
     }

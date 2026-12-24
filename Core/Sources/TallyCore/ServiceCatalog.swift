@@ -33,6 +33,11 @@ public struct ServiceCatalog: Sendable {
     public static let standard = ServiceCatalog(table: serviceTable)
 
     public let services: [Service]
+    /// In the table's order, for pickers.
+    public var categories: [String] {
+        var seen: Set<String> = []
+        return services.map(\.category).filter { $0 != "Everyday spending" && seen.insert($0).inserted } + ["Other"]
+    }
     private let byID: [String: Service]
     private let byDomain: [String: Service]
     /// Names too short to search for inside other text, like `X`.

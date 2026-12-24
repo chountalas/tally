@@ -60,7 +60,7 @@ public enum PlainText {
         "trade": "™", "bull": "•", "middot": "·", "times": "×", "dollar": "$"
     ]
 
-    static func decodeEntities(_ text: String) -> String {
+    public static func decodeEntities(_ text: String) -> String {
         guard text.contains("&") else { return text }
         var result = ""
         result.reserveCapacity(text.count)

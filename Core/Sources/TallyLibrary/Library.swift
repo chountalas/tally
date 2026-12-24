@@ -38,6 +38,8 @@ public struct Library: Codable, Sendable, Equatable {
         /// Days before a charge to send a reminder. `nil` turns reminders off.
         public var reminderDays: Int? = 2
         public var remindsAboutBills = false
+        /// Send names Tally doesn't know to Claude, with the person's own key.
+        public var asksClaude = false
 
         public init() {}
     }
@@ -64,9 +66,9 @@ public struct Library: Codable, Sendable, Equatable {
         sources.append(source)
     }
 
-    public mutating func removeSource(_ id: UUID, today: Day = .today()) {
+    /// Its subscriptions go the next time findings are applied.
+    public mutating func removeSource(_ id: UUID) {
         sources.removeAll { $0.id == id }
-        refresh(today: today)
     }
 
     public mutating func updateSource(_ id: UUID, _ change: (inout Source) -> Void) {
@@ -74,14 +76,19 @@ public struct Library: Codable, Sendable, Equatable {
         change(&sources[index])
     }
 
+    /// Files new data and looks for subscriptions again.
+    public mutating func record(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID, today: Day = .today()) {
+        file(charges: charges, mail: mail, from: id)
+        refresh(today: today)
+    }
+
     /// Files new data under its source. Seeing the same item twice is normal,
     /// since every update looks back a few days.
-    public mutating func record(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID, today: Day = .today()) {
+    public mutating func file(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID) {
         updateSource(id) { source in
             source.charges = Self.merged(source.charges, charges).sorted { ($0.day, $0.id) < ($1.day, $1.id) }
             source.mail = Self.merged(source.mail, mail).sorted { ($0.day, $0.id) < ($1.day, $1.id) }
         }
-        refresh(today: today)
     }
 
     private static func merged<Item: Identifiable>(_ old: [Item], _ new: [Item]) -> [Item] {
@@ -92,15 +99,28 @@ public struct Library: Codable, Sendable, Equatable {
 
     /// Every charge once, even when a bank feed and an old export both have it.
     var charges: [Charge] {
-        let feed = sources.filter { $0.kind != .file }.flatMap(\.charges)
-        let known = Dictionary(grouping: feed, by: \.amount)
+        var result = sources.filter { $0.kind != .file }.flatMap(\.charges)
+        var known = Dictionary(grouping: result.map { (charge: $0, slack: 3) }, by: \.charge.amount)
         var seen: Set<String> = []
-        let filed = sources.filter { $0.kind == .file }.flatMap(\.charges).filter { charge in
-            guard seen.insert(charge.id).inserted else { return false }
-            let key = Descriptor(charge.descriptor).key
-            return known[charge.amount]?.contains { $0.currency == charge.currency && abs($0.day - charge.day) <= 3 && Self.isSameShop($0, key) } != true
+        for file in sources where file.kind == .file {
+            let new = file.charges.filter { charge in
+                guard seen.insert(charge.id).inserted else { return false }
+                let key = Descriptor(charge.descriptor).key
+                return known[charge.amount]?.contains {
+                    $0.charge.currency == charge.currency && abs($0.charge.day - charge.day) <= $0.slack && Self.isSameShop($0.charge, key) && Self.areTwoCards($0.charge, charge) == false
+                } != true
+            }
+            result += new
+            // The same account saved twice, as CSV and as OFX, agrees on the day.
+            for charge in new { known[charge.amount, default: []].append((charge, 0)) }
         }
-        return feed + filed
+        return result
+    }
+
+    /// Two files that each name the end of a card number, and not the same one.
+    private static func areTwoCards(_ one: Charge, _ other: Charge) -> Bool {
+        let ends = [one, other].map(\.account).filter { $0.contains("•••• ") }.map { $0.suffix(4) }
+        return ends.count == 2 && ends[0] != ends[1]
     }
 
     private static func isSameShop(_ charge: Charge, _ key: String) -> Bool {
@@ -110,10 +130,19 @@ public struct Library: Codable, Sendable, Equatable {
 
     // MARK: Finding
 
-    /// Runs detection again and fits the results to the existing list, keeping
-    /// every answer and correction the person has made.
+    /// Runs detection again. Fine for small changes; the app does the two halves
+    /// separately so the slow one stays off the main thread.
     public mutating func refresh(today: Day = .today()) {
-        let result = Detector().detect(charges: charges, emails: sources.flatMap(\.mail), insights: insights, today: today)
+        apply(findings(today: today), today: today)
+    }
+
+    public func findings(today: Day = .today()) -> DetectionResult {
+        Detector().detect(charges: charges, emails: sources.flatMap(\.mail), insights: insights, today: today)
+    }
+
+    /// Fits what detection found to the existing list, keeping every answer and
+    /// correction the person has made.
+    public mutating func apply(_ result: DetectionResult, today: Day = .today()) {
         skipped = result.skipped
 
         struct Match { let plan: Int, detection: Int, score: Int }
@@ -172,9 +201,8 @@ public struct Library: Codable, Sendable, Equatable {
 
     // MARK: Decisions
 
-    public mutating func add(_ plan: Plan, today: Day = .today()) {
+    public mutating func add(_ plan: Plan) {
         plans.append(plan)
-        refresh(today: today)
     }
 
     public mutating func update(_ id: UUID, _ change: (inout Plan) -> Void) {
@@ -205,19 +233,20 @@ public struct Library: Codable, Sendable, Equatable {
         }
     }
 
-    /// Businesses worth asking a model about: Tally is unsure, or left them out
-    /// with a regular rhythm, and nobody has answered yet. Only names from bank
-    /// lines, since one from an email could hold anything the sender wrote.
-    public func unknownMerchants(on today: Day = .today()) -> [(key: String, name: String)] {
-        let questions = plans.filter { $0.isQuestion(on: today) && $0.serviceID == nil }.compactMap { plan in
-            plan.detection.flatMap { detection in detection.bankName.map { (key: detection.merchantKey, name: $0) } }
-        }
-        var seen = Set(insights.keys)
-        return questions.filter { $0.key.isEmpty == false && seen.insert($0.key).inserted }
+    /// Businesses the catalog doesn't know and nobody has looked up yet.
+    /// `includingGuesses` adds the ones only the small on-device model has seen.
+    /// Only names from bank lines, since one from an email could hold anything
+    /// the sender wrote.
+    public func unknownMerchants(on today: Day = .today(), includingGuesses: Bool = false) -> [(key: String, name: String)] {
+        let candidates = plans.filter { $0.decision != .dismissed && $0.serviceID == nil && $0.status(on: today) != .ended }
+            .sorted { $0.isQuestion(on: today) && $1.isQuestion(on: today) == false }
+            .compactMap { plan in plan.detection.flatMap { found in found.bankName.map { (key: found.merchantKey, name: $0) } } }
+        var seen = Set(insights.filter { includingGuesses == false || $0.value.confidence > 0 }.keys)
+        return candidates.filter { $0.key.isEmpty == false && seen.insert($0.key).inserted }
     }
 
-    public mutating func learn(_ answers: [String: MerchantInsight], today: Day = .today()) {
+    /// Files answers. Call `findings` and `apply` afterwards to use them.
+    public mutating func file(_ answers: [String: MerchantInsight]) {
         insights.merge(answers) { _, new in new }
-        refresh(today: today)
     }
 }

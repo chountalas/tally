@@ -246,9 +246,9 @@ struct Judge {
             score += 3
             reasons.append("Confirmed by \(proof.count == 1 ? "an email" : "\(proof.count) emails")")
         }
-        if let insight {
+        if let insight, insight.confidence > 0 {
             score += (insight.isSubscription ? 1.6 : -2) * insight.confidence
-            if insight.isSubscription { reasons.append("Recognised as \(insight.name)") }
+            if insight.isSubscription, insight.confidence > 0.4 { reasons.append("Recognised as \(insight.name)") }
         }
         return (score, reasons)
     }
@@ -513,7 +513,7 @@ struct Judge {
     }
 
     private func displayName(for pattern: Pattern) -> String {
-        if group.service == nil, let insight, insight.confidence >= 0.7 { return insight.name }
+        if group.service == nil, let insight, insight.confidence >= 0.7 || insight.isTidierSpelling(of: group.name) { return insight.name }
         return group.name
     }
 
