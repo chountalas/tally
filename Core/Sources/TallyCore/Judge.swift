@@ -424,7 +424,9 @@ struct Judge {
     /// names, exact renewal days and price rises that haven't hit yet.
     private func applyEmailState(_ original: Detection, from emails: [BillingEvent]) -> Detection {
         var detection = original
-        let events = emails.sorted { $0.day < $1.day }
+        // A plan that is being paid for isn't on trial. The email is about another one.
+        let paidSince = original.status == .active ? group.charges.filter { original.chargeIDs.contains($0.id) }.map(\.day).min() : nil
+        let events = emails.filter { email in Self.isAboutTrial(email) == false || paidSince.map { $0 >= email.day } ?? true }.sorted { $0.day < $1.day }
         guard events.isEmpty == false else { return detection }
         detection.emailIDs = events.map(\.id)
 
