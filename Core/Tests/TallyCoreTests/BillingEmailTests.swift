@@ -117,6 +117,9 @@ struct BillingEmailTests {
         ("Your free trial has ended", "Your Dropbox subscription has started."),
         ("Your card has expired", "Update it before your subscription is canceled."),
         ("Cancellation reminder", "Update your card before your subscription is canceled."),
+        ("Avoid cancellation of your Dropbox subscription", "Your last payment didn't go through. Update your card by July 1."),
+        ("Your Dropbox subscription is at risk of cancellation", "We couldn't charge your card."),
+        ("Final notice before cancellation", "Update your card to keep your Dropbox plan."),
         ("Your card has expired", "The card used by your Dropbox subscription has expired."),
         ("Your card has expired", "We've canceled your scheduled payment for your Dropbox plan."),
         ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends."),
@@ -130,6 +133,8 @@ struct BillingEmailTests {
         ("Your subscription to Dropbox Plus has expired", "Come back any time."),
         ("Your Plus has ended", "Your Dropbox Plus plan\nhas ended."),
         ("Your card was declined and your subscription has ended", "Update it to start again."),
+        ("Your subscription is scheduled for cancellation", "You can use Dropbox until July 1."),
+        ("Your card has expired", "To avoid more failed payments we have canceled your Dropbox plan."),
         ("Your annual subscription through Roku has ended", "Come back any time."),
         ("Dropbox subscription has ended", "This email is to confirm that your Dropbox subscription has ended."),
         ("Your card has expired", "Your Dropbox membership has been canceled.")
