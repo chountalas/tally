@@ -115,7 +115,7 @@ struct BillingEmailTests {
         ("Your card has expired", "Good news: your Dropbox subscription has not ended."),
         ("Your trial membership has ended", "Your paid Dropbox membership has started."),
         ("Your free trial has ended", "Your Dropbox subscription has started."),
-        ("Your card has expired", "We try three times before your subscription has been canceled."),
+        ("Your card has expired", "Update it before your subscription is canceled."),
         ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends."),
         ("Cancellation request", "After you ask to cancel, your subscription has a notice period before it is canceled.")
     ])
@@ -141,6 +141,7 @@ struct BillingEmailTests {
         ("Your free trial has ended", "You will be charged $11.99 a month if you upgrade.", .trialEnded),
         ("Your trial has ended", "Your plan is now Dropbox Basic, which is free. Upgrade for $11.99/month.", .trialEnded),
         ("Your trial has ended", "Once you've upgraded, your plan starts today.", .trialEnded),
+        ("Your trial has ended", "After you've upgraded, your subscription is active at $11.99/month.", .trialEnded),
         ("Your trial has ended", "A Dropbox Plus plan starts at $11.99/month.", .trialEnded),
         ("Your trial has ended", "Your Dropbox subscription is now inactive. Reactivate it for $11.99/month.", .trialEnded),
         ("Your trial has ended", "Your subscription has started at $11.99/month. You have not been charged yet.", .started),
