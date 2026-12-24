@@ -17,10 +17,15 @@ struct MonthStrip: View {
     var body: some View {
         let byDay = Dictionary(grouping: due) { $0.day - today }
         let heights = Self.heights(byDay)
+        let first = byDay.keys.min() ?? 0
         ViewThatFits(in: .horizontal) {
             strokes(byDay, heights: heights)
-            // A phone shows half the month and scrolls to the rest.
+            // A phone shows half the month and scrolls to the rest. It opens on the
+            // first charge when that one is further off than the narrowest phone shows,
+            // and opens again when another list or a new day brings another first charge.
             ScrollView(.horizontal) { strokes(byDay, heights: heights).padding(.horizontal, Theme.Layout.margin) }
+                .defaultScrollAnchor(UnitPoint(x: first > 12 ? Double(first) / 31 : 0, y: 0), for: .initialOffset)
+                .id(first)
                 #if os(iOS)
                 .scrollIndicators(.hidden)
                 #endif
