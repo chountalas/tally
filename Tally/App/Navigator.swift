@@ -1,14 +1,18 @@
 import SwiftUI
 
 enum Screen: String, CaseIterable, Identifiable {
-    case home, plans, calendar, sources, settings
+    case home, calendar, sources, settings
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .home: "Home"
-        case .plans: "Subscriptions"
+        #if os(macOS)
+        // The list itself is in the sidebar.
+        case .home: "Overview"
+        #else
+        case .home: "Subscriptions"
+        #endif
         case .calendar: "Calendar"
         case .sources: "Sources"
         case .settings: "Settings"
@@ -17,8 +21,11 @@ enum Screen: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        #if os(macOS)
         case .home: "house"
-        case .plans: "creditcard"
+        #else
+        case .home: "creditcard"
+        #endif
         case .calendar: "calendar"
         case .sources: "tray.and.arrow.down"
         case .settings: "gearshape"
@@ -26,11 +33,11 @@ enum Screen: String, CaseIterable, Identifiable {
     }
 
     /// Settings sits apart from these, behind the gear.
-    static let main: [Screen] = [.home, .plans, .calendar, .sources]
+    static let main: [Screen] = [.home, .calendar, .sources]
 }
 
 enum Sheet: Identifiable, Equatable {
-    case newPlan
+    case newPlan(named: String = "")
     case editPlan(UUID)
     case mail
     case reconnectMail(host: String, address: String)

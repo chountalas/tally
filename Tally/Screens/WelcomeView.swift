@@ -37,7 +37,7 @@ struct WelcomeView: View {
             VStack(spacing: 0) {
                 way("Connect your bank", detail: "Read-only, through SimpleFIN, about $1.50 a month") { navigator.sheet = .bank }
                 way("Open a bank file", detail: "Exported from your bank’s site, free") { navigator.isPickingFile = true }
-                way("Type one in") { navigator.sheet = .newPlan }
+                way("Type one in") { navigator.sheet = .newPlan() }
                 way("Look around with made-up data") { store.showSample() }
             }
             VStack(alignment: .leading, spacing: 8) {

@@ -81,7 +81,7 @@ private struct TallyCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Group {
-                Button("New Subscription…") { navigator.sheet = .newPlan }.keyboardShortcut("n")
+                Button("New Subscription…") { navigator.sheet = .newPlan() }.keyboardShortcut("n")
                 Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
             }
             .disabled(store.phase != .ready)

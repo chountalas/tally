@@ -24,9 +24,9 @@ struct PlanEditor: View {
     @State private var isDenied = false
     @FocusState private var isNaming: Bool
 
-    init(plan: Plan?) {
+    init(plan: Plan?, name: String = "") {
         _plan = State(initialValue: plan)
-        _name = State(initialValue: plan?.name ?? "")
+        _name = State(initialValue: plan?.name ?? name)
         _amount = State(initialValue: plan?.amount)
         _currency = State(initialValue: plan?.currency ?? Locale.current.currency?.identifier ?? "USD")
         _cadence = State(initialValue: plan?.cadence ?? .monthly)
