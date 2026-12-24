@@ -17,7 +17,8 @@ public struct SimpleFINClient: Sendable {
         /// What the bank or bridge asked to show the person, such as "sign in again".
         public var notices: [String] = []
         /// Every account answered for every day asked about. When not, ask for
-        /// the same days again next time, or the gap stays for good.
+        /// the same days again next time, or the gap stays for good. A row Tally
+        /// can't read doesn't count, since it would come back the same way.
         public var isComplete = true
     }
 
