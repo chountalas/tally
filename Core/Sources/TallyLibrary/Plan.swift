@@ -98,7 +98,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         guard let detection else { return .active }
         // A saved trial or last day passes even when nothing new comes in.
         if edits.isStillRunning, [.ending, .ended].contains(detection.status) { return .active }
-        let ends = detection.status == .trial ? edits.nextDay ?? detection.nextDay : detection.nextDay
+        let ends = detection.status == .trial ? trialEnd(on: today) : detection.nextDay
         guard let day = ends, day < today else { return detection.status }
         return switch detection.status {
         case .trial: .active
@@ -107,12 +107,19 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         }
     }
 
+    /// The person may know of an extension. A date they gave long ago was about
+    /// something else.
+    private func trialEnd(on today: Day) -> Day? {
+        if let moved = edits.nextDay, moved >= today { moved } else { detection?.nextDay }
+    }
+
     /// The next charge, or the last day of access when the plan is ending.
     public func nextDay(on today: Day) -> Day? {
         switch status(on: today) {
         case .ended: return nil
         case .ending: return edits.endedOn ?? detection?.nextDay
-        case .active, .trial: break
+        case .trial: return trialEnd(on: today)
+        case .active: break
         }
         guard let base = edits.nextDay ?? detection?.nextDay ?? detection?.lastDay else { return nil }
         // Keeps the date right between updates and for plans added by hand.
