@@ -54,7 +54,7 @@ struct ConnectMailSheet: View {
                     }
                 }
             } footer: {
-                Text("Tally opens receipts, renewals and cancellations, and leaves everything else alone. It keeps the price, date and subject line on this device, never the email itself.")
+                Text("Tally opens only emails that look like billing. It keeps the price, date and subject line, never the email.")
                     .font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
             }
             .listRowBackground(Theme.Colors.row)
@@ -115,7 +115,7 @@ struct ConnectBankSheet: View {
                 Steps(steps: ["Open SimpleFIN, make an account and add your bank and cards.", "Under Apps, make a new connection for Tally.", "Copy the setup token and paste it here. It works once."],
                       link: "Open SimpleFIN…", url: SimpleFINClient.signUpURL)
             } footer: {
-                Text("SimpleFIN is a separate service that signs in to your bank and passes on your transactions. It is read-only, so nothing can move money, and Tally never sees your bank password. It charges about $1.50 a month.")
+                Text("SimpleFIN is a separate service, about $1.50 a month. It can read your transactions but not move money, and Tally never sees your bank password.")
                     .font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
             }
             .listRowBackground(Theme.Colors.row)
