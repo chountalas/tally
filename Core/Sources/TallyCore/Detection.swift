@@ -1,7 +1,7 @@
 import Foundation
 
 /// Something Tally believes repeats, with the evidence behind it.
-public struct Detection: Sendable, Identifiable, Equatable {
+public struct Detection: Sendable, Identifiable, Equatable, Codable {
     public enum Verdict: String, Sendable, Codable {
         /// Confident enough to add without asking.
         case subscription
@@ -64,6 +64,12 @@ public struct Detection: Sendable, Identifiable, Equatable {
     /// money that `chargeIDs` already has.
     public var unbilledIDs: [String] = []
     public var manageURL: URL?
+    /// The name on the bank line, for looking the business up elsewhere. `name`
+    /// can come from an email, which may say more than a business name.
+    public var bankName: String?
 
     public var isPriceKnown: Bool { amount > 0 }
+
+    /// What `MerchantInsight` answers are filed under.
+    public var merchantKey: String { String(id.prefix { $0 != "|" }) }
 }

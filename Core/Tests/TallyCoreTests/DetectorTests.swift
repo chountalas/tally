@@ -72,6 +72,17 @@ struct DetectorTests {
         #expect(app.chargeIDs.count == 1)
     }
 
+    @Test func oneReceiptNamesTheWholeRunOfAppleCharges() {
+        let receipt = events(email(from: "no_reply@email.apple.com", "Your receipt from Apple.", on: Day(2026, 6, 4), [
+            "Receipt", "Halide Mark II - Pro Camera", "Halide Membership (Monthly)", "Renews July 4, 2026", "$2.99"
+        ]))
+        let halide = monthly(6, ending: Day(2026, 6, 4), "2.99", "APPLE.COM/BILL 866-712-7753 CA")
+        let other = monthly(6, ending: Day(2026, 6, 19), "2.99", "APPLE.COM/BILL 866-712-7753 CA").filter { $0.day < today }
+        let found = detect(halide + other, emails: receipt).detections
+        #expect(found.first { $0.name.hasPrefix("Halide") }?.chargeIDs.count == 6)
+        #expect(found.first { $0.name.hasPrefix("Apple") }?.chargeIDs.count == 5)
+    }
+
     @Test func aCancellationEmailEndsThePlanAtItsLastDay() throws {
         let canceled = events(email(from: "info@account.netflix.com", name: "Netflix", "Your membership has been canceled", on: Day(2026, 6, 10), [
             "We've canceled your membership.", "You have access until July 3, 2026."

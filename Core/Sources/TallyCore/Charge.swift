@@ -1,7 +1,7 @@
 import Foundation
 
 /// Money leaving an account, as a bank reported it.
-public struct Charge: Sendable, Identifiable, Equatable {
+public struct Charge: Sendable, Identifiable, Equatable, Codable {
     public let id: String
     public let day: Day
     /// Positive when money left the account.

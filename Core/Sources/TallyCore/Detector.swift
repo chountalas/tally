@@ -2,8 +2,10 @@ import Foundation
 
 /// A business that charges repeatedly but is not a subscription, kept so the
 /// app can show what was left out and why.
-public struct Skipped: Sendable, Equatable, Identifiable {
-    public var id: String { name + currency }
+public struct Skipped: Sendable, Equatable, Identifiable, Codable {
+    public var id: String { merchantKey + currency }
+    /// What `MerchantInsight` answers are filed under.
+    public let merchantKey: String
     public let name: String
     public let currency: String
     public let chargeCount: Int
@@ -61,11 +63,13 @@ public struct Detector: Sendable {
         var result = DetectionResult(detections: [], skipped: [])
         for group in groups {
             let judge = Judge(group: group, insight: insights[group.key], coverage: coverage, today: today)
-            let detections = judge.detections()
+            var detections = judge.detections()
+            for index in detections.indices { detections[index].bankName = group.bankName }
             result.detections += detections
             let used = Set(detections.flatMap(\.chargeIDs))
             if detections.isEmpty, group.charges.count >= 3, let reason = judge.skipReason() {
                 result.skipped.append(Skipped(
+                    merchantKey: group.key,
                     name: group.name,
                     currency: group.currency,
                     chargeCount: group.charges.count,
@@ -102,6 +106,9 @@ struct Group {
     var recurringIDs: Set<String> = []
     /// `APPLE.COM/BILL` with nothing to say which app.
     let isOpaque: Bool
+
+    /// The business as a bank line names it, `nil` when only emails do.
+    var bankName: String? { descriptors.first { $0.key == key && $0.name.isEmpty == false }?.name }
 
     init(_ identity: Identity, currency: String) {
         key = identity.key

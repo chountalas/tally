@@ -1,0 +1,155 @@
+import Foundation
+import TallyCore
+
+/// One subscription or bill in the person's list: what Tally found, plus
+/// whatever the person decided or corrected. Their word always wins.
+public struct Plan: Identifiable, Codable, Sendable, Equatable {
+    public enum Decision: String, Codable, Sendable {
+        /// Tally's own call. Unsure ones wait for an answer.
+        case automatic
+        case kept
+        /// "Not a subscription." Remembered so it never comes back.
+        case dismissed
+    }
+
+    public struct Edits: Codable, Sendable, Equatable {
+        public var name: String?
+        public var category: String?
+        public var amount: Decimal?
+        /// When the price was typed in. A price change seen later replaces it.
+        public var amountSetOn: Day?
+        public var currency: String?
+        public var cadence: Cadence?
+        public var nextDay: Day?
+        public var isBill: Bool?
+        public var notes = ""
+        /// Days before a charge to send a reminder. `nil` follows the app setting.
+        public var reminderDays: Int?
+        /// The last day of a plan the person says they cancelled.
+        public var endedOn: Day?
+
+        public init() {}
+    }
+
+    public let id: UUID
+    public internal(set) var detection: Detection?
+    public var edits: Edits
+    public var decision: Decision
+    public let added: Day
+
+    init(detection: Detection, added: Day) {
+        id = UUID()
+        self.detection = detection
+        edits = Edits()
+        decision = .automatic
+        self.added = added
+    }
+
+    /// Something the person adds by hand.
+    public init(name: String, amount: Decimal, currency: String, cadence: Cadence, nextDay: Day, category: String, isBill: Bool = false, added: Day) {
+        id = UUID()
+        detection = nil
+        edits = Edits()
+        decision = .kept
+        self.added = added
+        edits.name = name
+        edits.amount = amount
+        edits.amountSetOn = added
+        edits.currency = currency
+        edits.cadence = cadence
+        edits.nextDay = nextDay
+        edits.category = category
+        edits.isBill = isBill
+    }
+
+    // MARK: What to show
+
+    public var name: String { edits.name ?? detection?.name ?? "Untitled" }
+    public var category: String { edits.category ?? detection?.category ?? "Other" }
+    public var currency: String { edits.currency ?? detection?.currency ?? "USD" }
+    public var cadence: Cadence { edits.cadence ?? detection?.cadence ?? .monthly }
+    public var isBill: Bool { edits.isBill ?? (detection?.verdict == .bill) }
+    public var serviceID: String? { detection?.serviceID }
+    public var manageURL: URL? { detection?.manageURL }
+    public var isManual: Bool { detection == nil }
+
+    /// `nil` when no source ever stated a price.
+    public var amount: Decimal? {
+        if let edited = edits.amount {
+            guard let detection, let change = detection.priceChange, let setOn = edits.amountSetOn, change.day > setOn else { return edited }
+            // An announced price counts from the day it is charged. Tax can bring
+            // the old price closer to the new one before then.
+            guard detection.lastDay >= change.day || detection.amount == change.new else { return edited }
+            return abs(detection.amount - change.new) < abs(detection.amount - change.old) ? detection.amount : edited
+        }
+        return detection.flatMap { $0.isPriceKnown ? $0.amount : nil }
+    }
+
+    public var monthlyAmount: Decimal { cadence.monthlyAmount(of: amount ?? 0) }
+    public var yearlyAmount: Decimal { cadence.yearlyAmount(of: amount ?? 0) }
+
+    public func status(on today: Day) -> Detection.Status {
+        if let ended = edits.endedOn { return ended < today ? .ended : .ending }
+        guard let detection else { return .active }
+        // A saved trial or last day passes even when nothing new comes in.
+        let ends = detection.status == .trial ? trialEnd(on: today) : detection.nextDay
+        guard let day = ends, day < today else { return detection.status }
+        return switch detection.status {
+        case .trial: .active
+        case .ending: .ended
+        case .active, .ended: detection.status
+        }
+    }
+
+    /// The person may know of an extension. A date they gave long ago was about
+    /// something else.
+    private func trialEnd(on today: Day) -> Day? {
+        if let moved = edits.nextDay, moved >= today { moved } else { detection?.nextDay }
+    }
+
+    /// The next charge, or the last day of access when the plan is ending.
+    public func nextDay(on today: Day) -> Day? {
+        switch status(on: today) {
+        case .ended: return nil
+        case .ending: return edits.endedOn ?? detection?.nextDay
+        case .trial: return trialEnd(on: today)
+        case .active: break
+        }
+        guard let base = edits.nextDay ?? detection?.nextDay else { return nil }
+        // Keeps the date right between updates and for plans added by hand.
+        return base >= today ? base : cadence.upcoming(after: base, onOrAfter: today, anchor: billingDay)
+    }
+
+    /// The day of the month it bills on. What is due on the 31st shows as the
+    /// 28th in February, so a month's last day defers to the charge before it.
+    var billingDay: Int? {
+        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay else { return nil }
+        let day = base.components.day
+        guard edits.nextDay == nil, let detection, base.adding(days: 1).components.day == 1 else { return day }
+        return max(day, detection.billingDay ?? detection.lastDay.components.day)
+    }
+
+    /// Waiting for a yes or no.
+    public func isQuestion(on today: Day) -> Bool {
+        decision == .automatic && detection?.verdict == .unsure && status(on: today) != .ended
+    }
+
+    /// Part of the person's list, as opposed to a question or a dismissal.
+    public var isListed: Bool {
+        switch decision {
+        case .kept: true
+        case .dismissed: false
+        case .automatic: detection.map { $0.verdict != .unsure } ?? true
+        }
+    }
+
+    /// Will take money again, so it belongs in the running total.
+    public func isRunning(on today: Day) -> Bool {
+        isListed && status(on: today) == .active
+    }
+
+    var evidence: Set<String> { Set((detection?.chargeIDs ?? []) + (detection?.emailIDs ?? [])) }
+
+    /// Worth keeping even if its evidence goes away.
+    var isTouched: Bool { decision != .automatic || edits != Edits() }
+}
