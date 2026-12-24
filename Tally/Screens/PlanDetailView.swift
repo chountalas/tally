@@ -9,6 +9,7 @@ struct PlanDetailView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.openURL) private var openURL
+    @Environment(\.horizontalSizeClass) private var width
     @State private var showsAllCharges = false
     @State private var isCancelling = false
 
@@ -207,8 +208,8 @@ struct PlanDetailView: View {
                     ForEach(shown) { entry in
                         HStack(spacing: 12) {
                             Image(systemName: entry.isEmail ? "envelope" : "creditcard").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.Colors.textTertiary).frame(width: 20)
-                            Text(entry.day.label(relativeTo: today)).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.Colors.textPrimary).frame(width: 104, alignment: .leading)
-                            Text(entry.title).font(.system(size: 13)).foregroundStyle(Theme.Colors.textSecondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                            Text(entry.day.label(relativeTo: today)).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.Colors.textPrimary).frame(width: width == .compact ? 88 : 104, alignment: .leading)
+                            Text(entry.title).font(.system(size: 13)).foregroundStyle(Theme.Colors.textSecondary).lineLimit(1).truncationMode(width == .compact ? .tail : .middle).textSelection(.enabled)
                             Spacer(minLength: 8)
                             if let amount = entry.amount {
                                 Text(amount.money(plan.currency)).font(Theme.Typography.rounded(14, .bold)).foregroundStyle(entry.isEmail ? Theme.Colors.textTertiary : Theme.Colors.textPrimary)
