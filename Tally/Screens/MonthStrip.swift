@@ -171,7 +171,8 @@ struct ChargeRow: View {
     }
 
     private var date: some View {
-        Text(day - today == 0 ? "Today" : day - today == 1 ? "Tomorrow" : day.label(relativeTo: today))
+        // The lists it sits in are never longer than a month, so no year.
+        Text(day - today == 0 ? "Today" : day - today == 1 ? "Tomorrow" : day.date().formatted(.dateTime.month(.abbreviated).day()))
             .monospacedDigit()
             .foregroundStyle(day - today <= 1 && isPaid == false ? Theme.Colors.coralText : Theme.Colors.inkSoft)
             .lineLimit(textSize.isAccessibilitySize ? 2 : 1)

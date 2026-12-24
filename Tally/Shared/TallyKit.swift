@@ -54,6 +54,7 @@ struct TallyButtonStyle: ButtonStyle {
     enum Kind { case main, plain, danger }
     let kind: Kind
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var textSize
 
     #if os(macOS)
     private static let height: CGFloat = 30
@@ -64,16 +65,19 @@ struct TallyButtonStyle: ButtonStyle {
     #endif
 
     func makeBody(configuration: Configuration) -> some View {
+        // A capsule, until large text puts the label on two lines.
+        let shape = RoundedRectangle(cornerRadius: Self.height / 2, style: .continuous)
         configuration.label
             .font(.system(.body, weight: .medium))
-            .lineLimit(1)
+            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+            .multilineTextAlignment(.center)
             .foregroundStyle(kind == .main ? Theme.Colors.onCoral : kind == .danger ? Theme.Colors.destructive : Theme.Colors.ink)
             .padding(.horizontal, Self.side)
             .padding(.vertical, 6)
             .frame(minHeight: Self.height)
-            .background(kind == .main ? Theme.Colors.coral : Theme.Colors.ink.opacity(0.08), in: .capsule)
+            .background(kind == .main ? Theme.Colors.coral : Theme.Colors.ink.opacity(0.08), in: shape)
             .opacity(isEnabled ? configuration.isPressed ? 0.7 : 1 : 0.4)
-            .contentShape(.capsule)
+            .contentShape(shape)
     }
 }
 
