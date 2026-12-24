@@ -111,6 +111,8 @@ struct DetectorTests {
         #expect(start.map(\.kind) + end.map(\.kind) == [.trial, .trialEnded])
         #expect(detect([], emails: end).detections.isEmpty)
         #expect(detect([], emails: start + end).detections.map(\.status) == [.ended])
+        let unpriced = mail("Your free trial has started", Day(2026, 5, 10), "Your Dropbox trial ends on June 9, 2026.")
+        #expect(detect([], emails: unpriced + end).detections.map(\.status) == [.ended])
         #expect(detect([charge(Day(2026, 6, 9), "11.99", "DROPBOX*XK29 DROPBOX.COM")], emails: start + end).detections.map(\.status) == [.active])
     }
 
