@@ -160,17 +160,17 @@ private struct DayCell: View {
                 .background { if isToday { Circle().fill(Theme.Colors.coral).aspectRatio(contentMode: .fill) } }
             if width == .compact {
                 // A stroke for each charge, or the number once a group of five is full.
-                let color = entries.allSatisfy(\.isPaid) ? Theme.Colors.inkFaint : Theme.Colors.coral
+                let paid = entries.allSatisfy(\.isPaid)
                 Group {
                     if entries.count > 5 {
-                        Text("\(entries.count)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(color)
+                        Text("\(entries.count)").font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(paid ? Theme.Colors.inkFaint : Theme.Colors.coralText).fixedSize()
                     } else {
                         TallyGroup(count: entries.count)
-                            .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .stroke(paid ? Theme.Colors.inkFaint : Theme.Colors.coral, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                             .offset(x: entries.isEmpty ? 0 : 7 - CGFloat(min(entries.count, 4)) * 2)
+                            .frame(width: 18, height: 14)
                     }
                 }
-                .frame(width: 18, height: 14)
                 .accessibilityElement()
                 .accessibilityLabel(entries.map(\.plan.name).formatted(.list(type: .and)))
                 .accessibilityHidden(entries.isEmpty)

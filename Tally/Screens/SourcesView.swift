@@ -6,73 +6,83 @@ import TallyLibrary
 struct SourcesView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
-    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var showsAllSkipped = false
 
     var body: some View {
-        OldPage(title: "Sources", detail: Text("Where Tally looks for subscriptions")) {
-            if store.library.sources.contains(where: { $0.kind != .file }) {
-                TallyActionButton(title: "Update now", systemImage: "arrow.clockwise") { store.update() }.disabled(store.isUpdating).opacity(store.isUpdating ? 0.5 : 1)
+        let sources = store.library.sources
+        Form {
+            if sources.isEmpty == false {
+                Section { ForEach(sources) { SourceRow(source: $0) } }.listRowBackground(Theme.Colors.row)
             }
-        } content: {
-            if store.library.sources.isEmpty == false { connected }
-            add
+            Section(sources.isEmpty ? "Connect a source" : "Add another") {
+                add("Email", detail: "Receipts, trials, price rises and cancellations", icon: "envelope") { navigator.sheet = .mail }
+                if sources.contains(where: { $0.kind == .bank }) == false {
+                    add("Bank", detail: "Every charge as it lands, read-only", icon: "building.columns") { navigator.sheet = .bank }
+                }
+                add("Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site", icon: "doc") { navigator.isPickingFile = true }
+            }
+            .listRowBackground(Theme.Colors.row)
             if store.library.leftOut.isEmpty == false { skipped }
         }
+        .formStyle(.grouped)
+        .grouped()
+        #if os(iOS)
+        .refreshable { store.update() }
+        #endif
     }
 
-    private var connected: some View {
-        VStack(spacing: 0) {
-            ForEach(store.library.sources) { source in
-                SourceRow(source: source)
-                if source.id != store.library.sources.last?.id { RowDivider(inset: 74) }
-            }
+    private func add(_ title: String, detail: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            SourceLabel(title: title, icon: icon) { Text(detail).foregroundStyle(Theme.Colors.inkSoft) }
         }
-        .listCard()
-    }
-
-    private var add: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GroupLabel(store.library.sources.isEmpty ? "Connect a source" : "Add another")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
-                AddCard(icon: "envelope.fill", title: "Email", detail: "Receipts, trials, price rises and cancellations") { navigator.sheet = .mail }
-                if store.library.sources.contains(where: { $0.kind == .bank }) == false {
-                    AddCard(icon: "building.columns.fill", title: "Bank", detail: "Every charge as it lands, read-only") { navigator.sheet = .bank }
-                }
-                AddCard(icon: "doc.fill", title: "Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site") { navigator.isPickingFile = true }
-            }
-        }
+        .buttonStyle(.plain)
     }
 
     private var skipped: some View {
         let all = store.library.leftOut
-        let shown = showsAllSkipped ? all : Array(all.prefix(6))
-        return VStack(alignment: .leading, spacing: 10) {
-            GroupLabel("Regular spending Tally left out")
-            LazyVStack(spacing: 0) {
-                ForEach(shown) { item in
-                    HStack(spacing: 14) {
-                        ServiceTile(name: item.name, size: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-                            Text("\(item.reason) · \(item.chargeCount) charges").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
-                        }
-                        .lineLimit(1)
-                        Spacer(minLength: 8)
-                        LinkButton(title: width == .compact ? "Add" : "It’s a subscription", systemImage: "plus") { Task { await store.keep(item) } }
-                            .fixedSize()
-                            .accessibilityLabel("\(item.name) is a subscription")
+        let shown = showsAllSkipped || all.count <= 7 ? all : Array(all.prefix(6))
+        return Section("Regular spending Tally left out") {
+            ForEach(shown) { item in
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.name).foregroundStyle(Theme.Colors.ink)
+                        Text("\(item.reason), \(item.chargeCount) charges").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    if item.id != shown.last?.id { RowDivider(inset: 68) }
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                    Spacer(minLength: 8)
+                    Button("Add") { Task { await store.keep(item) } }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.Colors.coralText)
+                        .help("It’s a subscription")
+                        .accessibilityLabel("\(item.name) is a subscription")
                 }
             }
-            .listCard()
-            if all.count > 6 {
-                LinkButton(title: showsAllSkipped ? "Show fewer" : "Show all \(all.count)", systemImage: showsAllSkipped ? "chevron.up" : "chevron.down") { showsAllSkipped.toggle() }
-            }
+            if shown.count < all.count { Button("Show all \(all.count)") { showsAllSkipped = true }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
         }
+        .listRowBackground(Theme.Colors.row)
+    }
+}
+
+/// An icon, a name and a line about it.
+private struct SourceLabel<Detail: View>: View {
+    let title: String
+    let icon: String
+    var tint = Theme.Colors.coralText
+    @ViewBuilder let detail: Detail
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.title3).foregroundStyle(tint).frame(minWidth: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(Theme.Colors.ink).lineLimit(textSize.isAccessibilitySize ? nil : 1).truncationMode(.middle)
+                detail.font(Theme.Typography.detail)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2)
+        .contentShape(.rect)
     }
 }
 
@@ -84,43 +94,36 @@ private struct SourceRow: View {
 
     var body: some View {
         let activity = store.activity[source.id]
-        HStack(spacing: 16) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(source.problem == nil ? Theme.Colors.accent : Theme.Colors.destructive)
-                .frame(width: 40, height: 40)
-                .background(source.problem == nil ? Theme.Colors.accentSoft : Theme.Colors.destructive.opacity(0.12), in: .rect(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(source.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary).lineLimit(1).truncationMode(.middle)
+        HStack(spacing: 8) {
+            SourceLabel(title: source.name, icon: icon, tint: source.problem == nil ? Theme.Colors.coralText : Theme.Colors.destructive) {
                 if let activity {
-                    Text(activity.text).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Theme.Colors.textSecondary)
-                    ProgressView(value: activity.fraction).progressViewStyle(.linear).frame(maxWidth: 320)
+                    Text(activity.text).monospacedDigit().foregroundStyle(Theme.Colors.inkSoft)
+                    ProgressView(value: activity.fraction).progressViewStyle(.linear).tint(Theme.Colors.coral).frame(maxWidth: 320)
                 } else if let problem = source.problem {
-                    Text(problem).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.Colors.destructive).fixedSize(horizontal: false, vertical: true)
+                    Text(problem).foregroundStyle(Theme.Colors.destructive).fixedSize(horizontal: false, vertical: true)
+                    Button("Reconnect") { reconnect() }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText)
                 } else {
-                    Text(detail).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary).lineLimit(2)
+                    Text(detail).foregroundStyle(Theme.Colors.inkSoft)
                 }
             }
-            Spacer(minLength: 8)
-            if source.problem != nil, activity == nil { TallyActionButton(title: "Reconnect") { reconnect() } }
             Menu {
                 if source.kind != .file { Button("Update now", systemImage: "arrow.clockwise") { store.update([source.id]) } }
                 Button("Remove", systemImage: "trash", role: .destructive) { isRemoving = true }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.Colors.textTertiary).frame(width: 32, height: 32).contentShape(.rect)
+                Image(systemName: "ellipsis").frame(minWidth: 36, minHeight: 36).contentShape(.rect)
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
             .accessibilityLabel("Options for \(source.name)")
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .foregroundStyle(Theme.Colors.inkSoft)
+            .fixedSize()
             .confirmationDialog("Remove \(source.name)?", isPresented: $isRemoving, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) { store.removeSource(source.id) }
             } message: {
                 Text("Subscriptions found only here go too, unless you confirmed or edited them.")
             }
         }
-        .padding(18)
     }
 
     private func reconnect() {
@@ -133,46 +136,23 @@ private struct SourceRow: View {
 
     private var icon: String {
         switch source.kind {
-        case .mail: "envelope.fill"
-        case .bank: "building.columns.fill"
-        case .file: "doc.fill"
+        case .mail: "envelope"
+        case .bank: "building.columns"
+        case .file: "doc"
         }
     }
 
+    /// "312 charges since Jan 2025 on Everyday card".
     private var detail: String {
-        var parts: [String] = []
-        switch source.kind {
-        case .mail: parts.append("\(source.mail.count.formatted()) billing emails")
-        case .bank, .file: parts.append("\(source.charges.count.formatted()) charges")
+        var text = switch source.kind {
+        case .mail: "\(source.mail.count.formatted()) billing \(source.mail.count == 1 ? "email" : "emails")"
+        case .bank, .file: "\(source.charges.count.formatted()) \(source.charges.count == 1 ? "charge" : "charges")"
         }
         if let first = source.charges.map(\.day).min() ?? source.mail.map(\.day).min() {
-            parts.append("since \(first.date().formatted(.dateTime.month(.abbreviated).year()))")
+            text += " since \(first.date().formatted(.dateTime.month(.abbreviated).year()))"
         }
-        if source.accounts.isEmpty == false { parts.append(source.accounts.formatted(.list(type: .and))) }
-        if source.kind == .file, let last = source.charges.map(\.day).max() { parts.append("up to \(last.date().formatted(date: .abbreviated, time: .omitted))") }
-        return parts.joined(separator: " · ")
-    }
-}
-
-private struct AddCard: View {
-    let icon: String
-    let title: String
-    let detail: String
-    let action: () -> Void
-    @Environment(\.horizontalSizeClass) private var width
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 9) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.Colors.accent).frame(height: 22)
-                Text(title).font(.system(size: 14.5, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-                Text(detail).font(.system(size: 12.5)).foregroundStyle(Theme.Colors.textSecondary).multilineTextAlignment(.leading).lineLimit(2, reservesSpace: width != .compact)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .listCard()
-            .contentShape(.rect)
-        }
-        .buttonStyle(PressableStyle())
+        if source.kind == .file, let last = source.charges.map(\.day).max() { text += ", up to \(last.date().formatted(date: .abbreviated, time: .omitted))" }
+        if source.accounts.isEmpty == false { text += " on \(source.accounts.formatted(.list(type: .and)))" }
+        return text
     }
 }

@@ -44,90 +44,56 @@ struct PlanEditor: View {
     private var isEnding: Bool { plan?.status(on: store.today) == .ending }
 
     var body: some View {
-        OldSheetFrame(title: plan == nil ? "Add a subscription" : "Edit \(plan?.name ?? "")", action: plan == nil ? "Add" : "Save", isReady: canSave, perform: save) {
-            HStack(spacing: 14) {
-                ServiceTile(name: name.isEmpty ? "?" : name, serviceID: plan?.serviceID, size: 52)
-                TextField("Name", text: $name, prompt: Text("Netflix, a gym, a newsletter…")).fieldStyle()
-                    .onChange(of: name) { _, typed in
-                        // Knowing the service saves picking its category.
-                        guard plan == nil, hasPickedCategory == false else { return }
-                        category = ServiceCatalog.standard.service(named: typed)?.category ?? "Other"
-                    }
-            }
-            HStack(alignment: .top, spacing: 12) {
-                Field("Price") {
-                    TextField("Price", value: $amount, format: .number.precision(.fractionLength(0...2)), prompt: Text("0.00")).fieldStyle()
-                    #if os(iOS)
-                        .keyboardType(.decimalPad)
-                    #endif
+        SheetFrame(title: plan == nil ? "Add a subscription" : "Edit \(plan?.name ?? "")", action: plan == nil ? "Add" : "Save", isReady: canSave, perform: save) {
+            Section {
+                HStack(spacing: 12) {
+                    ServiceIcon(name: name.isEmpty ? "?" : name, serviceID: plan?.serviceID, size: 32)
+                    TextField("Name", text: $name, prompt: Text("Netflix, a gym, a newsletter…"))
+                        .labelsHidden()
+                        .onChange(of: name) { _, typed in
+                            // Knowing the service saves picking its category.
+                            guard plan == nil, hasPickedCategory == false else { return }
+                            category = ServiceCatalog.standard.service(named: typed)?.category ?? "Other"
+                        }
                 }
-                Field("Currency") {
-                    Picker("Currency", selection: $currency) {
-                        ForEach(currencies, id: \.self) { Text($0).tag($0) }
-                    }
-                }
-                #if os(iOS)
-                .frame(width: 100)
-                #endif
-                Field("Billed") {
-                    Picker("Billed", selection: $cadence) {
-                        ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) }
+                LabeledContent("Price") {
+                    HStack(spacing: 8) {
+                        TextField("Price", value: $amount, format: .number.precision(.fractionLength(0...2)), prompt: Text("0.00"))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                        #if os(iOS)
+                            .keyboardType(.decimalPad)
+                        #endif
+                        Picker("Currency", selection: $currency) { ForEach(currencies, id: \.self) { Text($0).tag($0) } }.labelsHidden().fixedSize()
                     }
                 }
+                Picker("Billed", selection: $cadence) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }
+                if hasDay { DatePicker(isEnding ? "Last day" : "Next charge", selection: $nextDate, displayedComponents: .date) }
             }
-            #if os(macOS)
-            HStack(alignment: .top, spacing: 12) {
-                if hasDay { Field(dayLabel) { dayPicker } }
-                Field("Category") { categoryPicker }
-                Field("Reminder") { reminderPicker }
+            .listRowBackground(Theme.Colors.row)
+            Section {
+                Picker("Category", selection: Binding { category } set: { category = $0; hasPickedCategory = true }) { ForEach(categories, id: \.self) { Text($0).tag($0) } }
+                Picker("Reminder", selection: $reminder) {
+                    Text("As usual").tag(-2)
+                    Text("Never").tag(-1)
+                    Text("On the day").tag(0)
+                    ForEach([1, 2, 3, 7, 14], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag($0) }
+                }
+                if isDenied, reminder >= 0 {
+                    ProblemText(Reminders.deniedText)
+                    if let url = Reminders.systemSettings { Button("Allow notifications…") { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
+                }
+                Toggle("Regular bill, like rent or power", isOn: $isBill)
             }
-            #else
-            // Side by side, a long category leaves no room for the others.
-            VStack(spacing: 8) {
-                if hasDay { line(dayLabel) { dayPicker } }
-                line("Category") { categoryPicker }
-                line("Reminder") { reminderPicker }
-            }
-            #endif
-            if isDenied, reminder >= 0 {
-                ProblemText(Reminders.deniedText)
-                if let url = Reminders.systemSettings { LinkButton(title: "Turn them on", systemImage: "arrow.up.right") { openURL(url) } }
-            }
-            Toggle("This is a regular bill, like rent or power", isOn: $isBill).font(.system(size: 13.5, weight: .medium)).padding(.trailing, 4)
-            Field("Notes") { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4).fieldStyle() }
+            .listRowBackground(Theme.Colors.row)
+            Section { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4) }
+                .listRowBackground(Theme.Colors.row)
         }
         .task { isDenied = await Reminders.isDenied() }
         .onReturn { Task { isDenied = await Reminders.isDenied() } }
     }
 
-    #if os(iOS)
-    private func line(_ label: String, @ViewBuilder content: () -> some View) -> some View {
-        HStack {
-            Text(label).font(.system(size: 13.5, weight: .medium)).accessibilityHidden(true)
-            Spacer()
-            content().labelsHidden().fixedSize()
-        }
-    }
-    #endif
-
     private var hasDay: Bool { plan == nil || plan?.nextDay(on: store.today) != nil }
-    private var dayLabel: String { isEnding ? "Last day" : "Next charge" }
-    private var dayPicker: some View { DatePicker(dayLabel, selection: $nextDate, displayedComponents: .date) }
-
-    private var categoryPicker: some View {
-        Picker("Category", selection: Binding { category } set: { category = $0; hasPickedCategory = true }) {
-            ForEach(categories, id: \.self) { Text($0).tag($0) }
-        }
-    }
-
-    private var reminderPicker: some View {
-        Picker("Reminder", selection: $reminder) {
-            Text("As usual").tag(-2)
-            Text("Never").tag(-1)
-            Text("On the day").tag(0)
-            ForEach([1, 2, 3, 7, 14], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag($0) }
-        }
-    }
 
     private var currencies: [String] {
         let common = ["USD", "CAD", "EUR", "GBP", "AUD", "NZD", "JPY", "CHF", "INR", "MXN", "BRL", "SEK", "NOK", "DKK", "SGD", "HKD", "ZAR"]
