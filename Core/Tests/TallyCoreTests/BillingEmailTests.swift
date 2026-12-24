@@ -134,6 +134,7 @@ struct BillingEmailTests {
         ("Your Plus has ended", "Your Dropbox Plus plan\nhas ended."),
         ("Your card was declined and your subscription has ended", "Update it to start again."),
         ("Your subscription is scheduled for cancellation", "You can use Dropbox until July 1."),
+        ("We received your cancellation request", "Your Dropbox subscription ends on July 1, 2026."),
         ("Your card has expired", "To avoid more failed payments we have canceled your Dropbox plan."),
         ("Your annual subscription through Roku has ended", "Come back any time."),
         ("Dropbox subscription has ended", "This email is to confirm that your Dropbox subscription has ended."),
