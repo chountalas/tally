@@ -9,6 +9,15 @@ enum Reminders {
     /// The system keeps 64 at most.
     private static let most = 60
 
+    static func title(_ days: Int?) -> String {
+        switch days {
+        case nil: "Never"
+        case 0: "On the day"
+        case 1: "1 day before"
+        case let days?: "\(days) days before"
+        }
+    }
+
     static func isUndecided() async -> Bool {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
     }

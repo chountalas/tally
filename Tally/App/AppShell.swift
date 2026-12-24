@@ -5,6 +5,7 @@ import TallyLibrary
 struct AppShell: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.undoManager) private var undo
     @State private var isDropTarget = false
 
     var body: some View {
@@ -29,6 +30,7 @@ struct AppShell: View {
             open(urls)
             return true
         } isTargeted: { isDropTarget = $0 && store.phase == .ready }
+        .onChange(of: undo, initial: true) { store.undo = undo }
         // Starting over starts at Home, not on the screen that was open or editing something that's gone.
         .onChange(of: store.library.isEmpty) { _, isEmpty in
             guard isEmpty else { return }

@@ -36,19 +36,13 @@ struct NeedsAttention: View {
 struct RemovedNote: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
-    @Environment(\.undoManager) private var undo
 
     var body: some View {
         if let plan = store.removed {
             HStack(spacing: Theme.Spacing.row) {
                 Text("\(plan.name) is off your list.").foregroundStyle(Theme.Colors.ink)
                 Spacer(minLength: 0)
-                Button("Undo") {
-                    // Through the Edit menu's own undo when it's next there, so it isn't offered again.
-                    if undo?.undoActionName == LibraryStore.undoName(for: plan) { undo?.undo() }
-                    store.putBack(plan)
-                }
-                .buttonStyle(.tally)
+                Button("Undo") { store.undoRemoval() }.buttonStyle(.tally)
             }
             .frame(maxWidth: Theme.Layout.contentWidth)
             .padding(.horizontal, Theme.Layout.margin)
@@ -85,14 +79,13 @@ struct MoreButton: View {
 struct QuestionPanel: View {
     let questions: [Plan]
     @Environment(LibraryStore.self) private var store
-    @Environment(\.undoManager) private var undo
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let plan = questions.first {
             Question(plan: plan, remaining: questions.count) { isSubscription in
                 withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) {
-                    if isSubscription { store.change { $0.update(plan.id) { $0.decision = .kept } } } else { store.remove(plan.id, undo: undo) }
+                    if isSubscription { store.change { $0.update(plan.id) { $0.decision = .kept } } } else { store.remove(plan.id) }
                 }
             }
             .id(plan.id)

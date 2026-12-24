@@ -63,14 +63,13 @@ private struct PlanMenu: View {
     let plan: Plan
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
-    @Environment(\.undoManager) private var undo
 
     var body: some View {
         Button("Edit") { navigator.sheet = .editPlan(plan.id) }
         if let url = plan.manageURL { Link("Manage or cancel", destination: url) }
         Button(plan.isManual ? "Delete" : "Not a subscription", role: .destructive) {
             if navigator.planID == plan.id { navigator.planID = nil }
-            store.remove(plan.id, undo: undo)
+            store.remove(plan.id)
         }
     }
 }

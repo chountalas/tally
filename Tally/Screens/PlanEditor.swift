@@ -9,6 +9,7 @@ struct PlanEditor: View {
     /// must not make an untouched price look like a correction.
     @State private var plan: Plan?
     @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var name: String
@@ -91,10 +92,9 @@ struct PlanEditor: View {
             Section {
                 Picker("Category", selection: $category) { ForEach(categories, id: \.self) { Text($0).tag($0) } }
                 Picker("Reminder", selection: $reminder) {
-                    Text("Same as the others").tag(-2)
-                    Text("Never").tag(-1)
-                    Text("On the day").tag(0)
-                    ForEach([1, 2, 3, 7, 14], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag($0) }
+                    Text("Default (\(usualReminder))").tag(-2)
+                    Text(Reminders.title(nil)).tag(-1)
+                    ForEach([0, 1, 2, 3, 7, 14], id: \.self) { Text(Reminders.title($0)).tag($0) }
                 }
                 if isDenied, reminder >= 0 {
                     ProblemText(Reminders.deniedText)
@@ -103,8 +103,22 @@ struct PlanEditor: View {
                 billToggle
             }
             Section { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4) }
+            if let plan {
+                Button(plan.isManual ? "Delete" : "Not a subscription", role: .destructive) {
+                    navigator.planID = nil
+                    store.remove(plan.id)
+                    dismiss()
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.Colors.destructive)
+            }
         }
         .listRowBackground(Theme.Colors.row)
+    }
+
+    private var usualReminder: String {
+        let settings = store.library.settings
+        return Reminders.title(isBill && settings.remindsAboutBills == false ? nil : settings.reminderDays).lowercased()
     }
 
     private var hasDay: Bool { plan == nil || plan?.nextDay(on: store.today) != nil }
