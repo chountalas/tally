@@ -187,13 +187,13 @@ private struct DueCard: View {
             HStack(spacing: 12) {
                 ServiceTile(due.plan, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(due.plan.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
+                    Text(due.plan.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary).minimumScaleFactor(0.8)
                     Text("\(isTrial ? "Trial ends " : "")\(due.day.phrase(relativeTo: today))".capitalizedFirst).minimumScaleFactor(0.85)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(isTrial ? Theme.Colors.warning : isSoon ? Theme.Colors.accent : Theme.Colors.textTertiary)
                 }
                 .lineLimit(1)
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
                 if let amount = due.plan.amount {
                     Text(amount.money(due.plan.currency)).font(Theme.Typography.rounded(15, .bold)).foregroundStyle(Theme.Colors.textPrimary).fixedSize()
                 }
