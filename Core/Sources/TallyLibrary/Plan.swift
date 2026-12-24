@@ -27,6 +27,8 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         public var reminderDays: Int?
         /// The last day of a plan the person says they cancelled.
         public var endedOn: Day?
+        /// Tally thought this had stopped and the person said it hasn't.
+        public var isStillRunning = false
 
         public init() {}
     }
@@ -89,6 +91,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         if let ended = edits.endedOn { return ended < today ? .ended : .ending }
         guard let detection else { return .active }
         // A saved trial or last day passes even when nothing new comes in.
+        if edits.isStillRunning, [.ending, .ended].contains(detection.status) { return .active }
         guard let day = detection.nextDay, day < today else { return detection.status }
         return switch detection.status {
         case .trial: .active
@@ -104,7 +107,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         case .ending: return edits.endedOn ?? detection?.nextDay
         case .active, .trial: break
         }
-        guard let base = edits.nextDay ?? detection?.nextDay else { return nil }
+        guard let base = edits.nextDay ?? detection?.nextDay ?? detection?.lastDay else { return nil }
         // Keeps the date right between updates and for plans added by hand.
         return base >= today ? base : cadence.upcoming(after: base, onOrAfter: today, anchor: billingDay)
     }
@@ -116,6 +119,20 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         let day = base.components.day
         guard edits.nextDay == nil, let detection, base.adding(days: 1).components.day == 1 else { return day }
         return max(day, detection.billingDay ?? detection.lastDay.components.day)
+    }
+
+    /// "I cancelled this." Saying so about a question also answers it.
+    public mutating func end(on day: Day) {
+        edits.endedOn = day
+        edits.isStillRunning = false
+        if decision == .automatic { decision = .kept }
+    }
+
+    /// "I still have this", whoever thought it was over.
+    public mutating func resume() {
+        edits.endedOn = nil
+        edits.isStillRunning = true
+        if decision == .automatic { decision = .kept }
     }
 
     /// Waiting for a yes or no.

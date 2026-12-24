@@ -100,11 +100,30 @@ struct BillingEmailTests {
         #expect(events(email(from: "info@account.netflix.com", name: "Netflix", "Cancellation request", on: today, [line])).isEmpty)
     }
 
+    /// A plan is still paid for when something next to it runs out.
+    @Test(arguments: [
+        ("Your credit card is expiring soon", "The credit card on file for your Dropbox subscription is expiring soon."),
+        ("Your card has expired: update it to keep your plan", "Your plan is active."),
+        ("Your free trial has ended", "Your Dropbox subscription has started."),
+        ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends.")
+    ])
+    func aPlanOutlivesItsCard(subject: String, line: String) {
+        #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, [line])).contains { $0.kind == .canceled } == false)
+    }
+
     /// Shops and writers choose the words that leave from these addresses.
     @Test(arguments: ["store+1@g.shopifyemail.com", "harlow@substack.com", "x@customers.gumroad.com", "notices@stripe.com"])
     func aSharedAddressCannotSpeakForAService(sender: String) {
-        let found = events(email(from: sender, name: "Netflix", "Your Netflix membership has been canceled", on: today, ["Your Netflix membership has been canceled."]))
-        #expect(found.map(\.isSenderVerified) == [false])
+        for name in ["Netflix", "Amazon Prime"] {
+            let found = events(email(from: sender, name: name, "Your \(name) membership has been canceled", on: today, ["Your \(name) membership has been canceled."]))
+            #expect(found.map(\.isSenderVerified) == [false])
+        }
+    }
+
+    /// Work apps mail out titles that people typed.
+    @Test func aTicketAboutACancellationIsNotOne() {
+        let found = events(email(from: "notifications@linear.app", name: "Linear", "BIL-12 Subscription cancelled email is missing", on: today, ["Your subscription has been cancelled"]))
+        #expect(found.allSatisfy { $0.isSenderVerified == false })
     }
 
     /// PayPal will deliver an invoice in anybody's name.

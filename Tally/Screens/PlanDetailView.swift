@@ -93,10 +93,10 @@ struct PlanDetailView: View {
             }
             TallyActionButton(title: "Edit", systemImage: "slider.horizontal.3") { navigator.sheet = .editPlan(plan.id) }
             Menu {
-                if plan.edits.endedOn != nil {
-                    Button("I still have this", systemImage: "arrow.uturn.backward") { store.change { $0.update(plan.id) { $0.edits.endedOn = nil } } }
-                } else if status == .active || status == .trial {
+                if status == .active || status == .trial {
                     Button("I cancelled this", systemImage: "checkmark.circle") { isCancelling = true }
+                } else {
+                    Button("I still have this", systemImage: "arrow.uturn.backward") { store.change { $0.update(plan.id) { $0.resume() } } }
                 }
                 Button(plan.isBill ? "Move to subscriptions" : "Move to regular bills", systemImage: "arrow.left.arrow.right") {
                     store.change { $0.update(plan.id) { $0.edits.isBill = $0.isBill == false } }
@@ -121,7 +121,7 @@ struct PlanDetailView: View {
     }
 
     private func end(on day: Day) {
-        store.change { $0.update(plan.id) { $0.edits.endedOn = day } }
+        store.change { $0.update(plan.id) { $0.end(on: day) } }
     }
 
     private var answerBar: some View {

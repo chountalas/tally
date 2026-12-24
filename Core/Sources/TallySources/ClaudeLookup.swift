@@ -33,7 +33,12 @@ public struct ClaudeLookup: Sendable {
         var answers: [String: MerchantInsight] = [:]
         for start in stride(from: 0, to: merchants.count, by: 40) {
             let batch = Array(merchants[start..<min(start + 40, merchants.count)])
-            answers.merge(try await ask(batch)) { $1 }
+            do {
+                answers.merge(try await ask(batch)) { $1 }
+            } catch where answers.isEmpty == false {
+                // Paid for already. The rest are asked about next time.
+                break
+            }
         }
         return answers
     }
@@ -58,7 +63,7 @@ public struct ClaudeLookup: Sendable {
     }
 
     static func body(names: [String]) throws -> [String: Any] {
-        let list = names.enumerated().map { "\($0.offset + 1). \($0.element.replacing("\n", with: " ").prefix(80))" }.joined(separator: "\n")
+        let list = names.enumerated().map { "\($0.offset + 1). \(withoutNumbers($0.element).prefix(80))" }.joined(separator: "\n")
         let entry: [String: Any] = [
             "type": "object",
             "properties": [
@@ -94,6 +99,11 @@ public struct ClaudeLookup: Sendable {
                 ]
             ]
         ]
+    }
+
+    /// Account and reference numbers identify a person, not a business.
+    static func withoutNumbers(_ name: String) -> String {
+        name.split(whereSeparator: \.isWhitespace).filter { $0.count(where: \.isNumber) < 4 }.joined(separator: " ")
     }
 
     static func decode(_ data: Data, batch: [(key: String, name: String)]) throws -> [String: MerchantInsight] {

@@ -11,6 +11,7 @@ struct PlanListView: View {
     @Environment(LibraryStore.self) private var store
     @AppStorage("planOrder") private var order = Order.nextCharge
     @State private var search = ""
+    @State private var showsDismissed = false
 
     var body: some View {
         let overview = store.overview
@@ -38,6 +39,34 @@ struct PlanListView: View {
                 }
             }
             if groups.isEmpty { empty }
+            if search.isEmpty { dismissed }
+        }
+    }
+
+    /// A slip of the finger on "No" has to be easy to take back.
+    @ViewBuilder
+    private var dismissed: some View {
+        let plans = store.library.plans.filter { $0.decision == .dismissed }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if plans.isEmpty == false {
+            VStack(alignment: .leading, spacing: 10) {
+                LinkButton(title: showsDismissed ? "Hide what you said no to" : "Show \(plans.count) you said no to", systemImage: showsDismissed ? "chevron.up" : "chevron.down") { showsDismissed.toggle() }
+                if showsDismissed {
+                    LazyVStack(spacing: 0) {
+                        ForEach(plans) { plan in
+                            HStack(spacing: 14) {
+                                ServiceTile(plan, size: 34).saturation(0).opacity(0.6)
+                                Text(plan.name).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.Colors.textSecondary).lineLimit(1)
+                                Spacer(minLength: 8)
+                                LinkButton(title: "Put back", systemImage: "arrow.uturn.backward") { store.change { $0.update(plan.id) { $0.decision = .kept } } }
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            if plan.id != plans.last?.id { RowDivider(inset: 66) }
+                        }
+                    }
+                    .listCard()
+                }
+            }
         }
     }
 

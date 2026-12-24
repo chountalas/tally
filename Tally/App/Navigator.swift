@@ -32,8 +32,8 @@ enum Screen: String, CaseIterable, Identifiable {
 enum Sheet: Identifiable, Equatable {
     case newPlan
     case editPlan(UUID)
-    /// Holds the address when reconnecting a mailbox.
-    case mail(String?)
+    case mail
+    case reconnectMail(host: String, address: String)
     case bank
 
     var id: String { "\(self)" }

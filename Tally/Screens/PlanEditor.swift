@@ -4,7 +4,9 @@ import TallyLibrary
 
 /// Adds a subscription by hand, or corrects one Tally found.
 struct PlanEditor: View {
-    let plan: Plan?
+    /// The plan as it was when the sheet opened. An update that lands meanwhile
+    /// must not make an untouched price look like a correction.
+    @State private var plan: Plan?
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
@@ -20,7 +22,7 @@ struct PlanEditor: View {
     @State private var hasPickedCategory = false
 
     init(plan: Plan?) {
-        self.plan = plan
+        _plan = State(initialValue: plan)
         _name = State(initialValue: plan?.name ?? "")
         _amount = State(initialValue: plan?.amount)
         _currency = State(initialValue: plan?.currency ?? Locale.current.currency?.identifier ?? "USD")

@@ -67,7 +67,7 @@ struct SettingsScreen: View {
 
     private var reminders: some View {
         Section("Reminders") {
-            Row("Before a charge", detail: isDenied ? "Notifications for Tally are turned off in System Settings" : "Trials always get a day’s warning") {
+            Row("Before a charge", detail: reminderDetail) {
                 Picker("Before a charge", selection: setting(\.reminderDays)) {
                     Text("Off").tag(Int?.none)
                     Text("On the day").tag(Int?.some(0))
@@ -82,9 +82,16 @@ struct SettingsScreen: View {
         }
     }
 
+    private var reminderDetail: String {
+        if store.library.settings.reminderDays == nil { return "None, unless a subscription has its own" }
+        return isDenied ? "Notifications for Tally are turned off in System Settings" : "Trials always get a day’s warning"
+    }
+
     private func setting<Value>(_ path: WritableKeyPath<Library.Settings, Value> & Sendable) -> Binding<Value> {
         Binding { store.library.settings[keyPath: path] } set: { value in
             store.change { $0.settings[keyPath: path] = value }
+            // Turning reminders off is no reason to ask for permission.
+            guard store.library.settings.reminderDays != nil else { return }
             Task {
                 isDenied = await Reminders.askPermission() == false
                 await store.refreshReminders()
