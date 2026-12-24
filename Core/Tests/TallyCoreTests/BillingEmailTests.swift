@@ -108,6 +108,7 @@ struct BillingEmailTests {
         ("Your Visa ending in 4242 is expiring. Update it to keep your subscription", "Update it by June 10 or your subscription will end."),
         ("Your billing information has expired", "If you do nothing, your Dropbox subscription will end."),
         ("Your Dropbox plan: getting started", "If you cancel before June 10 you will not be charged again."),
+        ("Your Dropbox plan details", "You keep your files even after your subscription has been cancelled."),
         ("Your plan discount has ended", "Your plan stays the same."),
         ("Your American Express card is expiring", "The card on file for your Dropbox (Plus) subscription is expiring soon."),
         ("Your card has expired", "Your Dropbox subscription expires on July 3 unless you update your card."),
@@ -134,7 +135,7 @@ struct BillingEmailTests {
 
     @Test(arguments: [
         ("Your trial has ended", "Upgrade for $11.99/month to keep your extra space.", BillingEvent.Kind.trialEnded),
-        ("Your free trial has expired", "You have not been charged.", .trialEnded),
+        ("Your Dropbox trial has expired", "You have not been charged.", .trialEnded),
         ("Your free trial has ended", "You will be charged $11.99 a month if you upgrade.", .trialEnded),
         ("Your trial has ended", "Your plan is now Dropbox Basic, which is free. Upgrade for $11.99/month.", .trialEnded),
         ("Your trial has ended", "A Dropbox Plus plan starts at $11.99/month.", .trialEnded),

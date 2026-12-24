@@ -212,7 +212,7 @@ public struct BillingEmailParser: Sendable {
     /// "After your payment failed, your plan has been cancelled" is a real one.
     private static func saysPlanEnded(_ sentence: String) -> Bool {
         if sentence.contains("cancel") {
-            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|cancell?ation (?:policy|policies|terms|fee)/) == nil
+            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|\b(?:if|once|when|after|until) your (?:\w+ ){0,4}(?:subscription|membership|plan)\b[^,]* cancell?ed|cancell?ation (?:policy|policies|terms|fee)/) == nil
         }
         guard sentence.firstMatch(of: /expir|\bend(?:s|ed)?\b/) != nil else { return true }
         // What runs out has to be the plan, not the card for it or its trial.
@@ -261,11 +261,11 @@ public struct BillingEmailParser: Sendable {
     private static let subjectRules: [(BillingEvent.Kind, [String])] = [
         (.canceled, [
             "will not renew", "won't renew", "has been cancel", "been canceled", "been cancelled", "subscription cancel", "membership cancel",
-            "cancellation", "is expiring", "has expired", "has ended", "subscription ended", "you've canceled", "you've cancelled", "you canceled", "you cancelled",
+            "cancellation", "is expiring", "has expired", "has ended", "now expired", "now ended", "subscription ended", "you've canceled", "you've cancelled", "you canceled", "you cancelled",
             "sorry to see you go", "auto-renewal turned off", "auto-renew is off"
         ]),
         (.priceChange, ["price increase", "price change", "price is changing", "price is going up", "price update", "plan price", "new price", "changes to your subscription price", "pricing change"]),
-        (.trial, ["trial is ending", "trial ends", "trial will end", "trial has started", "trial started", "trial is about", "free trial", "trial expires", "your trial", "trial period"]),
+        (.trial, ["trial is", "trial has", "trial ends", "trial ended", "trial expired", "trial will end", "trial started", "free trial", "trial expires", "your trial", "trial period"]),
         (.paymentFailed, [
             "payment failed", "failed payment", "payment was unsuccessful", "unsuccessful payment", "couldn't process your payment", "could not process your payment",
             "problem with your subscription payment", "payment declined", "unable to process your payment", "update your payment", "payment is past due", "trouble processing your payment"
