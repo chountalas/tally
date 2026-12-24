@@ -222,7 +222,7 @@ public struct BillingEmailParser: Sendable {
     /// "After your payment failed, your plan has been cancelled" is a real one.
     private static func saysPlanEnded(_ sentence: String) -> Bool {
         if sentence.contains("cancel") {
-            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|\b(?:if|once|when|after|until) your (?:\w+ ){0,4}(?:subscription|membership|plan)\b[^,]* cancell?ed|cancell?ation (?:policy|policies|terms|fee)/) == nil
+            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|\b(?:if|once|when|after|until) your (?:\w+ ){0,4}(?:subscription|membership|plan)\b[^,]* cancel|cancell?ation (?:policy|policies|terms|fee)/) == nil
         }
         guard sentence.firstMatch(of: /expir|\bend(?:s|ed)?\b/) != nil else { return true }
         // What runs out has to be the plan, not the card for it or its trial.
