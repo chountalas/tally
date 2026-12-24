@@ -23,13 +23,16 @@ struct PageSection<Content: View, Trailing: View>: View {
     let title: String
     @ViewBuilder let trailing: Trailing
     @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let isLarge = textSize.isAccessibilitySize
+        let heading = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         VStack(alignment: .leading, spacing: Theme.Spacing.near) {
-            HStack(alignment: .firstTextBaseline) {
+            heading {
                 Text(title).font(Theme.Typography.sectionTitle).foregroundStyle(Theme.Colors.ink).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: Theme.Spacing.row)
-                trailing
+                if isLarge == false { Spacer(minLength: Theme.Spacing.row) }
+                trailing.multilineTextAlignment(isLarge ? .leading : .trailing)
             }
             content
         }

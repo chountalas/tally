@@ -26,7 +26,8 @@ public extension Library {
         public var id: String { category }
         public let category: String
         public let monthly: Decimal
-        public let count: Int
+        /// The subscriptions in it, dearest first.
+        public let names: [String]
     }
 
     func questions(on today: Day) -> [Plan] {
@@ -94,7 +95,10 @@ public extension Library {
         let currency = mainCurrency
         let running = plans.filter { $0.isRunning(on: today) && $0.isBill == false && $0.currency == currency }
         return Dictionary(grouping: running, by: \.category)
-            .map { Share(category: $0.key, monthly: $0.value.reduce(0) { $0 + $1.monthlyAmount }, count: $0.value.count) }
+            .map { category, plans in
+                let dearest = plans.sorted { ($0.monthlyAmount, $1.name) > ($1.monthlyAmount, $0.name) }
+                return Share(category: category, monthly: plans.reduce(0) { $0 + $1.monthlyAmount }, names: dearest.map(\.name))
+            }
             .sorted { ($0.monthly, $1.category) > ($1.monthly, $0.category) }
     }
 

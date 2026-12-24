@@ -19,7 +19,7 @@ struct PlanListView: View {
             tools
         } content: {
             let groups = groups
-            if overview.questions.isEmpty == false, search.isEmpty { QuestionDeck(questions: overview.questions) }
+            if overview.questions.isEmpty == false, search.isEmpty { QuestionPanel(questions: overview.questions) }
             ForEach(groups, id: \.title) { group in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {

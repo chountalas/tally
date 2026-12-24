@@ -2,77 +2,84 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-struct HistoryChart: View {
+/// What each of the last twelve months cost, one stroke a month.
+struct PastYear: View {
     let months: [Library.Month]
     let currency: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered: Int?
+    let leavesOutBills: Bool
+    @State private var pointed: Int?
 
-    private var selected: Library.Month? { months.first { $0.id == hovered } ?? months.last }
+    private var selected: Library.Month? { months.first { $0.id == pointed } ?? months.last }
 
     var body: some View {
         let highest = max(1, months.map(\.total.doubleValue).max() ?? 1)
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text((selected?.total ?? 0).money(currency)).font(Theme.Typography.rounded(26)).foregroundStyle(Theme.Colors.textPrimary)
-                    .contentTransition(.numericText()).animation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion), value: hovered)
-                Text(caption).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.Colors.textTertiary)
-            }
-            HStack(alignment: .bottom, spacing: 6) {
-                ForEach(Array(months.enumerated()), id: \.element.id) { index, month in
-                    VStack(spacing: 8) {
-                        GrowingBar(fraction: month.total.doubleValue / highest, isHighlighted: month.id == selected?.id, delay: Double(index) * 0.03)
-                        Text(month.start.date().formatted(.dateTime.month(.narrow)))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(month.id == selected?.id ? Theme.Colors.textPrimary : Theme.Colors.textTertiary)
+        PageSection(title: "Past year") {
+            Text("\(caption) \(Text((selected?.total ?? 0).money(currency)).font(Theme.Typography.money()).foregroundStyle(Theme.Colors.ink))").foregroundStyle(Theme.Colors.inkSoft)
+        } content: {
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(months) { month in
+                    let isSelected = month.id == selected?.id
+                    VStack(spacing: 6) {
+                        Capsule()
+                            .fill(isSelected ? Theme.Colors.coral : Theme.Colors.coral.opacity(0.35))
+                            .frame(width: 10, height: max(4, 96 * month.total.doubleValue / highest))
+                        Text(month.start.date().formatted(.dateTime.month(.narrow))).font(.caption2.weight(isSelected ? .semibold : .regular)).foregroundStyle(isSelected ? Theme.Colors.ink : Theme.Colors.inkFaint)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .contentShape(.rect)
-                    .onHover { hovered = $0 ? month.id : hovered == month.id ? nil : hovered }
-                    .onTapGesture { hovered = month.id }
+                    .onHover { pointed = $0 ? month.id : pointed == month.id ? nil : pointed }
+                    .onTapGesture { pointed = month.id }
                     .accessibilityElement()
                     .accessibilityLabel(month.start.date().formatted(.dateTime.month(.wide).year()))
                     .accessibilityValue(month.total.money(currency))
                 }
             }
-            .frame(height: 128)
+            .frame(height: 122)
+            .padding(.top, 4)
+            if leavesOutBills { Text("Subscriptions only. Regular bills aren’t counted here.").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
         }
-        .featureCard()
     }
 
     private var caption: String {
-        guard let selected, selected.id != months.last?.id else { return "Spent on subscriptions so far this month" }
-        return "Spent in \(selected.start.date().formatted(.dateTime.month(.wide).year()))"
+        guard let selected, selected.id != months.last?.id else { return "So far this month" }
+        return selected.start.date().formatted(.dateTime.month(.wide).year())
     }
 }
 
-struct CategoryChart: View {
+/// Where the money goes. The line under each category is as long as its share.
+struct Categories: View {
     let shares: [Library.Share]
     let currency: String
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let shown = shares.prefix(6)
-        let highest = max(0.01, shown.first?.monthly.doubleValue ?? 1)
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Where it goes").font(Theme.Typography.headline).foregroundStyle(Theme.Colors.textPrimary)
-            VStack(spacing: 13) {
-                ForEach(shown) { share in
-                    VStack(spacing: 6) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(share.category).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.Colors.textPrimary)
-                            Spacer()
-                            Text(share.monthly.money(currency)).font(Theme.Typography.rounded(13.5, .bold)).foregroundStyle(Theme.Colors.textSecondary)
-                        }
-                        GeometryReader { space in
-                            Capsule().fill(Theme.Colors.accentSoft)
-                            Capsule().fill(Theme.Colors.accent).frame(width: max(6, space.size.width * share.monthly.doubleValue / highest))
-                        }
-                        .frame(height: 6)
+        let total = max(shares.reduce(0) { $0 + $1.monthly }.doubleValue, 0.01)
+        PageSection(title: "By category") {
+            VStack(spacing: 0) {
+                ForEach(shares) { share in
+                    let isLarge = textSize.isAccessibilitySize
+                    let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+                    line {
+                        Text(share.category).foregroundStyle(Theme.Colors.ink).layoutPriority(1)
+                        Text(share.names.joined(separator: ", ")).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkFaint).lineLimit(isLarge ? nil : 1)
+                        if isLarge == false { Spacer(minLength: 8) }
+                        Text(share.monthly.money(currency)).font(Theme.Typography.money()).foregroundStyle(Theme.Colors.ink).layoutPriority(1)
                     }
-                    .accessibilityElement(children: .combine)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottomLeading) {
+                        GeometryReader { space in
+                            Theme.Colors.hairline.frame(height: 1).frame(maxHeight: .infinity, alignment: .bottom)
+                            Capsule().fill(Theme.Colors.coral)
+                                .frame(width: max(3, space.size.width * share.monthly.doubleValue / total), height: 3)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                .offset(y: 1)
+                        }
+                    }
+                    .accessibilityElement()
+                    .accessibilityLabel("\(share.category), \(share.monthly.money(currency)) a month, \(share.names.formatted(.list(type: .and)))")
                 }
             }
         }
-        .featureCard()
     }
 }
