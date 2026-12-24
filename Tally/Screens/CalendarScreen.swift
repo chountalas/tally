@@ -40,7 +40,9 @@ struct CalendarScreen: View {
         }
         if offset > 0 { return entries.isEmpty ? "Nothing due" : "\(total(paid: false)) due" }
         if offset < 0 { return entries.isEmpty ? "Nothing charged" : "\(total(paid: true)) paid" }
-        return "\(total(paid: true)) paid, \(total(paid: false)) still to come"
+        guard entries.isEmpty == false else { return "Nothing this month" }
+        let paid = entries.contains(where: \.isPaid) ? "\(total(paid: true)) paid" : "Nothing paid yet"
+        return "\(paid), \(entries.contains { $0.isPaid == false } ? total(paid: false) : "nothing") still to come"
     }
 
     // MARK: Month
