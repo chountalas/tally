@@ -9,6 +9,13 @@ public extension Library {
         public let day: Day
     }
 
+    struct Payment: Identifiable, Sendable, Equatable {
+        public let id: String
+        public let plan: Plan
+        public let day: Day
+        public let amount: Decimal
+    }
+
     struct Month: Identifiable, Sendable, Equatable {
         public var id: Int { start.number }
         public let start: Day
@@ -50,26 +57,33 @@ public extension Library {
         }.sorted { ($0.day, $0.plan.name) < ($1.day, $1.plan.name) }
     }
 
-    /// Money that actually left, for each of the last `count` months.
+    /// Money that actually left between two days, oldest first.
+    func payments(from start: Day, through end: Day) -> [Payment] {
+        var charges: [String: (day: Day, amount: Decimal, currency: String?)] = [:]
+        for source in sources {
+            for charge in source.charges { charges[charge.id] = (charge.day, charge.amount, charge.currency) }
+            for event in source.mail where event.kind == .charge {
+                if let amount = event.amount { charges[event.id] = (event.day, amount, event.currency) }
+            }
+        }
+        charges = charges.filter { $0.value.day >= start && $0.value.day <= end }
+        return plans.filter(\.isListed).flatMap { plan -> [Payment] in
+            ((plan.detection?.chargeIDs ?? []) + (plan.detection?.unbilledIDs ?? [])).compactMap { id in
+                charges[id].flatMap { $0.currency ?? plan.currency == plan.currency ? Payment(id: id, plan: plan, day: $0.day, amount: $0.amount) : nil }
+            }
+        }.sorted { ($0.day, $0.plan.name) < ($1.day, $1.plan.name) }
+    }
+
+    /// What subscriptions cost in each of the last `count` months.
     func history(months count: Int, today: Day) -> [Month] {
         let currency = mainCurrency
-        var days: [String: (Day, Decimal)] = [:]
-        for source in sources {
-            for charge in source.charges where charge.currency == currency { days[charge.id] = (charge.day, charge.amount) }
-            for event in source.mail where event.kind == .charge && (event.currency ?? currency) == currency {
-                if let amount = event.amount { days[event.id] = (event.day, amount) }
-            }
-        }
-        var totals: [Int: Decimal] = [:]
-        for plan in plans where plan.isListed && plan.isBill == false && plan.currency == currency {
-            guard let detection = plan.detection else { continue }
-            for (day, amount) in (detection.chargeIDs + detection.unbilledIDs).compactMap({ days[$0] }) {
-                let parts = day.components
-                totals[Day(parts.year, parts.month, 1).number, default: 0] += amount
-            }
-        }
         let parts = today.components
         let current = Day(parts.year, parts.month, 1)
+        var totals: [Int: Decimal] = [:]
+        for payment in payments(from: current.adding(months: 1 - count), through: today) where payment.plan.isBill == false && payment.plan.currency == currency {
+            let parts = payment.day.components
+            totals[Day(parts.year, parts.month, 1).number, default: 0] += payment.amount
+        }
         return (0..<count).reversed().map { offset in
             let start = current.adding(months: -offset)
             return Month(start: start, total: totals[start.number] ?? 0)

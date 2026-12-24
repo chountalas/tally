@@ -1,0 +1,466 @@
+import Foundation
+import Observation
+import TallyCore
+import TallyLibrary
+import TallySources
+
+/// The library on screen. Every change goes through here and is saved in
+/// order. Finding subscriptions happens in the background, so the app never
+/// waits for it.
+@MainActor
+@Observable
+final class LibraryStore {
+    static let shared = LibraryStore()
+
+    enum Phase: Equatable {
+        case opening, ready
+        case failed(String)
+    }
+
+    struct Activity: Equatable {
+        var text = "Connecting…"
+        var fraction: Double?
+    }
+
+    private(set) var phase = Phase.opening
+    private(set) var library = Library() { didSet { overview = Overview(library, on: today) } }
+    private(set) var overview = Overview(Library(), on: .today())
+    private(set) var today = Day.today()
+    /// Showing invented data. Nothing is saved.
+    private(set) var isSample = false
+    /// Sources being checked right now.
+    private(set) var activity: [UUID: Activity] = [:]
+    private(set) var isLookingUpNames = false
+    private(set) var lookupProblem: String?
+    /// Something the person should know, shown once.
+    var message: String?
+
+    @ObservationIgnored private var file: LibraryFile?
+    /// The person's own list, set aside while the sample is showing.
+    @ObservationIgnored private var own = Library()
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private let secrets = SecretStore(service: Bundle.main.bundleIdentifier ?? "Tally")
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var needsSave = false
+    @ObservationIgnored private var finding: Task<Void, Never>?
+    @ObservationIgnored private var needsFinding = false
+    /// When a check last failed. Asking a server again on every visit could
+    /// lock the account or use up the day's requests.
+    @ObservationIgnored private var failures: [UUID: Date] = [:]
+    /// Goes up when the whole library is swapped or erased, so work that began
+    /// before can't bring the old one back.
+    @ObservationIgnored private var era = 0
+
+    var isUpdating: Bool { activity.isEmpty == false }
+
+    var lastChecked: Date? {
+        library.sources.filter { $0.kind != .file }.compactMap(\.lastChecked).max()
+    }
+
+    // MARK: Opening
+
+    /// The window and a shortcut can both ask for this. It happens once.
+    func open() async {
+        if opening == nil, phase == .opening { opening = Task { await load() } }
+        await opening?.value
+    }
+
+    private func load() async {
+        do {
+            let file = try LibraryFile.standard()
+            self.file = file
+            let saved = try await Self.load(file)
+            if let saved {
+                library = saved.library
+                if saved.isFromBackup {
+                    message = "Your list was damaged, so Tally went back to the version saved just before. Check that your last change is still there."
+                }
+            }
+            // Ready first: until then nothing may change the list or save it.
+            phase = .ready
+            if saved != nil { await find() } else { await OldVersion.retire() }
+            updateIfStale()
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    @concurrent
+    private static func load(_ file: LibraryFile) async throws -> (library: Library, isFromBackup: Bool)? {
+        try file.load()
+    }
+
+    func showSample() {
+        guard phase == .ready, isSample == false else { return }
+        own = library
+        isSample = true
+        replace(with: .sample(today: today))
+    }
+
+    func leaveSample() {
+        guard isSample else { return }
+        isSample = false
+        replace(with: own)
+        own = Library()
+    }
+
+    private func replace(with new: Library) {
+        era += 1
+        library = new
+    }
+
+    /// Call when the app comes to the front, since days pass while it is open.
+    func refreshDay() {
+        let day = Day.today()
+        if day != today {
+            today = day
+            Task { await find() }
+        }
+        updateIfStale()
+    }
+
+    // MARK: Changing and saving
+
+    /// Call after the person allows notifications, which nothing else notices.
+    /// Goes through `save`, so two refreshes never replace each other's reminders.
+    func refreshReminders() async {
+        save()
+        await finishSaving()
+    }
+
+    /// Does nothing until the saved list is open. Saving an empty one over a
+    /// list that couldn't be read would lose it.
+    func change(_ body: (inout Library) -> Void) {
+        guard phase == .ready else { return }
+        body(&library)
+        save()
+    }
+
+    /// For changes that can alter what counts as a subscription.
+    func changeAndFind(_ body: (inout Library) -> Void) {
+        change(body)
+        Task { await find() }
+    }
+
+    private func save() {
+        guard let file, isSample == false, phase == .ready else { return }
+        needsSave = true
+        guard saving == nil else { return }
+        saving = Task {
+            while needsSave {
+                needsSave = false
+                // The sample can open while this waits its turn.
+                let list = isSample ? own : library
+                do {
+                    try await Self.write(list, to: file)
+                } catch {
+                    message = "Tally couldn’t save your list. \(error.localizedDescription)"
+                }
+                await Reminders.refresh(for: list, today: today)
+            }
+            saving = nil
+        }
+    }
+
+    @concurrent
+    private static func write(_ library: Library, to file: LibraryFile) async throws {
+        try file.save(library)
+    }
+
+    func finishSaving() async {
+        await saving?.value
+    }
+
+    private func find() async {
+        needsFinding = true
+        if finding == nil {
+            finding = Task {
+                while needsFinding {
+                    needsFinding = false
+                    let era = era
+                    let result = await Self.findings(in: library, today: today)
+                    // If something changed meanwhile, look again with the new facts.
+                    if needsFinding == false, era == self.era { change { $0.apply(result, today: today) } }
+                }
+                finding = nil
+            }
+        }
+        await finding?.value
+    }
+
+    @concurrent
+    private static func findings(in library: Library, today: Day) async -> DetectionResult {
+        library.findings(today: today)
+    }
+
+    // MARK: Connecting
+
+    /// Signs in first, so a wrong password is caught before anything is saved.
+    func connectMail(_ provider: MailProvider, address: String, password: String) async throws {
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let era = era
+        try await MailScanner(provider: provider, address: address, password: password).checkSignIn()
+        try Task.checkCancellation()
+        guard era == self.era, phase == .ready else { throw Interrupted() }
+        leaveSample()
+        let kind = Source.Kind.mail(host: provider.host, address: address)
+        let source = library.sources.first { $0.kind == kind } ?? Source(kind: kind, name: address, added: today)
+        try secrets.save(password, for: source.id.uuidString)
+        addIfNew(source)
+    }
+
+    /// A setup token works once and is swapped for a lasting read-only link.
+    func connectBank(setupToken: String) async throws {
+        let era = era
+        let access = try await SimpleFINClient.claim(setupToken: setupToken)
+        try Task.checkCancellation()
+        guard era == self.era, phase == .ready else { throw Interrupted() }
+        leaveSample()
+        let source = library.sources.first { $0.kind == .bank } ?? Source(kind: .bank, name: "Bank feed", added: today)
+        try secrets.save(access.absoluteString, for: source.id.uuidString)
+        addIfNew(source)
+    }
+
+    /// Everything was erased while a server was answering. Adding the account
+    /// now would bring back what the person just deleted.
+    private struct Interrupted: LocalizedError {
+        var errorDescription: String? { "Your list changed while Tally was connecting. Try again." }
+    }
+
+    private func addIfNew(_ source: Source) {
+        change { library in
+            if library.sources.contains(where: { $0.id == source.id }) == false { library.add(source) }
+            library.updateSource(source.id) { $0.problem = nil }
+        }
+        update([source.id])
+    }
+
+    func openStatements(_ urls: [URL]) async {
+        // A file can be what launched the app. Adding it before the saved list
+        // is read would replace that list.
+        await open()
+        guard phase == .ready else { return }
+        for url in urls {
+            do {
+                let era = era
+                let statement = try await StatementFile.read(url)
+                guard era == self.era else { return }
+                leaveSample()
+                let source = Source(kind: .file, name: url.lastPathComponent, added: today)
+                change { library in
+                    library.add(source)
+                    library.file(charges: statement.charges, from: source.id)
+                    library.updateSource(source.id) { $0.lastChecked = .now }
+                }
+                if statement.unreadable > 0 {
+                    message = "\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing."
+                }
+            } catch {
+                message = "\(url.lastPathComponent): \(error.localizedDescription)"
+            }
+        }
+        await find()
+        await lookUpNames()
+    }
+
+    func removeSource(_ id: UUID) {
+        try? secrets.remove(id.uuidString)
+        changeAndFind { $0.removeSource(id) }
+    }
+
+    /// Forgets everything, passwords and keys included.
+    func eraseEverything() async {
+        while saving != nil { await finishSaving() }
+        do {
+            // Not only for the sources listed: a list that can't be read lists none.
+            try secrets.removeAll()
+            try file?.erase()
+            isSample = false
+            own = Library()
+            replace(with: Library())
+            phase = .ready
+            await Reminders.clear()
+            await OldVersion.retire()
+            try OldVersion.eraseList()
+        } catch {
+            message = "Tally couldn’t erase everything. \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Updating
+
+    private func updateIfStale() {
+        let limit = Date.now.addingTimeInterval(-12 * 3600)
+        let recently = Date.now.addingTimeInterval(-3600)
+        update(library.sources.filter { ($0.lastChecked ?? .distantPast) < limit && (failures[$0.id] ?? .distantPast) < recently }.map(\.id))
+    }
+
+    func update(_ ids: [UUID]? = nil) {
+        guard isSample == false else { return }
+        let targets = library.sources
+            .filter { $0.kind != .file && activity[$0.id] == nil && (ids?.contains($0.id) ?? true) }.map(\.id)
+        guard targets.isEmpty == false else { return }
+        for id in targets { activity[id] = Activity() }
+        Task {
+            await withTaskGroup(of: Void.self) { group in
+                for id in targets { group.addTask { await self.check(id) } }
+            }
+            await lookUpNames()
+        }
+    }
+
+    private func check(_ id: UUID) async {
+        guard let source = library.sources.first(where: { $0.id == id }) else { return }
+        let started = Date.now
+        do {
+            guard let secret = try secrets.secret(for: id.uuidString) else { throw MissingSecret() }
+            switch source.kind {
+            case let .mail(host, address):
+                let provider = MailProvider.all.first { $0.host == host } ?? .other(host: host)
+                let start = source.lastChecked.map { Day($0).adding(days: -3) } ?? today.adding(days: -400)
+                let result = try await MailScanner(provider: provider, address: address, password: secret).scan(since: start) { progress in
+                    Task { @MainActor in self.report(progress, for: id) }
+                }
+                change { $0.file(mail: result.events, from: id) }
+            case .bank:
+                guard let access = URL(string: secret) else { throw MissingSecret() }
+                activity[id]?.text = "Reading transactions…"
+                // Banks add late charges to days already read, and a day that
+                // was left out has to be asked for again.
+                let oldest = today.adding(days: -400)
+                let start = max(source.completeThrough?.adding(days: -10) ?? oldest, oldest)
+                let end = today
+                let client = SimpleFINClient(accessURL: access)
+                var snapshot = try await client.snapshot(from: start, through: end.adding(days: 1))
+                let accounts = Set(snapshot.accounts.map(\.id))
+                if start > oldest, accounts.isSubset(of: source.readAccounts) == false {
+                    activity[id]?.text = "Reading a new account…"
+                    snapshot = try await client.snapshot(from: oldest, through: end.adding(days: 1))
+                }
+                change { [snapshot] library in
+                    library.file(charges: snapshot.charges, from: id)
+                    library.updateSource(id) { source in
+                        let banks = Set(snapshot.accounts.map(\.bank)).filter { $0.isEmpty == false }.sorted()
+                        if banks.isEmpty == false { source.name = banks.formatted(.list(type: .and)) }
+                        source.accounts = snapshot.accounts.map(\.name)
+                        if snapshot.isComplete {
+                            source.completeThrough = end
+                            source.readAccounts.formUnion(accounts)
+                        }
+                    }
+                }
+                if let notice = snapshot.notices.first { throw BankNotice(errorDescription: notice) }
+            case .file: break
+            }
+            finish(id, at: started, problem: nil)
+        } catch let notice as BankNotice {
+            finish(id, at: started, problem: notice.errorDescription)
+        } catch {
+            finish(id, at: nil, problem: error.localizedDescription)
+        }
+        await find()
+    }
+
+    private struct MissingSecret: LocalizedError {
+        var errorDescription: String? { "Tally no longer has the password for this. Connect it again." }
+    }
+
+    /// The feed worked, but the bank wants the person to do something.
+    private struct BankNotice: LocalizedError { let errorDescription: String? }
+
+    private func report(_ progress: MailScanner.Progress, for id: UUID) {
+        // A late report must not bring a finished check back to life.
+        guard activity[id] != nil, progress.total > 0 else { return }
+        activity[id] = Activity(text: "Reading \(progress.read) of \(progress.total) billing emails", fraction: Double(progress.read) / Double(progress.total))
+    }
+
+    private func finish(_ id: UUID, at date: Date?, problem: String?) {
+        activity[id] = nil
+        failures[id] = date == nil ? .now : nil
+        change { library in
+            library.updateSource(id) { source in
+                if let date { source.lastChecked = date }
+                source.problem = problem
+            }
+        }
+    }
+
+    // MARK: Names Tally doesn't know
+
+    private static let claudeKey = "claude"
+
+    func useClaude(key: String) throws {
+        try secrets.save(key.trimmingCharacters(in: .whitespacesAndNewlines), for: Self.claudeKey)
+        change { $0.settings.asksClaude = true }
+        Task { await lookUpNames() }
+    }
+
+    func stopUsingClaude() {
+        try? secrets.remove(Self.claudeKey)
+        lookupProblem = nil
+        change { $0.settings.asksClaude = false }
+    }
+
+    private func lookUpNames() async {
+        guard isSample == false, isLookingUpNames == false else { return }
+        isLookingUpNames = true
+        defer { isLookingUpNames = false }
+        let era = era
+
+        if library.settings.asksClaude {
+            let names = library.unknownMerchants(on: today, includingGuesses: true)
+            do {
+                guard let key = try secrets.secret(for: Self.claudeKey) else { throw ClaudeLookup.Failure.badKey }
+                if names.isEmpty == false {
+                    let answers = try await ClaudeLookup(key: key).identify(names)
+                    guard era == self.era else { return }
+                    change { $0.file(answers) }
+                    await find()
+                }
+                lookupProblem = nil
+            } catch {
+                lookupProblem = error.localizedDescription
+            }
+        }
+        let names = library.unknownMerchants(on: today).prefix(40)
+        guard names.isEmpty == false else { return }
+        let answers = await DeviceLookup().identify(Array(names))
+        guard answers.isEmpty == false, era == self.era else { return }
+        change { $0.file(answers) }
+        await find()
+    }
+}
+
+/// Everything the screens show that takes adding up, worked out once per change.
+struct Overview {
+    let currency: String
+    let subscriptions: Decimal
+    let subscriptionCount: Int
+    let billCount: Int
+    /// Monthly totals by currency. Tally doesn't guess exchange rates.
+    let subscriptionTotals: [String: Decimal]
+    let billTotals: [String: Decimal]
+    let otherCurrencies: [String: Decimal]
+    let questions: [Plan]
+    let notices: [Notice]
+    let nextMonth: [Library.Due]
+    let history: [Library.Month]
+    let categories: [Library.Share]
+
+    init(_ library: Library, on today: Day) {
+        currency = library.mainCurrency
+        let totals = library.monthlyTotals(bills: false, on: today)
+        subscriptionTotals = totals
+        billTotals = library.monthlyTotals(bills: true, on: today)
+        subscriptions = totals[currency] ?? 0
+        otherCurrencies = totals.filter { [currency] in $0.key != currency && $0.value > 0 }
+        let running = library.plans.filter { $0.isRunning(on: today) }
+        subscriptionCount = running.count { $0.isBill == false }
+        billCount = running.count { $0.isBill }
+        questions = library.questions(on: today)
+        notices = library.notices(on: today)
+        nextMonth = library.due(from: today, through: today.adding(days: 30), today: today)
+        history = library.history(months: 12, today: today)
+        categories = library.categories(on: today)
+    }
+}

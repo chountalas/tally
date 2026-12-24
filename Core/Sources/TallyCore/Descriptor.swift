@@ -120,8 +120,9 @@ public struct Descriptor: Sendable, Equatable {
     }
 
     private static func titled(_ text: String) -> String {
-        text.split(separator: " ").map { word -> String in
+        text.split(separator: " ").enumerated().map { index, word -> String in
             if keepUpper.contains(String(word)) { return String(word) }
+            if index > 0, ["AND", "OF", "THE", "FOR"].contains(word) { return word.lowercased() }
             return word.prefix(1).uppercased() + word.dropFirst().lowercased()
         }.joined(separator: " ")
     }

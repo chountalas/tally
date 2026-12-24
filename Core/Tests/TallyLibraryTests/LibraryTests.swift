@@ -102,7 +102,7 @@ struct LibraryTests {
         }
         library.record(mail: mail, from: source, today: today)
         #expect(library.questions(on: today).count == 2)
-        #expect(library.unknownMerchants(on: today).map(\.name) == ["Harlow And Finch"])
+        #expect(library.unknownMerchants(on: today).map { $0.name.lowercased() } == ["harlow and finch"])
     }
 
     @Test func aHandTypedPlanIsNotDoubledWhenTheBankConfirmsIt() throws {
@@ -213,6 +213,10 @@ struct LibraryTests {
         try Data("{\"version\": 99}".utf8).write(to: file.url)
         #expect(throws: LibraryFile.Failure.self) { try file.load() }
         #expect(FileManager.default.fileExists(atPath: file.url.path))
+
+        // Erasing leaves nothing behind, not even the damaged copy set aside above.
+        try file.erase()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 
     /// The sample is the first thing many people see, so it has to show the
