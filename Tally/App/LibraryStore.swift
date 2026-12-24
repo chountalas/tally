@@ -25,7 +25,7 @@ final class LibraryStore {
     private(set) var phase = Phase.opening
     private(set) var library = Library() { didSet { overview = Overview(library, on: today) } }
     private(set) var overview = Overview(Library(), on: .today())
-    private(set) var today = Day.today()
+    private(set) var today = Day.today() { didSet { overview = Overview(library, on: today) } }
     /// Showing invented data. Nothing is saved.
     private(set) var isSample = false
     /// Sources being checked right now.
@@ -468,7 +468,11 @@ struct Overview {
         billCount = running.count { $0.isBill }
         questions = library.questions(on: today)
         notices = library.notices(on: today)
-        nextMonth = library.due(from: today, through: today.adding(days: 30), today: today)
+        // As long as the longest month, so one that was charged today still shows
+        // when it comes back. One due today counts once.
+        let monthOn = today.adding(months: 1)
+        var seen: Set<UUID> = []
+        nextMonth = library.due(from: today, through: today.adding(days: 31), today: today).filter { seen.insert($0.plan.id).inserted || $0.day < monthOn }
         history = library.history(months: 12, today: today)
         categories = library.categories(on: today)
     }
