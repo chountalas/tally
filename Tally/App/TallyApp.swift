@@ -57,6 +57,7 @@ struct TallyApp: App {
 /// Settings belong to the list, so there are none until it is open.
 private struct SettingsWindow: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(\.appearsActive) private var isActive
 
     var body: some View {
         Group {
@@ -67,7 +68,9 @@ private struct SettingsWindow: View {
             }
         }
         .tint(Theme.Colors.coralText)
-        .modifier(ProblemAlert())
+        .modifier(ProblemAlert(isInSettings: true))
+        .onChange(of: isActive, initial: true) { Navigator.shared.isUsingSettings = isActive }
+        .onDisappear { Navigator.shared.isUsingSettings = false }
     }
 }
 

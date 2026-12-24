@@ -29,11 +29,11 @@ struct AppShell: View {
             open(urls)
             return true
         } isTargeted: { isDropTarget = $0 && store.phase == .ready }
-        // Starting over starts at Home, not on the screen or sheet that was open.
+        // Starting over starts at Home, not on the screen that was open or editing something that's gone.
         .onChange(of: store.library.isEmpty) { _, isEmpty in
             guard isEmpty else { return }
             navigator.go(to: .home)
-            navigator.sheet = nil
+            if case .editPlan = navigator.sheet { navigator.sheet = nil }
         }
         .sheet(item: $navigator.sheet) { sheet in
             switch sheet {
@@ -55,19 +55,15 @@ struct AppShell: View {
     }
 }
 
-/// Says what went wrong, once, in the window being used. The Mac has a second one for Settings.
+/// Says what went wrong, once, where it happened: in Settings while that window is in use, otherwise in the main one.
 struct ProblemAlert: ViewModifier {
+    var isInSettings = false
     @Environment(LibraryStore.self) private var store
-    #if os(macOS)
-    @Environment(\.appearsActive) private var isActive
-    #else
-    private let isActive = true
-    #endif
     @State private var message: String?
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: isActive && store.message != nil, initial: true) { _, isMine in
+            .onChange(of: store.message != nil && Navigator.shared.isUsingSettings == isInSettings, initial: true) { _, isMine in
                 guard isMine else { return }
                 (message, store.message) = (store.message, nil)
             }
