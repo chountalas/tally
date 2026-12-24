@@ -281,7 +281,7 @@ public struct MIMEMessage: Sendable {
         private let parts: [[Substring]]
 
         init(_ header: String) {
-            let sections = Self.topLevel(header).split(separator: ";").map { $0.replacing(/ *= */, with: "=").split(separator: " ") }
+            let sections = Self.topLevel(header).split(separator: ";").map { $0.replacing(/\ *= */, with: "=").split(separator: " ") }
             server = sections.first?.first ?? ""
             parts = Array(sections.dropFirst())
         }
