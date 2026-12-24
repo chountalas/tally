@@ -150,7 +150,7 @@ public struct BillingEmailParser: Sendable {
         Self.isPlatform(domain) || catalog.service(domain: domain) != nil
     }
 
-    private static let subjectRules: [(BillingEvent.Kind, [String])] = [
+    static let subjectRules: [(BillingEvent.Kind, [String])] = [
         (.canceled, [
             "will not renew", "won't renew", "has been cancel", "been canceled", "been cancelled", "subscription cancel", "membership cancel",
             "cancellation", "is expiring", "has expired", "has ended", "subscription ended", "you've canceled", "you've cancelled", "you canceled", "you cancelled",

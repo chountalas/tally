@@ -140,9 +140,10 @@ public struct MailScanner: Sendable {
         return ["INBOX"] + archives.map(\.name)
     }
 
-    private static let subjectWords = [
+    /// At least one word from everything the parser recognises in a subject.
+    static let subjectWords = [
         "receipt", "invoice", "subscription", "subscribing", "subscribed", "renew", "renewal", "renews", "renewing", "renewed", "membership", "trial", "payment", "billing", "charge", "charged",
-        "price", "canceled", "cancelled", "cancellation", "expiring", "expired", "plan", "order", "thanks", "paid"
+        "price", "canceled", "cancelled", "cancellation", "expiring", "expired", "plan", "order", "thanks", "paid", "ended", "sorry", "pricing"
     ]
 
     /// Gmail's own search matches whole words and is far quicker than IMAP's.
@@ -157,7 +158,8 @@ public struct MailScanner: Sendable {
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
         // IMAP matches parts of words, so "renew" also covers "renewal".
         let stems = subjectWords.filter { word in subjectWords.contains { $0 != word && word.contains($0) } == false }
-        let terms = stems.map { "SUBJECT \"\($0)\"" } + BillingEmailParser.billingSenders.map { "FROM \"\($0)\"" }
+        // "Recommended" ends in "ended".
+        let terms = stems.map { "SUBJECT \"\($0 == "ended" ? " ended" : $0)\"" } + BillingEmailParser.billingSenders.map { "FROM \"\($0)\"" }
         return "SINCE \(day)-\(months[month - 1])-\(year) " + String(repeating: "OR ", count: terms.count - 1) + terms.joined(separator: " ")
     }
 }
