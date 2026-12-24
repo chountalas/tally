@@ -5,7 +5,10 @@ import TallyLibrary
 /// The whole list: what you pay for, your regular bills, and what has ended.
 struct PlanListView: View {
     private enum Order: String, CaseIterable {
-        case nextCharge = "Next charge", price = "Cost per month", name = "Name"
+        case nextCharge = "Next charge", price = "Price", name = "Name"
+
+        /// The stored value stays "Price", so a saved choice still works.
+        var title: String { self == .price ? "Cost per month" : rawValue }
     }
 
     @Environment(LibraryStore.self) private var store
@@ -36,12 +39,12 @@ struct PlanListView: View {
             ToolbarItem {
                 Menu("Sort", systemImage: "arrow.up.arrow.down") {
                     Picker("Sort by", selection: $order) {
-                        ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        ForEach(Order.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.inline)
                 }
                 .menuIndicator(.hidden)
-                .help("Sort by \(order.rawValue.lowercased())")
+                .help("Sort by \(order.title.lowercased())")
             }
         }
     }

@@ -159,14 +159,21 @@ private struct DayCell: View {
                 .frame(minWidth: 26, minHeight: 26)
                 .background { if isToday { Circle().fill(Theme.Colors.coral).aspectRatio(contentMode: .fill) } }
             if width == .compact {
-                // A stroke for each charge.
-                TallyGroup(count: entries.count)
-                    .stroke(entries.allSatisfy(\.isPaid) ? Theme.Colors.inkFaint : Theme.Colors.coral, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .frame(width: 18, height: 14)
-                    .offset(x: entries.isEmpty ? 0 : 7 - CGFloat(min(entries.count, 4)) * 2)
-                    .accessibilityElement()
-                    .accessibilityLabel(entries.map(\.plan.name).formatted(.list(type: .and)))
-                    .accessibilityHidden(entries.isEmpty)
+                // A stroke for each charge, or the number once a group of five is full.
+                let color = entries.allSatisfy(\.isPaid) ? Theme.Colors.inkFaint : Theme.Colors.coral
+                Group {
+                    if entries.count > 5 {
+                        Text("\(entries.count)").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(color)
+                    } else {
+                        TallyGroup(count: entries.count)
+                            .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .offset(x: entries.isEmpty ? 0 : 7 - CGFloat(min(entries.count, 4)) * 2)
+                    }
+                }
+                .frame(width: 18, height: 14)
+                .accessibilityElement()
+                .accessibilityLabel(entries.map(\.plan.name).formatted(.list(type: .and)))
+                .accessibilityHidden(entries.isEmpty)
             } else {
                 let shown = entries.count > 3 ? 2 : 3
                 HStack(spacing: -5) {
