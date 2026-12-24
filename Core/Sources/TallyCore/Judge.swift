@@ -343,7 +343,7 @@ struct Judge {
             detection.nextDay = due
         }
         if let trial = events.last(where: { $0.kind == .trial }), let ends = trial.effectiveDay, ends >= today,
-           events.contains(where: { $0.kind == .charge && $0.day > trial.day }) == false {
+           events.contains(where: { $0.kind == .charge && $0.day > trial.day }) == false, hasPaid(detection, after: trial.day) == false {
             detection.status = .trial
             detection.nextDay = ends
             detection.reasons.append("Free trial until \(ends.short)")
@@ -356,9 +356,12 @@ struct Judge {
         }
         if let canceled = events.last(where: { $0.kind == .canceled }) {
             let resumed = events.contains { $0.day > canceled.day && ($0.kind == .charge || $0.kind == .started) }
-                || group.charges.contains { $0.day - canceled.day > 5 && detection.chargeIDs.contains($0.id) }
+                || hasPaid(detection, after: canceled.day.adding(days: 5))
             if resumed == false {
-                let until = canceled.effectiveDay ?? detection.nextDay ?? canceled.day
+                // The renewal it was heading for on the day it was cancelled.
+                // The next one counted from today would move with every scan.
+                let stated = events.filter { $0.kind != .canceled && $0.kind != .priceChange }.compactMap(\.effectiveDay).last { $0 >= canceled.day }
+                let until = canceled.effectiveDay ?? stated ?? detection.cadence.upcoming(after: detection.lastDay, onOrAfter: canceled.day)
                 detection.status = until >= today ? .ending : .ended
                 detection.nextDay = until >= today ? until : nil
                 detection.reasons.append("Cancelled \(canceled.day.short)")
@@ -367,10 +370,13 @@ struct Judge {
         return detection
     }
 
+    private func hasPaid(_ plan: Detection, after day: Day) -> Bool {
+        group.charges.contains { $0.day > day && plan.chargeIDs.contains($0.id) }
+    }
+
     private func status(last: Charge, cadence: Cadence, anchor: Int?) -> (status: Detection.Status, next: Day?) {
-        // Silence only means "stopped" for days the account's history covers.
-        let accounts = Set(group.charges.map(\.account))
-        let seenUntil = last.account == "email" ? today : accounts.compactMap { coverage[$0] }.max() ?? today
+        // Silence only means "stopped" for days the paying account's history covers.
+        let seenUntil = last.account == "email" ? today : coverage[last.account] ?? today
         let due = cadence.next(after: last.day, anchor: anchor)
         if min(today, seenUntil) - due > Self.grace(for: cadence) { return (.ended, nil) }
         return (.active, due >= today ? due : cadence.upcoming(after: last.day, onOrAfter: today, anchor: anchor))

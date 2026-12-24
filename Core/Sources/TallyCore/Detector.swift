@@ -110,8 +110,9 @@ private struct Grouper {
 
     func groups(charges: [Charge], emails: [BillingEvent]) -> [Group] {
         var descriptors: [String: Descriptor] = [:]
-        for charge in charges where descriptors[charge.descriptor] == nil {
-            descriptors[charge.descriptor] = Descriptor(charge.descriptor, memo: charge.memo)
+        let text = { (charge: Charge) in charge.descriptor + "\n" + (charge.memo ?? "") }
+        for charge in charges where descriptors[text(charge)] == nil {
+            descriptors[text(charge)] = Descriptor(charge.descriptor, memo: charge.memo)
         }
         var groups: [String: Group] = [:]
         let receipts = ReceiptIndex(emails: emails.filter(\.isSenderVerified))
@@ -119,7 +120,7 @@ private struct Grouper {
         var identified: [(charge: Charge, descriptor: Descriptor, identity: Identity)] = []
         var named: [String: [(day: Day, identity: Identity)]] = [:]
         for charge in charges {
-            let descriptor = descriptors[charge.descriptor] ?? Descriptor(charge.descriptor)
+            let descriptor = descriptors[text(charge)] ?? Descriptor(charge.descriptor)
             var identity = identity(of: descriptor)
             if identity.service == nil || identity.service?.kind == .mixed || identity.isOpaque,
                let receipt = receipts.match(charge, descriptor: descriptor, isOpaque: identity.isOpaque) {
@@ -146,10 +147,13 @@ private struct Grouper {
             groups[identity.key + charge.currency]?.descriptors.append(descriptor)
         }
 
-        for email in emails {
+        for email in emails.filter({ $0.currency != nil }) + emails.filter({ $0.currency == nil }) {
             let identity = identity(of: email)
-            // A cancellation rarely states a currency; file it with the plan.
-            let currency = email.currency ?? groups.values.first { $0.key == identity.key }?.currency ?? "USD"
+            // A cancellation rarely states a currency. File it with the plan,
+            // unless that means guessing which of two plans it ends.
+            let billed = groups.values.filter { $0.key == identity.key }.map(\.currency)
+            guard email.currency != nil || billed.count <= 1 else { continue }
+            let currency = email.currency ?? billed.first ?? "USD"
             var group = groups[identity.key + currency] ?? Group(
                 key: identity.key, name: identity.name, service: identity.service, currency: currency,
                 charges: [], emails: [], descriptors: [], isOpaque: false
@@ -194,7 +198,10 @@ private struct Grouper {
         if let service = email.serviceID.flatMap(catalog.service(id:)) {
             return Identity(key: service.id, name: service.name, service: service, isOpaque: false)
         }
-        return Identity(key: Descriptor(email.merchant).key, name: email.merchant, service: nil, isOpaque: false)
+        let descriptor = Descriptor(email.merchant)
+        // A local gym's emails belong with its bank charges.
+        if let service = catalog.service(matching: descriptor), service.isGeneric, service.kind != .spending { return self.identity(of: descriptor) }
+        return Identity(key: descriptor.key, name: email.merchant, service: nil, isOpaque: false)
     }
 }
 
