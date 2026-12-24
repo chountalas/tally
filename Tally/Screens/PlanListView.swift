@@ -155,6 +155,8 @@ struct Sidebar: View {
                 .padding(.trailing, 8)
                 .help("Sort by \(order.rawValue.lowercased())")
         }
+        // Read as one, pressing it would fold the list instead of opening the menu.
+        .accessibilityElement(children: .contain)
     }
 
     private func rows(_ plans: [Plan]) -> some View {

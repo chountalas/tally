@@ -7,7 +7,8 @@ struct CalendarScreen: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.dynamicTypeSize) private var textSize
-    @State private var offset = 0
+
+    private var offset: Int { navigator.month }
 
     private var start: Day {
         let parts = store.today.components
@@ -37,12 +38,12 @@ struct CalendarScreen: View {
             }
             if isLarge == false {
                 Spacer(minLength: 8)
-                if offset != 0 { Button("Today") { offset = 0 }.foregroundStyle(Theme.Colors.coralText) }
+                if offset != 0 { Button("Today") { navigator.month = 0 }.foregroundStyle(Theme.Colors.coralText) }
             }
             HStack(alignment: .firstTextBaseline, spacing: isLarge ? 16 : 4) {
                 step("Previous month", icon: "chevron.left", by: -1).disabled(offset <= -12)
                 step("Next month", icon: "chevron.right", by: 1).disabled(offset >= 24)
-                if offset != 0, isLarge { Button("Today") { offset = 0 }.foregroundStyle(Theme.Colors.coralText) }
+                if offset != 0, isLarge { Button("Today") { navigator.month = 0 }.foregroundStyle(Theme.Colors.coralText) }
             }
             // The arrows line up with the page edge, not their tap area.
             .padding(isLarge ? .leading : .trailing, -12)
@@ -51,7 +52,7 @@ struct CalendarScreen: View {
     }
 
     private func step(_ label: String, icon: String, by months: Int) -> some View {
-        Button { offset += months } label: {
+        Button { navigator.month += months } label: {
             Image(systemName: icon).fontWeight(.semibold).frame(minWidth: 36, minHeight: 36).contentShape(.rect)
         }
         .accessibilityLabel(label)

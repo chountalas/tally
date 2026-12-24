@@ -54,6 +54,9 @@ final class Navigator {
 
     var screen = Screen.home
     var planID: UUID?
+    /// The month the calendar shows, counted from this one. Kept while a
+    /// subscription is open over it.
+    var month = 0
     var sheet: Sheet?
     var isPickingFile = false
     /// The Mac's Settings window is the one in front.
@@ -61,6 +64,7 @@ final class Navigator {
 
     func go(to screen: Screen) {
         planID = nil
+        if screen != .calendar { month = 0 }
         self.screen = screen
     }
 }

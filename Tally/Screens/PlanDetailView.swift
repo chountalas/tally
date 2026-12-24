@@ -58,6 +58,9 @@ struct PlanDetailView: View {
         #endif
         .toolbar {
             #if os(macOS)
+            ToolbarItem(placement: .navigation) {
+                Button("Back to \(navigator.screen.title)", systemImage: "chevron.left") { navigator.planID = nil }.help("Back to \(navigator.screen.title)")
+            }
             // With no title to push them, these would crowd the back button.
             ToolbarSpacer(.flexible)
             #endif
