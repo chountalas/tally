@@ -185,7 +185,7 @@ public struct BillingEmailParser: Sendable {
     /// "After your payment failed, your plan has been cancelled" is a real one.
     private static func saysPlanEnded(_ sentence: String) -> Bool {
         if sentence.contains("cancel") {
-            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was)\b)|cancell?ation (?:policy|policies|terms|fee)/) == nil
+            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|cancell?ation (?:policy|policies|terms|fee)/) == nil
         }
         return sentence.firstMatch(of: /\b(?:card|payment method|trial|discount|offer|coupon|promo\w*|credits?|voucher|price|rate|domain|session|link|password)\b.*(?:expir|ended)/) == nil
     }
