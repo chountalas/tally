@@ -59,7 +59,7 @@ extension View {
         #if os(macOS)
         self
         #else
-        frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+        frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 11).contentShape(.rect)
         #endif
     }
 
