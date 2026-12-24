@@ -214,7 +214,11 @@ struct LibraryTests {
     @Test func warnsWhenTheChargeAPlanWasToStopBeforeStillComes() throws {
         var (library, source) = library(monthly(4, ending: Day(2026, 5, 3), "17.99", "NETFLIX.COM"))
         let id = try #require(library.plans.first?.id)
-        library.update(id) { $0.end(on: Day(2026, 6, 3), insteadOfCharge: true) }
+        // Even when the bank's file and the person name different currencies.
+        library.update(id) {
+            $0.edits.currency = "CAD"
+            $0.end(on: Day(2026, 6, 3), insteadOfCharge: true)
+        }
         #expect(library.notices(on: today).isEmpty)
 
         library.record(charges: [charge(Day(2026, 6, 3), "17.99", "NETFLIX.COM")], from: source, today: today)

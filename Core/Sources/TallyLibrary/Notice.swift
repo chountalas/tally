@@ -34,7 +34,7 @@ public extension Library {
 
         if let charge = chargeAfterEnd(of: plan, today: today) {
             add(.chargedAfterCancelling, charge.day, "\(plan.name) charged you after you cancelled",
-                "It took \(money(charge.amount, plan)) on \(charge.day.label(relativeTo: today)). Ask them for a refund, or check that the cancellation went through.")
+                "It took \(charge.price ?? "money") on \(charge.day.label(relativeTo: today)). Ask them for a refund, or check that the cancellation went through.")
         }
         guard status == .active || status == .trial, let next = plan.nextDay(on: today) else { return result }
 
@@ -60,11 +60,17 @@ public extension Library {
     }
 
     /// When a plan was to stop instead of a charge, that charge is already one too
-    /// many. When it had stopped before, its last one can land a day or two late.
-    private func chargeAfterEnd(of plan: Plan, today: Day) -> Payment? {
+    /// many. When it had stopped before, its last one still counts as fair. Either can
+    /// land a day or two off. Whatever the currency, and even if a receipt names no price.
+    private func chargeAfterEnd(of plan: Plan, today: Day) -> (day: Day, price: String?)? {
         guard let ended = plan.edits.endedOn else { return nil }
-        let first = plan.edits.skippedCharge == ended ? ended : ended.adding(days: 3)
-        return payments(from: max(first, today.adding(days: -60)), through: today).last { $0.plan.id == plan.id }
+        let first = max(ended.adding(days: plan.edits.skippedCharge == ended ? -2 : 3), today.adding(days: -60))
+        let evidence = evidence(for: plan)
+        let charges = evidence.charges.map { ($0.day, $0.amount as Decimal?, $0.currency as String?) }
+            + evidence.mail.filter { $0.kind == .charge }.map { ($0.day, $0.amount, $0.currency) }
+        return charges.filter { $0.0 >= first && $0.0 <= today }.max { $0.0 < $1.0 }.map { day, amount, currency in
+            (day, amount.map { $0.formatted(.currency(code: currency ?? plan.currency)) })
+        }
     }
 
     private func doubles(in listed: [Plan], today: Day) -> [Notice] {
