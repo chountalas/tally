@@ -365,7 +365,7 @@ struct Judge {
         // One stray notice is likelier spam than a subscription.
         guard isVerified || relevant.count >= 2 else { return nil }
         // A trial that ran out, with nothing since about a plan.
-        let hasLapsed = emails.filter { $0.kind == .trialEnded }.map(\.day).max().map { over in relevant.allSatisfy { $0.day < over || $0.kind == .trial } } ?? false
+        let hasLapsed = emails.filter { $0.kind == .trialEnded }.map(\.day).max().map { over in relevant.allSatisfy { $0.day < over || $0.day == over && $0.kind == .trial } } ?? false
         // A price or a schedule is the least that makes a useful entry.
         guard let amount = relevant.last(where: { $0.amount != nil })?.amount ?? nil else {
             guard kind == .subscription || [.trial, .renewalNotice, .started, .charge].contains(latest.kind) else { return nil }
