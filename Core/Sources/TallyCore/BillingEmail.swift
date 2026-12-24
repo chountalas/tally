@@ -163,8 +163,12 @@ public struct BillingEmailParser: Sendable {
         switch kind {
         case .charge, .paymentFailed: return true
         case .trial: return subject.firstMatch(of: trialState) != nil || hasDay && body.firstMatch(of: trialState) != nil
-        case .renewalNotice: return hasDay && (mentionsOwn(body) || bodyRules.contains { $0.0 == kind && $0.1.contains(where: body.contains) })
-        case .started: return (hasDay || hasPrice) && (mentionsOwn(body) || subject.contains("subscri"))
+        case .renewalNotice:
+            let isStated = ["subscription", "membership", "renewal", "to continue your"].contains(where: subject.contains)
+            return (hasDay || isStated) && (mentionsOwn(subject[...]) || mentionsOwn(body) || bodyRules.contains { $0.0 == kind && $0.1.contains(where: body.contains) })
+        case .started:
+            guard mentionsOwn(subject[...]) || mentionsOwn(body) || subject.contains("subscri") else { return false }
+            return hasDay || hasPrice || mentionsOwn(subject[...]) && ["newsletter", "mailing list", "our list"].contains(where: body.contains) == false
         case .priceChange: return mentionsOwn(subject[...]) || body.firstMatch(of: ownPrice) != nil
         case .canceled: return mentionsOwn(subject[...]) || body.firstMatch(of: ownEnding) != nil
         }
