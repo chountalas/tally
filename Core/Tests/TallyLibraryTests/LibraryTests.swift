@@ -57,9 +57,38 @@ struct LibraryTests {
         let file = Source(kind: .file, name: "old.csv", added: today)
         library.add(file)
         library.record(charges: monthly(8, ending: Day(2026, 6, 4), "17.99", "Netflix.com 866-579-7172", prefix: "file"), from: file.id, today: today)
+        let again = Source(kind: .file, name: "old.ofx", added: today)
+        library.add(again)
+        library.record(charges: monthly(8, ending: Day(2026, 6, 4), "17.99", "NETFLIX.COM", prefix: "ofx"), from: again.id, today: today)
         #expect(library.charges.count == 8)
         #expect(library.plans.count == 1)
         #expect(library.history(months: 2, today: today).map(\.total) == [Decimal(string: "17.99"), Decimal(string: "17.99")])
+    }
+
+    @Test func answersSurviveABankFeedReplacingAFile() {
+        let lines = [("17.99", "NETFLIX.COM", 3), ("42.00", "HARLOW AND FINCH", 11)]
+        func charges(prefix: String, later days: Int) -> [Charge] {
+            lines.flatMap { monthly(5, ending: Day(2026, 6, $0.2 + days), $0.0, $0.1, prefix: prefix) }
+        }
+        var (library, _) = library(charges(prefix: "file", later: 0), kind: .file)
+        for plan in library.plans { library.remove(plan.id) }
+        let bank = Source(kind: .bank, name: "Bank", added: today)
+        library.add(bank)
+        library.record(charges: charges(prefix: "feed", later: 1), from: bank.id, today: today)
+        #expect(library.plans.map(\.decision) == [.dismissed, .dismissed])
+    }
+
+    /// The bank shows $19.43 with tax; the receipt says $17.99.
+    @Test func aTaxedPaymentIsSpentOnce() {
+        var (library, source) = library(monthly(3, ending: Day(2026, 6, 3), "19.43", "NETFLIX.COM"))
+        let mail = [4, 5, 6].map { month in
+            BillingEvent(
+                id: "mail-\(month)", day: Day(2026, month, 2), kind: .charge, merchant: "Netflix", serviceID: "netflix", amount: Decimal(string: "17.99"), currency: "USD",
+                cadence: .monthly, provesRecurring: true, isSenderVerified: true, subject: "Receipt"
+            )
+        }
+        library.record(mail: mail, from: source, today: today)
+        #expect(library.history(months: 3, today: today).map(\.total) == Array(repeating: Decimal(string: "19.43"), count: 3))
     }
 
     /// These names can be sent to Claude, so none may come from an email.

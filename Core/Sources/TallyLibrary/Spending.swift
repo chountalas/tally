@@ -59,8 +59,6 @@ public extension Library {
 
     /// Money that actually left between two days, oldest first.
     func payments(from start: Day, through end: Day) -> [Payment] {
-        // A receipt can arrive a few days from its bank line, across either edge.
-        let slack = 6
         var charges: [String: (day: Day, amount: Decimal, currency: String?)] = [:]
         for source in sources {
             for charge in source.charges { charges[charge.id] = (charge.day, charge.amount, charge.currency) }
@@ -68,20 +66,12 @@ public extension Library {
                 if let amount = event.amount { charges[event.id] = (event.day, amount, event.currency) }
             }
         }
-        charges = charges.filter { $0.value.day >= start.adding(days: -slack) && $0.value.day <= end.adding(days: slack) }
+        charges = charges.filter { $0.value.day >= start && $0.value.day <= end }
         return plans.filter(\.isListed).flatMap { plan -> [Payment] in
-            func found(_ ids: [String]?) -> [Payment] {
-                (ids ?? []).compactMap { id in
-                    charges[id].flatMap { $0.currency ?? plan.currency == plan.currency ? Payment(id: id, plan: plan, day: $0.day, amount: $0.amount) : nil }
-                }
+            ((plan.detection?.chargeIDs ?? []) + (plan.detection?.unbilledIDs ?? [])).compactMap { id in
+                charges[id].flatMap { $0.currency ?? plan.currency == plan.currency ? Payment(id: id, plan: plan, day: $0.day, amount: $0.amount) : nil }
             }
-            let paid = found(plan.detection?.chargeIDs)
-            // A receipt for a charge the bank already shows is the same money.
-            let receipts = found(plan.detection?.emailIDs).filter { receipt in
-                paid.contains { $0.amount == receipt.amount && abs($0.day - receipt.day) <= slack } == false
-            }
-            return paid + receipts
-        }.filter { $0.day >= start && $0.day <= end }.sorted { ($0.day, $0.plan.name) < ($1.day, $1.plan.name) }
+        }.sorted { ($0.day, $0.plan.name) < ($1.day, $1.plan.name) }
     }
 
     /// What subscriptions cost in each of the last `count` months.
