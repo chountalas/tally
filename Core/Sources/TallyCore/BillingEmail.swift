@@ -54,7 +54,7 @@ public struct BillingEmailParser: Sendable {
         let period = Self.billingPeriod(in: lines)
         let money = Self.amount(in: lines, kind: kind)
         let effective = Self.effectiveDay(in: [subject] + lines, kind: kind, sent: day)
-        guard Self.isAboutReader(kind, subject: subject.lowercased(), text: text, hasDay: effective != nil, hasPrice: money != nil) else { return [] }
+        guard Self.isAboutReader(kind, subject: subject.lowercased(), text: Self.unwrapped([subject] + lines), hasDay: effective != nil, hasPrice: money != nil) else { return [] }
         let merchant = merchant(message: message, subject: subject, lines: lines, domain: domain)
         guard merchant.name.isEmpty == false else { return [] }
 
@@ -168,6 +168,14 @@ public struct BillingEmailParser: Sendable {
         case .priceChange: return mentionsOwn(subject[...]) || body.firstMatch(of: ownPrice) != nil
         case .canceled: return mentionsOwn(subject[...]) || body.firstMatch(of: ownEnding) != nil
         }
+    }
+
+    /// Puts wrapped sentences back together: a line that starts in lowercase
+    /// carries on the one above. Separate parts of an email stay apart.
+    private static func unwrapped(_ lines: [String]) -> String {
+        lines.reduce(into: "") { text, line in
+            text += (line.first?.isLowercase == true ? " " : "\n") + line
+        }.lowercased()
     }
 
     nonisolated(unsafe) private static let ownPlan = /\byour (?:[^\s.!?]+ ){0,7}?(?:subscription|membership|plan|trial|auto-renew\w*)\b/
