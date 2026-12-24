@@ -117,10 +117,10 @@ public extension Cadence {
 }
 
 public extension Day {
-    /// "May 4", with the year when it isn't this one.
+    /// "May 4", with the year unless it is this one or the date is coming up.
     func label(relativeTo today: Day) -> String {
         let style = Date.FormatStyle.dateTime.month(.abbreviated).day()
-        return date().formatted(components.year == today.components.year ? style : style.year())
+        return date().formatted(components.year == today.components.year || (0..<300).contains(self - today) ? style : style.year())
     }
 
     /// "today", "tomorrow", "in 5 days", "3 days ago", or "on May 4".
