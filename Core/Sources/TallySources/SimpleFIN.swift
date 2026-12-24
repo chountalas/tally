@@ -16,6 +16,9 @@ public struct SimpleFINClient: Sendable {
         public var charges: [Charge] = []
         /// What the bank or bridge asked to show the person, such as "sign in again".
         public var notices: [String] = []
+        /// Every account answered for every day asked about. When not, ask for
+        /// the same days again next time, or the gap stays for good.
+        public var isComplete = true
     }
 
     public enum Failure: LocalizedError, Equatable {
@@ -87,11 +90,13 @@ public struct SimpleFINClient: Sendable {
                 page = try await fetch(from: lower, to: upper)
             } catch Failure.busy where result.accounts.isEmpty == false {
                 result.notices.append("Some older history is still missing. It will load on the next update.")
+                result.isComplete = false
                 break
             }
             if result.accounts.isEmpty { result.accounts = page.accounts }
             result.charges += page.charges.filter { seen.insert($0.id).inserted }
             result.notices += page.notices.filter { result.notices.contains($0) == false }
+            if page.isComplete == false { result.isComplete = false }
             upper = lower
         }
         result.charges.sort { ($0.day, $0.id) < ($1.day, $1.id) }
@@ -126,6 +131,7 @@ public struct SimpleFINClient: Sendable {
         let banks = Dictionary((set.connections ?? []).map { ($0.connID, $0.name) }) { first, _ in first }
         var result = Snapshot()
         result.notices = (set.errlist?.map(\.msg) ?? set.errors ?? []).map(clean).filter { $0.isEmpty == false }
+        result.isComplete = result.notices.isEmpty
         for account in set.accounts {
             let bank = account.connID.flatMap { banks[$0] } ?? account.connName ?? account.org?.name ?? ""
             result.accounts.append(Account(id: account.id, name: clean(account.name), bank: clean(bank)))
@@ -173,7 +179,7 @@ public struct SimpleFINClient: Sendable {
 
     /// The bridge passes on text from banks, so it is shown as plain text only.
     static func clean(_ text: String) -> String {
-        let plain = text.replacing(/<[^>]*>/, with: "").filter { $0.isNewline == false }
+        let plain = String(text.prefix(2000)).replacing(/<[^>]*>/, with: "").filter { $0.isNewline == false }
         let visible = String(String.UnicodeScalarView(plain.unicodeScalars.filter { $0.properties.generalCategory != .control && $0.properties.generalCategory != .format }))
         return String(visible.trimmingCharacters(in: .whitespaces).prefix(240))
     }
@@ -221,7 +227,7 @@ public struct SimpleFINClient: Sendable {
 }
 
 /// Keeps credentials from following a redirect to another site.
-private final class SameHostOnly: NSObject, URLSessionTaskDelegate {
+final class SameHostOnly: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
     ) async -> URLRequest? {

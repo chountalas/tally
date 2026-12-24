@@ -36,6 +36,8 @@ final class LibraryStore {
     var message: String?
 
     @ObservationIgnored private var file: LibraryFile?
+    /// The person's own list, set aside while the sample is showing.
+    @ObservationIgnored private var own = Library()
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private let secrets = SecretStore(service: Bundle.main.bundleIdentifier ?? "Tally")
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -64,11 +66,18 @@ final class LibraryStore {
         do {
             let file = try LibraryFile.standard()
             self.file = file
-            if let saved = try await Self.load(file) {
-                library = saved
-                await find()
+            let saved = try await Self.load(file)
+            if let saved {
+                library = saved.library
+                if saved.isFromBackup {
+                    message = "Your list was damaged, so Tally went back to the version saved just before. Check that your last change is still there."
+                }
+            } else {
+                await OldVersion.retire()
             }
+            // Ready first: until then nothing may change the list or save it.
             phase = .ready
+            if saved != nil { await find() }
             updateIfStale()
         } catch {
             phase = .failed(error.localizedDescription)
@@ -76,20 +85,22 @@ final class LibraryStore {
     }
 
     @concurrent
-    private static func load(_ file: LibraryFile) async throws -> Library? {
+    private static func load(_ file: LibraryFile) async throws -> (library: Library, isFromBackup: Bool)? {
         try file.load()
     }
 
     func showSample() {
+        guard phase == .ready, isSample == false else { return }
+        own = library
         isSample = true
         replace(with: .sample(today: today))
-        phase = .ready
     }
 
     func leaveSample() {
         guard isSample else { return }
         isSample = false
-        replace(with: Library())
+        replace(with: own)
+        own = Library()
     }
 
     private func replace(with new: Library) {
@@ -111,11 +122,14 @@ final class LibraryStore {
 
     /// Call after the person allows notifications, which nothing else notices.
     func refreshReminders() async {
-        guard isSample == false else { return }
+        guard isSample == false, phase == .ready else { return }
         await Reminders.refresh(for: library, today: today)
     }
 
+    /// Does nothing until the saved list is open. Saving an empty one over a
+    /// list that couldn't be read would lose it.
     func change(_ body: (inout Library) -> Void) {
+        guard phase == .ready else { return }
         body(&library)
         save()
     }
@@ -127,7 +141,7 @@ final class LibraryStore {
     }
 
     private func save() {
-        guard let file, isSample == false else { return }
+        guard let file, isSample == false, phase == .ready else { return }
         needsSave = true
         guard saving == nil else { return }
         saving = Task {
@@ -180,7 +194,9 @@ final class LibraryStore {
     /// Signs in first, so a wrong password is caught before anything is saved.
     func connectMail(_ provider: MailProvider, address: String, password: String) async throws {
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let era = era
         try await MailScanner(provider: provider, address: address, password: password).checkSignIn()
+        guard era == self.era, phase == .ready else { throw Interrupted() }
         leaveSample()
         let kind = Source.Kind.mail(host: provider.host, address: address)
         let source = library.sources.first { $0.kind == kind } ?? Source(kind: kind, name: address, added: today)
@@ -190,11 +206,19 @@ final class LibraryStore {
 
     /// A setup token works once and is swapped for a lasting read-only link.
     func connectBank(setupToken: String) async throws {
+        let era = era
         let access = try await SimpleFINClient.claim(setupToken: setupToken)
+        guard era == self.era, phase == .ready else { throw Interrupted() }
         leaveSample()
         let source = library.sources.first { $0.kind == .bank } ?? Source(kind: .bank, name: "Bank feed", added: today)
         try secrets.save(access.absoluteString, for: source.id.uuidString)
         addIfNew(source)
+    }
+
+    /// Everything was erased while a server was answering. Adding the account
+    /// now would bring back what the person just deleted.
+    private struct Interrupted: LocalizedError {
+        var errorDescription: String? { "Your list changed while Tally was connecting. Try again." }
     }
 
     private func addIfNew(_ source: Source) {
@@ -212,7 +236,9 @@ final class LibraryStore {
         guard phase == .ready else { return }
         for url in urls {
             do {
+                let era = era
                 let statement = try await StatementFile.read(url)
+                guard era == self.era else { return }
                 leaveSample()
                 let source = Source(kind: .file, name: url.lastPathComponent, added: today)
                 change { library in
@@ -241,9 +267,12 @@ final class LibraryStore {
             try secrets.removeAll()
             try file?.erase()
             isSample = false
+            own = Library()
             replace(with: Library())
             phase = .ready
-            await Reminders.refresh(for: library, today: today)
+            await Reminders.clear()
+            await OldVersion.retire()
+            try OldVersion.eraseList()
         } catch {
             message = "Tally couldn’t erase everything. \(error.localizedDescription)"
         }
@@ -286,14 +315,19 @@ final class LibraryStore {
             case .bank:
                 guard let access = URL(string: secret) else { throw MissingSecret() }
                 activity[id]?.text = "Reading transactions…"
-                let start = source.lastChecked.map { Day($0).adding(days: -10) } ?? today.adding(days: -400)
-                let snapshot = try await SimpleFINClient(accessURL: access).snapshot(from: start, through: today.adding(days: 1))
+                // Banks add late charges to days already read, and a day that
+                // was left out has to be asked for again.
+                let oldest = today.adding(days: -400)
+                let start = max(source.completeThrough?.adding(days: -10) ?? oldest, oldest)
+                let end = today
+                let snapshot = try await SimpleFINClient(accessURL: access).snapshot(from: start, through: end.adding(days: 1))
                 change { library in
                     library.file(charges: snapshot.charges, from: id)
                     library.updateSource(id) { source in
                         let banks = Set(snapshot.accounts.map(\.bank)).filter { $0.isEmpty == false }.sorted()
                         if banks.isEmpty == false { source.name = banks.formatted(.list(type: .and)) }
                         source.accounts = snapshot.accounts.map(\.name)
+                        if snapshot.isComplete { source.completeThrough = end }
                     }
                 }
                 if let notice = snapshot.notices.first { throw BankNotice(errorDescription: notice) }

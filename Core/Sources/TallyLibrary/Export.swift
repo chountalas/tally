@@ -46,7 +46,9 @@ public extension Library {
     /// Quotes a cell, and stops names that start like a formula from running as one.
     private static func spreadsheetCell(_ text: String) -> String {
         let line = text.onOneLine
-        let safe = line.first.map { "=+-@".contains($0) } == true ? "'" + line : line
+        // Looks past invisible characters, which a spreadsheet may drop.
+        let first = line.unicodeScalars.first { $0.properties.generalCategory != .format }
+        let safe = first.map { "=+-@＝＋－＠".unicodeScalars.contains($0) } == true ? "'" + line : line
         return "\"\(safe.replacing("\"", with: "\"\""))\""
     }
 }

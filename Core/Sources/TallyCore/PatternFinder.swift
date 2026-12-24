@@ -32,6 +32,8 @@ enum PatternFinder {
     /// Nobody holds this many plans with a business Tally has never heard of.
     /// A shop visited often enough lines up with some schedule by chance.
     private static let mostUnknownPlans = 3
+    /// More than one household has with any one company.
+    private static let mostPlans = 12
 
     /// `isKnownPlan` says every charge here is from a subscription service. Then
     /// a price can jump freely between bills, since that is just a plan change,
@@ -41,19 +43,32 @@ enum PatternFinder {
         let sorted = charges.sorted { $0.day == $1.day ? $0.id < $1.id : $0.day < $1.day }
         guard sorted.count >= 2 else { return [] }
 
-        if let whole = bestRun(in: sorted), whole.purity >= 0.8, isKnownPlan || isCoherent(whole) { return [whole] }
+        let known = Cadence.allCases.filter(\.isCommon)
+        if isTooFrequent(sorted) == false, let whole = bestRun(in: sorted), whole.purity >= 0.8, isKnownPlan || isCoherent(whole) {
+            guard isKnownPlan || isBill else { return [whole] }
+            // The odd ones out may be a second plan, or the same one resumed.
+            let used = Set(whole.charges.map(\.id))
+            let others = extractRuns(from: sorted.filter { used.contains($0.id) == false }, maxDrift: 2, cadences: known).runs
+            return [whole] + others.filter { $0.charges.count >= 3 }
+        }
 
-        let byPrice = runsByPrice(sorted)
+        let byPrice = runsByPrice(sorted, skipsFrequent: isKnownPlan == false && isBill == false)
         guard isKnownPlan else { return byPrice.count > mostUnknownPlans && isBill == false ? [] : byPrice }
-        let byDay = extractRuns(from: sorted, maxDrift: 2, cadences: Cadence.allCases.filter(\.isCommon)).runs
+        let byDay = extractRuns(from: sorted, maxDrift: 2, cadences: known).runs
         let covered = { (runs: [Pattern]) in runs.reduce(0) { $0 + $1.charges.count } }
         return covered(byDay) >= covered(byPrice) ? byDay : byPrice
+    }
+
+    /// Charged more often than any schedule explains, like a lunch spot. Trying
+    /// every schedule on a few thousand of these takes seconds.
+    private static func isTooFrequent(_ charges: [Charge]) -> Bool {
+        charges.count >= 40 && charges.count * 5 > charges[charges.count - 1].day - charges[0].day
     }
 
     private static func extractRuns(from charges: [Charge], maxDrift: Int = .max, cadences: [Cadence] = Cadence.allCases) -> (runs: [Pattern], leftover: [Charge]) {
         var remaining = charges
         var runs: [Pattern] = []
-        while let run = bestRun(in: remaining, maxDrift: maxDrift, cadences: cadences) {
+        while runs.count < mostPlans, let run = bestRun(in: remaining, maxDrift: maxDrift, cadences: cadences) {
             runs.append(run)
             let used = Set(run.charges.map(\.id))
             remaining.removeAll { used.contains($0.id) }
@@ -61,10 +76,11 @@ enum PatternFinder {
         return (runs, remaining)
     }
 
-    private static func runsByPrice(_ sorted: [Charge]) -> [Pattern] {
+    private static func runsByPrice(_ sorted: [Charge], skipsFrequent: Bool) -> [Pattern] {
         var runs: [Pattern] = []
         var leftover: [Charge] = []
         for cluster in priceClusters(sorted) {
+            if skipsFrequent, isTooFrequent(cluster) { continue }
             let (found, remaining) = extractRuns(from: cluster)
             // Two seats billed on different days are two runs, and together they
             // explain the cluster. A latte that happens to line up does not.
