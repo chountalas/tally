@@ -204,6 +204,20 @@ struct LibraryTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 
+    /// Adding it twice would count its price twice.
+    @Test func somethingLeftOutIsAddedOnce() throws {
+        var library = Library.sample(today: today)
+        let item = try #require(library.leftOut.first)
+        library.keep(item, today: today)
+        let added = try #require(library.plans.last)
+        #expect(added.name == item.name)
+        library.update(added.id) { $0.edits.name = "Groceries" }
+        #expect(library.leftOut.contains(item) == false)
+        let count = library.plans.count
+        library.keep(item, today: today)
+        #expect(library.plans.count == count)
+    }
+
     /// The sample is the first thing many people see, so it has to show the
     /// app at its best.
     @Test(arguments: [Day(2026, 6, 15), Day(2026, 12, 31), Day(2027, 3, 1)])
