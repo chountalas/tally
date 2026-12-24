@@ -6,6 +6,7 @@ struct WelcomeView: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
+    @State private var hasOldList = OldVersion.hasList
 
     var body: some View {
         ScrollView {
@@ -44,9 +45,16 @@ struct WelcomeView: View {
                     LinkButton(title: "Type one in", systemImage: "square.and.pencil") { navigator.sheet = .newPlan }
                 }
 
-                Label("Everything stays on this device. Tally has no server and no account.", systemImage: "lock.fill")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Theme.Colors.textTertiary)
+                VStack(spacing: 8) {
+                    if hasOldList {
+                        Label("This version of Tally starts fresh. It doesn’t bring over the list from your old one.", systemImage: "info.circle.fill")
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                    }
+                    Label("Everything stays on this device. Tally has no server and no account.", systemImage: "lock.fill")
+                        .foregroundStyle(Theme.Colors.textTertiary)
+                }
+                .font(.system(size: 12.5, weight: .medium))
+                .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 56)

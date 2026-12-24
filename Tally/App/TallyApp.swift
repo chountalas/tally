@@ -42,6 +42,7 @@ struct TallyApp: App {
         // `-sample YES -screen calendar` opens one screen with invented data.
         let options = UserDefaults.standard
         if options.bool(forKey: "sample") {
+            await store.open()
             store.showSample()
             if let screen = options.string(forKey: "screen").flatMap(Screen.init) { navigator.go(to: screen) }
             return
@@ -58,8 +59,11 @@ private struct TallyCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Subscription…") { navigator.sheet = .newPlan }.keyboardShortcut("n")
-            Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
+            Group {
+                Button("New Subscription…") { navigator.sheet = .newPlan }.keyboardShortcut("n")
+                Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
+            }
+            .disabled(store.phase != .ready)
         }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { navigator.go(to: .settings) }.keyboardShortcut(",").disabled(store.library.isEmpty)

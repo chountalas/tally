@@ -22,20 +22,20 @@ struct HomeView: View {
                 ReminderNudge()
                 if overview.nextMonth.isEmpty == false { ComingUp(due: overview.nextMonth, currency: overview.currency) }
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: Theme.Spacing.gap) { charts(overview) }
-                    VStack(spacing: Theme.Spacing.gap) { charts(overview) }
+                    HStack(alignment: .top, spacing: Theme.Spacing.gap) { charts(overview, sideBySide: true) }
+                    VStack(spacing: Theme.Spacing.gap) { charts(overview, sideBySide: false) }
                 }
             }
         }
     }
 
     @ViewBuilder
-    private func charts(_ overview: Overview) -> some View {
+    private func charts(_ overview: Overview, sideBySide: Bool) -> some View {
         if overview.history.contains(where: { $0.total > 0 }) {
-            HistoryChart(months: overview.history, currency: overview.currency).frame(minWidth: 340, maxWidth: .infinity)
+            HistoryChart(months: overview.history, currency: overview.currency).frame(minWidth: sideBySide ? 340 : nil, maxWidth: .infinity)
         }
         if overview.categories.isEmpty == false {
-            CategoryChart(shares: overview.categories, currency: overview.currency).frame(minWidth: 260, maxWidth: .infinity)
+            CategoryChart(shares: overview.categories, currency: overview.currency).frame(minWidth: sideBySide ? 260 : nil, maxWidth: .infinity)
         }
     }
 }
@@ -82,8 +82,7 @@ private struct Hero: View {
         var text = Text("That’s \(year) a year across \(overview.subscriptionCount) \(overview.subscriptionCount == 1 ? "subscription" : "subscriptions").")
         if overview.billCount > 0 { text = Text("\(text) Regular bills add \(overview.bills.money(overview.currency, rounded: true)) a month.") }
         if overview.otherCurrencies.isEmpty == false {
-            let others = overview.otherCurrencies.sorted { $0.key < $1.key }.map { $0.value.money($0.key) }.formatted(.list(type: .and))
-            text = Text("\(text) Plus \(others) a month in other currencies.")
+            text = Text("\(text) Plus \(overview.otherCurrencies.listed) a month in other currencies.")
         }
         return text
     }
@@ -135,14 +134,16 @@ private struct ComingUp: View {
     @Environment(Navigator.self) private var navigator
     @Environment(LibraryStore.self) private var store
 
-    private var total: Decimal {
-        due.filter { $0.plan.currency == currency }.reduce(0) { $0 + ($1.plan.amount ?? 0) }
+    private var total: String {
+        var totals = Dictionary(due.map { ($0.plan.currency, $0.plan.amount ?? 0) }, uniquingKeysWith: +).filter { $0.value > 0 }
+        let main = totals.removeValue(forKey: currency) ?? 0
+        return totals.isEmpty ? main.money(currency) : "\(main.money(currency)) + \(totals.listed)"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHead("Next 30 days") {
-                Text(total.money(currency)).font(Theme.Typography.rounded(16, .bold)).foregroundStyle(Theme.Colors.textSecondary)
+                Text(total).font(Theme.Typography.rounded(16, .bold)).foregroundStyle(Theme.Colors.textSecondary)
                     .help("Everything due, bills included")
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {

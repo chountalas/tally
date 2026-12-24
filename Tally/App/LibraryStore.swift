@@ -25,7 +25,7 @@ final class LibraryStore {
     private(set) var phase = Phase.opening
     private(set) var library = Library() { didSet { overview = Overview(library, on: today) } }
     private(set) var overview = Overview(Library(), on: .today())
-    private(set) var today = Day.today()
+    private(set) var today = Day.today() { didSet { overview = Overview(library, on: today) } }
     /// Showing invented data. Nothing is saved.
     private(set) var isSample = false
     /// Sources being checked right now.

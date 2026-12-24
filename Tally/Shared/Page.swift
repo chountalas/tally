@@ -104,3 +104,10 @@ struct RoundButton: View {
 extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
+
+extension [String: Decimal] {
+    /// Amounts by currency: "€12.00 and £4.00".
+    var listed: String {
+        sorted { $0.key < $1.key }.map { $0.value.money($0.key) }.formatted(.list(type: .and))
+    }
+}
