@@ -112,6 +112,10 @@ private final class SharedStrings: NSObject, XMLParserDelegate {
 private final class SheetReader: NSObject, XMLParserDelegate {
     private static let mostCells = 5_000_000
     private var cells = 0
+    /// Counts text every time it appears. One long shared text can fill a
+    /// million cells and still make a tiny file.
+    private var textBytes = 0
+    private var isTooLarge: Bool { cells > Self.mostCells || textBytes > StatementReader.mostBytes }
     private let shared: [String]
     private var rows: [[String]] = []
     private var row: [String] = []
@@ -129,7 +133,7 @@ private final class SheetReader: NSObject, XMLParserDelegate {
         let parser = XMLParser(data: data)
         parser.delegate = reader
         parser.parse()
-        guard reader.cells <= mostCells else { throw StatementReader.Failure.tooLarge }
+        guard reader.isTooLarge == false else { throw StatementReader.Failure.tooLarge }
         return reader.rows
     }
 
@@ -163,9 +167,11 @@ private final class SheetReader: NSObject, XMLParserDelegate {
         case "c":
             guard column < 200 else { return }
             cells += max(1, column - row.count + 1)
-            guard cells <= Self.mostCells else { return parser.abortParsing() }
+            let text = isShared ? Int(value).flatMap { shared.indices.contains($0) ? shared[$0] : nil } ?? "" : value
+            textBytes += text.utf8.count
+            guard isTooLarge == false else { return parser.abortParsing() }
             while row.count < column { row.append("") }
-            row.append(isShared ? Int(value).flatMap { shared.indices.contains($0) ? shared[$0] : nil } ?? "" : value)
+            row.append(text)
         case "row": rows.append(row)
         default: break
         }
