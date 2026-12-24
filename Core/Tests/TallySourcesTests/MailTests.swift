@@ -75,3 +75,13 @@ Total $17.99\r
     #expect(throws: MailFailure.signInRefused) { try IMAPSession.quoted("x\"\r\nT9 DELETE INBOX") }
     #expect((try? IMAPSession.quoted("a\"b\\c")) == "\"a\\\"b\\\\c\"")
 }
+
+/// An email the search never asks for is one the parser never sees.
+@Test func theSearchCoversEverySubjectTheParserKnows() {
+    for phrase in BillingEmailParser.subjectRules.flatMap(\.1) {
+        // Phrases may stop mid-word, as in "has been cancel".
+        let words = phrase.split { $0.isLetter == false }.map(String.init)
+        let isCovered = MailScanner.subjectWords.contains { word in words.contains(word) || word.hasPrefix(words.last ?? word) }
+        #expect(isCovered, "\(phrase)")
+    }
+}

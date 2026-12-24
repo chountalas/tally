@@ -52,8 +52,20 @@ struct BillingEmailTests {
         #expect(passes("mx.example.com; spf=pass (x; dmarc=pass header.from=netflix.com) smtp.mailfrom=a@b.example") == false)
         #expect(passes("mx.example.com; spf=pass (a \" b) smtp.mailfrom=x; dmarc=fail (\") ; dmarc=pass header.from=netflix.com") == false)
         #expect(passes("mx.example.com; spf=pass (\\) ; dmarc=pass header.from=netflix.com") == false)
+        #expect(passes("mx.example.com; dkim=pass header.i=x\u{A0}header.d=netflix.com header.d=attacker.example") == false)
         #expect(passes("mx.example.com; dmarc=pass (p=REJECT sp=REJECT) header.from=netflix.com"))
         #expect(passes("mx.example.com; dmarc=pass header.from=attacker.example") == false)
+    }
+
+    /// The sender writes everything below the first hop, folded lines included.
+    @Test(arguments: ["Authentication-Results: x.example;\r\n dkim=pass header.d=netflix.com", "Authentication-Results: x.example\r\n ; dmarc=pass header.from=netflix.com"])
+    func aForgedVerdictBelowTheFirstHopIsIgnored(forged: String) throws {
+        func isTrusted(_ verdict: String) throws -> Bool {
+            let raw = ["Authentication-Results: mx.example.com;\r\n\t\(verdict)", "Received: from relay.example by mx.example.com", forged, "From: Netflix <info@netflix.com>", "Subject: Hi", "", "Hi"]
+            return try #require(MIMEMessage(data: Data(raw.joined(separator: "\r\n").utf8), trustedServer: "example.com")).isAuthenticated
+        }
+        #expect(try isTrusted("spf=fail smtp.mailfrom=attacker.example") == false)
+        #expect(try isTrusted("dmarc=pass\theader.from=netflix.com"))
     }
 
     /// PayPal will deliver an invoice in anybody's name.
