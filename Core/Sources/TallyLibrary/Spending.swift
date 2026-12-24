@@ -41,11 +41,10 @@ public extension Library {
     func due(from start: Day, through end: Day, today: Day) -> [Due] {
         plans.filter { $0.isListed && [.active, .trial].contains($0.status(on: today)) }.flatMap { plan -> [Due] in
             guard var day = plan.nextDay(on: today) else { return [] }
-            let anchor = plan.cadence.months == nil ? nil : day.components.day
             var result: [Due] = []
             while day <= end {
                 if day >= start { result.append(Due(plan: plan, day: day)) }
-                day = plan.cadence.next(after: day, anchor: anchor)
+                day = plan.cadence.next(after: day, anchor: plan.billingDay)
             }
             return result
         }.sorted { ($0.day, $0.plan.name) < ($1.day, $1.plan.name) }

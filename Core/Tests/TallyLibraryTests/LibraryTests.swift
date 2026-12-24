@@ -69,6 +69,22 @@ struct LibraryTests {
         #expect(library.plans.first?.isManual == false)
     }
 
+    /// People open the app on days when no bank or mailbox is refreshed.
+    @Test func datesStayRightWithoutNewData() throws {
+        let (netflix, _) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+        var plan = try #require(netflix.plans.first)
+        plan.detection?.status = .ending
+        #expect(plan.status(on: Day(2026, 7, 3)) == .ending)
+        #expect(plan.status(on: Day(2026, 7, 4)) == .ended)
+        plan.detection?.status = .trial
+        #expect(plan.status(on: Day(2026, 7, 4)) == .active)
+
+        var monthEnd = Library()
+        monthEnd.add(Plan(name: "Rent", amount: 900, currency: "USD", cadence: .monthly, nextDay: Day(2026, 1, 31), category: "Home", added: today), today: Day(2026, 2, 1))
+        let due = monthEnd.due(from: Day(2026, 2, 1), through: Day(2026, 4, 30), today: Day(2026, 2, 1))
+        #expect(due.map(\.day) == [Day(2026, 2, 28), Day(2026, 3, 31), Day(2026, 4, 30)])
+    }
+
     @Test func warnsWhenACancelledPlanChargesAgain() throws {
         var (library, source) = library(monthly(4, ending: Day(2026, 5, 3), "17.99", "NETFLIX.COM"))
         let id = try #require(library.plans.first?.id)
