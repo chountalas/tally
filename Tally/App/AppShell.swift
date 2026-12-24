@@ -35,6 +35,7 @@ struct AppShell: View {
         .onChange(of: store.library.isEmpty) { _, isEmpty in
             guard isEmpty else { return }
             navigator.go(to: .home)
+            navigator.month = 0
             if case .editPlan = navigator.sheet { navigator.sheet = nil }
         }
         .sheet(item: $navigator.sheet) { SheetContent(sheet: $0) }
