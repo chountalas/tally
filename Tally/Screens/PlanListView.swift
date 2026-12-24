@@ -99,6 +99,7 @@ struct Sidebar: View {
     @AppStorage("planOrder") private var order = PlanOrder.nextCharge
     @AppStorage("showsEnded") private var showsEnded = false
     @State private var search = ""
+    @FocusState private var isSearching: Bool
 
     private var place: Binding<Place?> {
         Binding { navigator.planID.map(Place.plan) ?? .screen(navigator.screen) } set: { place in
@@ -121,10 +122,11 @@ struct Sidebar: View {
                 }
             }
             if groups.subscriptions.isEmpty == false {
-                Section { rows(groups.subscriptions) } header: { sortable("Subscriptions") }
+                // Folding would sit on top of the sort menu.
+                Section { rows(groups.subscriptions) } header: { sortable("Subscriptions") }.collapsible(false)
             }
             if groups.bills.isEmpty == false {
-                Section { rows(groups.bills) } header: { if groups.subscriptions.isEmpty { sortable("Bills") } else { Text("Bills") } }
+                Section { rows(groups.bills) } header: { if groups.subscriptions.isEmpty { sortable("Bills") } else { Text("Bills") } }.collapsible(false)
             }
             if groups.ended.isEmpty == false {
                 Section("Ended", isExpanded: Binding { showsEnded || search.isEmpty == false } set: { showsEnded = $0 }) { rows(groups.ended) }
@@ -133,6 +135,8 @@ struct Sidebar: View {
             if groups.isEmpty, search.isEmpty == false { NoMatch(search: search).selectionDisabled() }
         }
         .searchable(text: $search, placement: .sidebar, prompt: "Search")
+        .searchFocused($isSearching)
+        .background { Button("Find") { isSearching = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
     }
 
     /// The first section's title carries the sort menu for the whole list.
