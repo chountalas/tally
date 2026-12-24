@@ -34,6 +34,8 @@ final class LibraryStore {
     private(set) var lookupProblem: String?
     /// Something the person should know, shown once.
     var message: String?
+    /// What was taken off the list last, while it can still be put back.
+    private(set) var removed: Plan?
 
     @ObservationIgnored private var file: LibraryFile?
     /// The person's own list, set aside while the sample is showing.
@@ -106,6 +108,7 @@ final class LibraryStore {
 
     private func replace(with new: Library) {
         era += 1
+        removed = nil
         library = new
     }
 
@@ -144,13 +147,36 @@ final class LibraryStore {
         Task { await find() }
     }
 
-    /// "It’s a subscription" for something Tally had left out.
-    func keep(_ item: Skipped) async {
+    /// "It’s a subscription" for something Tally had left out. Returns the plan it became.
+    func keep(_ item: Skipped) async -> UUID? {
         let era = era
         change { $0.answer(item) }
         await find()
-        guard era == self.era else { return }
-        change { $0.keep(item, today: today) }
+        guard era == self.era else { return nil }
+        var id: UUID?
+        change { id = $0.keep(item, today: today) }
+        return id
+    }
+
+    /// "No", "Not a subscription" and "Delete". All three can be taken back.
+    func remove(_ id: UUID, undo: UndoManager?) {
+        guard let plan = library.plans.first(where: { $0.id == id }) else { return }
+        removed = plan
+        change { $0.remove(id) }
+        // Not into another list: this one may have been erased since.
+        undo?.registerUndo(withTarget: self) { [era] store in MainActor.assumeIsolated { if store.era == era { store.putBack(plan) } } }
+        undo?.setActionName(Self.undoName(for: plan))
+    }
+
+    static func undoName(for plan: Plan) -> String { "Remove \(plan.name)" }
+
+    func putBack(_ plan: Plan) {
+        if removed?.id == plan.id { removed = nil }
+        change { $0.restore(plan) }
+    }
+
+    func forgetRemoved() {
+        removed = nil
     }
 
     private func save() {

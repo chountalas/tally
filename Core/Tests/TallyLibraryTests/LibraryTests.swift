@@ -239,14 +239,38 @@ struct LibraryTests {
     @Test func somethingLeftOutIsAddedOnce() throws {
         var library = Library.sample(today: today)
         let item = try #require(library.leftOut.first)
-        library.keep(item, today: today)
+        let id = library.keep(item, today: today)
         let added = try #require(library.plans.last)
+        #expect(added.id == id)
         #expect(added.name == item.name)
         library.update(added.id) { $0.edits.name = "Groceries" }
         #expect(library.leftOut.contains(item) == false)
         let count = library.plans.count
         library.keep(item, today: today)
         #expect(library.plans.count == count)
+    }
+
+    /// Undo can come long after the removal, with new charges and edits in between.
+    @Test func takingBackARemovalLosesNothingThatCameSince() throws {
+        var (library, source) = library(monthly(4, ending: Day(2026, 5, 20), "17.99", "NETFLIX.COM"))
+        library.update(library.plans[0].id) { $0.edits.notes = "Shared with Sam" }
+        let netflix = library.plans[0]
+        let spotify = Plan(name: "Spotify", amount: 12.99, currency: "USD", cadence: .monthly, nextDay: Day(2026, 6, 20), category: "Music", added: today)
+        library.add(spotify)
+        library.remove(netflix.id)
+        library.remove(spotify.id)
+        library.record(charges: [charge(Day(2026, 6, 20), "19.99", "NETFLIX.COM")] + monthly(4, ending: Day(2026, 6, 20), "12.99", "SPOTIFY USA"), from: source, today: Day(2026, 6, 30))
+
+        library.restore(netflix)
+        library.restore(spotify)
+        #expect(library.plans.count == 2)
+        #expect(library.plans.first { $0.id == spotify.id }?.detection != nil)
+        let back = try #require(library.plans.first { $0.id == netflix.id })
+        #expect(back.isListed && back.edits.notes == "Shared with Sam" && back.amount == Decimal(string: "19.99"))
+
+        library.update(netflix.id) { $0.edits.notes = "Not shared any more" }
+        library.restore(netflix)
+        #expect(library.plans.first { $0.id == netflix.id }?.edits.notes == "Not shared any more")
     }
 
     /// The sample is the first thing many people see, so it has to show the

@@ -2,12 +2,10 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-/// Where Tally looks, how each place is doing, and what it decided to leave out.
+/// Where Tally looks, and how each place is doing.
 struct SourcesView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
-    @Environment(\.dynamicTypeSize) private var textSize
-    @State private var showsAllSkipped = false
 
     var body: some View {
         let sources = store.library.sources
@@ -25,7 +23,6 @@ struct SourcesView: View {
                 FormTitle(sources.isEmpty ? "Connect a source" : "Add another")
             }
             .listRowBackground(Theme.Colors.row)
-            if store.library.leftOut.isEmpty == false { skipped }
         }
         .formStyle(.grouped)
         .grouped()
@@ -39,33 +36,6 @@ struct SourcesView: View {
             SourceLabel(title: title, icon: icon) { Text(detail).foregroundStyle(Theme.Colors.inkSoft) }
         }
         .buttonStyle(.plain)
-    }
-
-    private var skipped: some View {
-        let all = store.library.leftOut
-        let shown = showsAllSkipped || all.count <= 7 ? all : Array(all.prefix(6))
-        return Section {
-            ForEach(shown) { item in
-                let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-                layout {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(item.name).foregroundStyle(Theme.Colors.ink)
-                        Text("\(item.reason), \(item.chargeCount) charges").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
-                    }
-                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Add") { Task { await store.keep(item) } }
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(Theme.Colors.coralText)
-                        .help("It’s a subscription")
-                        .accessibilityLabel("\(item.name) is a subscription")
-                }
-            }
-            if shown.count < all.count { Button("Show all \(all.count)") { showsAllSkipped = true }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
-        } header: {
-            FormTitle("Regular spending Tally left out")
-        }
-        .listRowBackground(Theme.Colors.row)
     }
 }
 

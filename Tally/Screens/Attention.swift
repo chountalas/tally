@@ -26,6 +26,43 @@ struct NeedsAttention: View {
     }
 }
 
+/// What was just taken off the list. Sits at the bottom of the screen, so it is
+/// seen however far down the list the person is, and goes when they move on.
+struct RemovedNote: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.undoManager) private var undo
+
+    var body: some View {
+        if let plan = store.removed {
+            HStack(spacing: Theme.Spacing.row) {
+                Text("\(plan.name) is off your list.").foregroundStyle(Theme.Colors.ink)
+                Spacer(minLength: 0)
+                Button("Undo") {
+                    // Through the Edit menu's own undo when it's next there, so it isn't offered again.
+                    if undo?.undoActionName == LibraryStore.undoName(for: plan) { undo?.undo() }
+                    store.putBack(plan)
+                }
+                .buttonStyle(.tally)
+            }
+            .frame(maxWidth: Theme.Layout.contentWidth)
+            .padding(.horizontal, Theme.Layout.margin)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+            .background(Theme.Colors.ground)
+            .overlay(alignment: .top) { Theme.Colors.hairline.frame(height: 1) }
+            .transition(.opacity)
+            .task(id: plan.id) {
+                AccessibilityNotification.Announcement("\(plan.name) is off your list. There’s an Undo button at the bottom.").post()
+                try? await Task.sleep(for: .seconds(10))
+                if Task.isCancelled == false { store.forgetRemoved() }
+            }
+            // Removing the last one goes back to the start by itself. That isn't moving on.
+            .onChange(of: [navigator.planID?.uuidString, navigator.screen.id]) { if store.library.isEmpty == false { store.forgetRemoved() } }
+        }
+    }
+}
+
 struct MoreButton: View {
     let title: String
     let action: () -> Void
@@ -41,13 +78,14 @@ struct MoreButton: View {
 struct QuestionPanel: View {
     let questions: [Plan]
     @Environment(LibraryStore.self) private var store
+    @Environment(\.undoManager) private var undo
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let plan = questions.first {
-            Question(plan: plan, remaining: questions.count) { decision in
+            Question(plan: plan, remaining: questions.count) { isSubscription in
                 withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) {
-                    store.change { $0.update(plan.id) { $0.decision = decision } }
+                    if isSubscription { store.change { $0.update(plan.id) { $0.decision = .kept } } } else { store.remove(plan.id, undo: undo) }
                 }
             }
             .id(plan.id)
@@ -59,7 +97,7 @@ struct QuestionPanel: View {
 private struct Question: View {
     let plan: Plan
     let remaining: Int
-    let answer: (Plan.Decision) -> Void
+    let answer: (Bool) -> Void
     @Environment(Navigator.self) private var navigator
     @Environment(LibraryStore.self) private var store
 
@@ -111,8 +149,8 @@ private struct Question: View {
 
     private var yesOrNo: some View {
         ButtonRow {
-            Button("Yes") { answer(.kept) }.buttonStyle(.tallyMain)
-            Button("No") { answer(.dismissed) }.buttonStyle(.tally)
+            Button("Yes") { answer(true) }.buttonStyle(.tallyMain)
+            Button("No") { answer(false) }.buttonStyle(.tally)
         }
     }
 

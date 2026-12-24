@@ -9,6 +9,7 @@ struct PlanDetailView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.openURL) private var openURL
+    @Environment(\.undoManager) private var undo
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var showsAllCharges = false
     @State private var isCancelling = false
@@ -116,7 +117,7 @@ struct PlanDetailView: View {
             Button("Yes") { store.change { $0.update(plan.id) { $0.decision = .kept } } }.buttonStyle(.tallyMain)
             Button("No") {
                 navigator.planID = nil
-                store.change { $0.update(plan.id) { $0.decision = .dismissed } }
+                store.remove(plan.id, undo: undo)
             }
             .buttonStyle(.tally)
         }
@@ -150,7 +151,7 @@ struct PlanDetailView: View {
             Divider()
             Button(plan.isManual ? "Delete" : "Not a subscription", systemImage: plan.isManual ? "trash" : "xmark.circle", role: .destructive) {
                 navigator.planID = nil
-                store.change { $0.remove(plan.id) }
+                store.remove(plan.id, undo: undo)
             }
         }
         .menuIndicator(.hidden)

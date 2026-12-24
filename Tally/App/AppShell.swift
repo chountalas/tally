@@ -17,7 +17,7 @@ struct AppShell: View {
             case let .failed(reason):
                 CannotOpenView(reason: reason)
             case .ready:
-                if store.library.isEmpty { WelcomeView() } else { MainView() }
+                if store.library.isEmpty { WelcomeView().safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() } } else { MainView() }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -213,6 +213,7 @@ private struct ScreenView: View {
             case .settings: SettingsScreen()
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
         .navigationTitle(screen.title)
         #if os(macOS)
         .navigationSubtitle(store.updateStatus(at: now))
