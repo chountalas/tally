@@ -117,16 +117,20 @@ private struct CannotOpenView: View {
 private struct MainView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @FocusState private var isSearching: Bool
 
     var body: some View {
-        NavigationSplitView {
-            Sidebar()
-                .safeAreaInset(edge: .bottom, alignment: .leading) {
+        NavigationSplitView(columnVisibility: $columns) {
+            Sidebar(isSearching: $isSearching)
+                .safeAreaBar(edge: .bottom, alignment: .leading) {
                     SettingsLink { Label("Settings", systemImage: "gearshape").contentShape(.rect) }
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.Colors.inkSoft)
                         .padding(18)
                 }
+                // The list scrolls under Settings, so it needs a clear edge there.
+                .scrollEdgeEffectStyle(.hard, for: .bottom)
                 .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 360)
         } detail: {
             // Not a navigation stack: picking a row in the sidebar empties it, which would close the page that row opens.
@@ -139,6 +143,12 @@ private struct MainView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
         }
+        // Out here, so it also works while the sidebar is folded away.
+        .background { Button("Find", action: find).keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
+    }
+
+    private func find() {
+        withAnimation { columns = .all } completion: { isSearching = true }
     }
 }
 #else
