@@ -33,10 +33,11 @@ public extension Library {
 
     /// The whole list as a spreadsheet.
     func spreadsheet(on today: Day) -> String {
-        let rows = plans.filter(\.isListed).sorted { $0.name < $1.name }.map { plan in
-            [
-                plan.name, plan.category, plan.isBill ? "Bill" : "Subscription", plan.status(on: today).rawValue, plan.amount.map { "\($0)" } ?? "", plan.currency,
-                plan.cadence.title, plan.nextDay(on: today)?.dashed ?? "", plan.amount == nil ? "" : "\(plan.yearlyAmount.rounded(to: 2))", plan.edits.notes
+        let rows = plans.filter(\.isListed).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map { plan in
+            let status = plan.status(on: today)
+            return [
+                plan.name, plan.category, plan.isBill ? "Bill" : "Subscription", status.rawValue, plan.amount.map { "\($0)" } ?? "", plan.currency,
+                plan.cadence.title, plan.nextDay(on: today)?.dashed ?? "", plan.amount == nil || status == .ended ? "" : "\(plan.yearlyAmount.rounded(to: 2))", plan.edits.notes
             ]
         }
         let heading = ["Name", "Category", "Kind", "Status", "Price", "Currency", "Billed", "Next charge", "Cost per year", "Notes"]
