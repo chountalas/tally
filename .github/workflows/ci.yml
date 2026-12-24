@@ -1,9 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -43,7 +40,10 @@ jobs:
         run: xcodegen generate
 
       - name: Lint source and tests
-        run: swiftlint lint --config .swiftlint.yml Tally TallyTests --quiet
+        run: swiftlint lint --config .swiftlint.yml Core Tally TallyTests --quiet
+
+      - name: Test the detection engine
+        run: swift test --package-path Core
 
       - name: Test
         run: >-
