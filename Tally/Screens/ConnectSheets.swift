@@ -9,13 +9,17 @@ struct ConnectMailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var address: String
     @State private var password = ""
-    @State private var server = ""
+    @State private var server: String
     @State private var picked: MailProvider?
     @State private var problem: String?
     @State private var isWorking = false
+    @State private var work: Task<Void, Never>?
 
-    init(address: String) {
+    init(address: String, host: String?) {
         _address = State(initialValue: address)
+        let known = MailProvider.all.first { $0.host == host }
+        _picked = State(initialValue: known)
+        _server = State(initialValue: known == nil ? host ?? "" : "")
     }
 
     /// Work addresses often live at one of these too, so it can be picked by hand.
@@ -57,12 +61,14 @@ struct ConnectMailSheet: View {
             }
             if let problem { ProblemText(problem) }
         }
+        // Cancel means nothing is connected, even if the server answers later.
+        .onDisappear { work?.cancel() }
     }
 
     private func connect() {
         guard let provider else { return }
         (isWorking, problem) = (true, nil)
-        Task {
+        work = Task {
             do {
                 try await store.connectMail(provider, address: address, password: password)
                 navigator.go(to: .sources)
@@ -116,6 +122,7 @@ struct ConnectBankSheet: View {
     @State private var token = ""
     @State private var problem: String?
     @State private var isWorking = false
+    @State private var work: Task<Void, Never>?
 
     var body: some View {
         SheetFrame(title: "Connect your bank", action: isWorking ? "Checking…" : "Connect", isReady: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, isWorking: isWorking, perform: connect) {
@@ -136,11 +143,13 @@ struct ConnectBankSheet: View {
             Field("Setup token") { TextField("Setup token", text: $token, prompt: Text("Paste it here"), axis: .vertical).lineLimit(2...3).fieldStyle().autocorrectionDisabled() }
             if let problem { ProblemText(problem) }
         }
+        // Cancel means nothing is connected, even if the server answers later.
+        .onDisappear { work?.cancel() }
     }
 
     private func connect() {
         (isWorking, problem) = (true, nil)
-        Task {
+        work = Task {
             do {
                 try await store.connectBank(setupToken: token)
                 navigator.go(to: .sources)

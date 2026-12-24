@@ -82,7 +82,7 @@ struct CalendarScreen: View {
                     GroupLabel(title)
                     LazyVStack(spacing: 0) {
                         ForEach(entries) { entry in
-                            AgendaRow(entry: entry, isTrial: entry.isPaid == false && entry.plan.status(on: store.today) == .trial) { navigator.planID = entry.plan.id }
+                            AgendaRow(entry: entry, isTrial: entry.isPaid == false && entry.plan.status(on: entry.day) == .trial) { navigator.planID = entry.plan.id }
                             if entry.id != entries.last?.id { RowDivider(inset: 70) }
                         }
                     }
@@ -161,16 +161,10 @@ private struct DayCell: View {
             if isCompact {
                 if entries.isEmpty == false { Circle().fill(Theme.Colors.accent).frame(width: 6, height: 6).padding(.leading, 8) }
             } else {
-                HStack(spacing: -7) {
-                    ForEach(entries.prefix(3)) { item in
-                        Button { open(item.plan.id) } label: {
-                            ServiceTile(item.plan, size: 28).overlay { RoundedRectangle(cornerRadius: 28 * 0.28, style: .continuous).strokeBorder(Theme.Colors.bgCard, lineWidth: 1.5) }
-                        }
-                        .buttonStyle(.plain)
-                        .help("\(item.plan.name)\(item.amount.map { ", \($0.money(item.plan.currency))" } ?? "")")
-                        .accessibilityLabel(item.plan.name)
-                    }
-                    if entries.count > 3 { Text("+\(entries.count - 3)").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.Colors.textTertiary).padding(.leading, 11) }
+                ViewThatFits(in: .horizontal) {
+                    tiles(3)
+                    tiles(2)
+                    tiles(1)
                 }
                 .opacity(isPast ? 0.55 : 1)
             }
@@ -179,5 +173,19 @@ private struct DayCell: View {
         .padding(7)
         .frame(maxWidth: .infinity, minHeight: isCompact ? 48 : 76, alignment: .topLeading)
         .background(entries.isEmpty || isPast ? Theme.Colors.bgInset.opacity(isPast ? 0.5 : 1) : Theme.Colors.accentSoft.opacity(0.55), in: .rect(cornerRadius: 12, style: .continuous))
+    }
+
+    private func tiles(_ most: Int) -> some View {
+        HStack(spacing: -7) {
+            ForEach(entries.prefix(most)) { item in
+                Button { open(item.plan.id) } label: {
+                    ServiceTile(item.plan, size: 28).overlay { RoundedRectangle(cornerRadius: 28 * 0.28, style: .continuous).strokeBorder(Theme.Colors.bgCard, lineWidth: 1.5) }
+                }
+                .buttonStyle(.plain)
+                .help("\(item.plan.name)\(item.amount.map { ", \($0.money(item.plan.currency))" } ?? "")")
+                .accessibilityLabel(item.plan.name)
+            }
+            if entries.count > most { Text("+\(entries.count - most)").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.Colors.textTertiary).padding(.leading, 11).fixedSize() }
+        }
     }
 }

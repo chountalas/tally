@@ -40,7 +40,7 @@ struct SourcesView: View {
         VStack(alignment: .leading, spacing: 10) {
             GroupLabel(store.library.sources.isEmpty ? "Connect a source" : "Add another")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
-                AddCard(icon: "envelope.fill", title: "Email", detail: "Receipts, trials, price rises and cancellations") { navigator.sheet = .mail(nil) }
+                AddCard(icon: "envelope.fill", title: "Email", detail: "Receipts, trials, price rises and cancellations") { navigator.sheet = .mail }
                 if store.library.sources.contains(where: { $0.kind == .bank }) == false {
                     AddCard(icon: "building.columns.fill", title: "Bank", detail: "Every charge as it lands, read-only") { navigator.sheet = .bank }
                 }
@@ -123,7 +123,7 @@ private struct SourceRow: View {
 
     private func reconnect() {
         switch source.kind {
-        case let .mail(_, address): navigator.sheet = .mail(address)
+        case let .mail(host, address): navigator.sheet = .reconnectMail(host: host, address: address)
         case .bank: navigator.sheet = .bank
         case .file: navigator.isPickingFile = true
         }

@@ -34,7 +34,8 @@ struct AppShell: View {
             switch sheet {
             case .newPlan: PlanEditor(plan: nil)
             case let .editPlan(id): PlanEditor(plan: store.library.plans.first { $0.id == id })
-            case let .mail(address): ConnectMailSheet(address: address ?? "")
+            case .mail: ConnectMailSheet(address: "", host: nil)
+            case let .reconnectMail(host, address): ConnectMailSheet(address: address, host: host)
             case .bank: ConnectBankSheet()
             }
         }
@@ -227,8 +228,8 @@ private struct MainView: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        @Bindable var navigator = navigator
-        TabView(selection: $navigator.screen) {
+        // An open subscription belongs to the tab it was opened from.
+        TabView(selection: Binding { navigator.screen } set: { navigator.go(to: $0) }) {
             ForEach(Screen.allCases) { screen in
                 Tab(screen.title, systemImage: screen.icon, value: screen) {
                     NavigationStack {
@@ -320,7 +321,7 @@ struct AddMenu: View {
         #else
         Menu {
             Button("Type one in", systemImage: "square.and.pencil") { navigator.sheet = .newPlan }
-            Button("Connect email", systemImage: "envelope") { navigator.sheet = .mail(nil) }
+            Button("Connect email", systemImage: "envelope") { navigator.sheet = .mail }
             Button("Connect your bank", systemImage: "building.columns") { navigator.sheet = .bank }
             Button("Open a bank file", systemImage: "doc") { navigator.isPickingFile = true }
         } label: {
@@ -331,7 +332,7 @@ struct AddMenu: View {
 
     @ViewBuilder
     private var choices: some View {
-        AddChoice(icon: "envelope", title: "Connect email", detail: "Finds receipts and renewals") { pick { navigator.sheet = .mail(nil) } }
+        AddChoice(icon: "envelope", title: "Connect email", detail: "Finds receipts and renewals") { pick { navigator.sheet = .mail } }
         AddChoice(icon: "building.columns", title: "Connect your bank", detail: "Read-only, through SimpleFIN") { pick { navigator.sheet = .bank } }
         AddChoice(icon: "doc", title: "Open a bank file", detail: "CSV, Excel, OFX or QFX") { pick { navigator.isPickingFile = true } }
         AddChoice(icon: "square.and.pencil", title: "Type one in", detail: "For anything Tally can’t see") { pick { navigator.sheet = .newPlan } }

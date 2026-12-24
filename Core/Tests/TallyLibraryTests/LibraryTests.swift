@@ -57,9 +57,38 @@ struct LibraryTests {
         let file = Source(kind: .file, name: "old.csv", added: today)
         library.add(file)
         library.record(charges: monthly(8, ending: Day(2026, 6, 4), "17.99", "Netflix.com 866-579-7172", prefix: "file"), from: file.id, today: today)
+        let again = Source(kind: .file, name: "old.ofx", added: today)
+        library.add(again)
+        library.record(charges: monthly(8, ending: Day(2026, 6, 4), "17.99", "NETFLIX.COM", prefix: "ofx"), from: again.id, today: today)
         #expect(library.charges.count == 8)
         #expect(library.plans.count == 1)
         #expect(library.history(months: 2, today: today).map(\.total) == [Decimal(string: "17.99"), Decimal(string: "17.99")])
+    }
+
+    @Test func answersSurviveABankFeedReplacingAFile() {
+        let lines = [("17.99", "NETFLIX.COM", 3), ("42.00", "HARLOW AND FINCH", 11)]
+        func charges(prefix: String, later days: Int) -> [Charge] {
+            lines.flatMap { monthly(5, ending: Day(2026, 6, $0.2 + days), $0.0, $0.1, prefix: prefix) }
+        }
+        var (library, _) = library(charges(prefix: "file", later: 0), kind: .file)
+        for plan in library.plans { library.remove(plan.id) }
+        let bank = Source(kind: .bank, name: "Bank", added: today)
+        library.add(bank)
+        library.record(charges: charges(prefix: "feed", later: 1), from: bank.id, today: today)
+        #expect(library.plans.map(\.decision) == [.dismissed, .dismissed])
+    }
+
+    /// The bank shows $19.43 with tax; the receipt says $17.99.
+    @Test func aTaxedPaymentIsSpentOnce() {
+        var (library, source) = library(monthly(3, ending: Day(2026, 6, 3), "19.43", "NETFLIX.COM"))
+        let mail = [4, 5, 6].map { month in
+            BillingEvent(
+                id: "mail-\(month)", day: Day(2026, month, 2), kind: .charge, merchant: "Netflix", serviceID: "netflix", amount: Decimal(string: "17.99"), currency: "USD",
+                cadence: .monthly, provesRecurring: true, isSenderVerified: true, subject: "Receipt"
+            )
+        }
+        library.record(mail: mail, from: source, today: today)
+        #expect(library.history(months: 3, today: today).map(\.total) == Array(repeating: Decimal(string: "19.43"), count: 3))
     }
 
     /// These names can be sent to Claude, so none may come from an email.
@@ -98,6 +127,21 @@ struct LibraryTests {
         monthEnd.add(Plan(name: "Rent", amount: 900, currency: "USD", cadence: .monthly, nextDay: Day(2026, 1, 31), category: "Home", added: today))
         let due = monthEnd.due(from: Day(2026, 2, 1), through: Day(2026, 4, 30), today: Day(2026, 2, 1))
         #expect(due.map(\.day) == [Day(2026, 2, 28), Day(2026, 3, 31), Day(2026, 4, 30)])
+    }
+
+    /// The person knows better than Tally whether a plan goes on.
+    @Test func thePersonDecidesWhetherAPlanEnded() throws {
+        var (library, _) = library(monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH") + monthly(4, ending: Day(2026, 1, 3), "17.99", "NETFLIX.COM"))
+        let question = try #require(library.questions(on: today).first)
+        library.update(question.id) { $0.end(on: Day(2026, 6, 1)) }
+        #expect(library.plans.first { $0.id == question.id }?.isListed == true)
+
+        let netflix = try #require(library.plans.first { $0.name == "Netflix" })
+        #expect(netflix.status(on: today) == .ended)
+        library.update(netflix.id) { $0.resume() }
+        let resumed = try #require(library.plans.first { $0.id == netflix.id })
+        #expect(resumed.status(on: today) == .active)
+        #expect(resumed.nextDay(on: today) == Day(2026, 7, 3))
     }
 
     @Test func warnsWhenACancelledPlanChargesAgain() throws {
