@@ -257,6 +257,15 @@ struct DetectorTests {
         #expect(found.map(\.chargeIDs.count) == [6])
     }
 
+    @Test func aPurchaseWithItsOwnReceiptIsNotRenamedAfterItsNeighbour() {
+        let plan = monthly(3, ending: Day(2026, 6, 5), "9.99", "MSFT * E0600ABCDE MSBILL.INFO WA")
+        let purchase = monthly(3, ending: Day(2026, 6, 6), "9.99", "MSFT * E0700FGHIJ MSBILL.INFO WA")
+        let mail = receipts(plan.map(\.day), from: "microsoft-noreply@microsoft.com", "Microsoft 365", "$9.99")
+            + receipts(purchase.map(\.day), from: "microsoft-noreply@microsoft.com", "Microsoft", "$9.99")
+        let found = detect(plan + purchase, emails: mail).detections.filter { $0.name == "Microsoft 365" }
+        #expect(found.map { Set($0.chargeIDs) } == [Set(plan.map(\.id))])
+    }
+
     /// 46 services are named after everyday words.
     @Test func aShopNamedLikeAServiceLeavesItAlone() {
         let make = monthly(5, ending: Day(2026, 6, 3), "10.59", "MAKE.COM PRAHA")
