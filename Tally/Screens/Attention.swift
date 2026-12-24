@@ -2,41 +2,61 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-// MARK: - Questions
-
-/// One yes-or-no question at a time, with the rest waiting behind it.
-struct QuestionDeck: View {
+/// Everything waiting on the person: a yes-or-no question, things worth
+/// knowing, and the offer of reminders.
+struct NeedsAttention: View {
     let questions: [Plan]
-    @Environment(LibraryStore.self) private var store
-    @Environment(Navigator.self) private var navigator
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let notices: [Notice]
+    let offersReminders: Bool
+    let onAnswerReminders: () -> Void
+    @State private var showsAll = false
 
     var body: some View {
-        if let plan = questions.first {
-            QuestionCard(plan: plan, remaining: questions.count) { decision in
-                withAnimation(Theme.Animation.whenAllowed(Theme.Animation.tally(0.35), reduceMotion: reduceMotion)) {
-                    store.change { $0.update(plan.id) { $0.decision = decision } }
+        if questions.isEmpty == false || notices.isEmpty == false || offersReminders {
+            PageSection(title: "Worth a look") {
+                VStack(alignment: .leading, spacing: 6) {
+                    QuestionPanel(questions: questions).padding(.vertical, 4)
+                    let shown = showsAll || notices.count <= 4 ? notices : Array(notices.prefix(3))
+                    Rows(items: shown, inset: NoticeRow.inset) { NoticeRow(notice: $0) }
+                    if shown.count < notices.count { MoreButton(title: "Show all \(notices.count)") { showsAll = true } }
+                    if offersReminders { ReminderOffer(onAnswer: onAnswerReminders) }
                 }
             }
-            .id(plan.id)
-            .transition(.asymmetric(insertion: .scale(scale: 0.97).combined(with: .opacity), removal: .move(edge: .trailing).combined(with: .opacity)))
-            .background(alignment: .bottom) {
-                // The edges of the cards underneath.
-                ForEach(1..<min(questions.count, 3), id: \.self) { depth in
-                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                        .fill(Theme.Colors.bgCard)
-                        .strokeBorder(Theme.Colors.accent.opacity(0.18), lineWidth: 1)
-                        .padding(.horizontal, CGFloat(depth) * 12)
-                        .offset(y: CGFloat(depth) * 7)
-                        .zIndex(-Double(depth))
-                }
-            }
-            .padding(.bottom, questions.count > 1 ? 12 : 0)
         }
     }
 }
 
-private struct QuestionCard: View {
+struct MoreButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(title, action: action).buttonStyle(.plain).foregroundStyle(Theme.Colors.coralText).padding(.vertical, 6).contentShape(.rect)
+    }
+}
+
+// MARK: - Questions
+
+/// One yes-or-no question at a time.
+struct QuestionPanel: View {
+    let questions: [Plan]
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if let plan = questions.first {
+            Question(plan: plan, remaining: questions.count) { decision in
+                withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) {
+                    store.change { $0.update(plan.id) { $0.decision = decision } }
+                }
+            }
+            .id(plan.id)
+            .transition(.opacity)
+        }
+    }
+}
+
+private struct Question: View {
     let plan: Plan
     let remaining: Int
     let answer: (Plan.Decision) -> Void
@@ -50,26 +70,23 @@ private struct QuestionCard: View {
                 Spacer(minLength: 12)
                 buttons
             }
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 question
                 buttons
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Theme.Colors.bgCard, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.Colors.accent.opacity(0.4), lineWidth: 1) }
-        .shadow(color: Theme.Colors.accent.opacity(0.12), radius: 18, y: 10)
+        .padding(Theme.Spacing.panel)
+        .background(Theme.Colors.panel, in: .rect(cornerRadius: Theme.Radius.panel, style: .continuous))
     }
 
     private var question: some View {
         Button { navigator.planID = plan.id } label: {
-            HStack(spacing: 14) {
-                ServiceTile(plan, size: 48)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Is \(plan.name) a subscription?").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-                    Text(detail).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                ServiceIcon(plan, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Is \(plan.name) a subscription?").font(.headline).foregroundStyle(Theme.Colors.ink)
+                    Text(detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.leading)
             }
@@ -81,11 +98,9 @@ private struct QuestionCard: View {
 
     private var buttons: some View {
         HStack(spacing: 8) {
-            if remaining > 1 {
-                Text("\(remaining) to go").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.Colors.textTertiary).padding(.trailing, 4)
-            }
-            TallyActionButton(title: "No") { answer(.dismissed) }
-            TallyActionButton(title: "Yes", kind: .primary) { answer(.kept) }
+            Button("Yes") { answer(.kept) }.buttonStyle(.tallyMain)
+            Button("No") { answer(.dismissed) }.buttonStyle(.tally)
+            if remaining > 1 { Text("\(remaining - 1) more after this").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).padding(.leading, 4) }
         }
         .fixedSize()
     }
@@ -93,91 +108,61 @@ private struct QuestionCard: View {
     private var detail: String {
         guard let detection = plan.detection else { return "" }
         let count = detection.chargeIDs.count
-        let price = plan.amount.map { $0.money(plan.currency) }
-        let rhythm = "\(price.map { "\($0) " } ?? "")\(plan.cadence.each)"
-        return count > 1 ? "\(rhythm), \(count) times so far. Last on \(detection.lastDay.label(relativeTo: store.today))."
-            : "\(rhythm). Last on \(detection.lastDay.label(relativeTo: store.today))."
+        let rhythm = "\(plan.amount.map { "\($0.money(plan.currency)) " } ?? "")\(plan.cadence.each)"
+        let last = detection.lastDay.label(relativeTo: store.today)
+        return count > 1 ? "\(rhythm), \(count) times so far. Last on \(last)." : "\(rhythm). Last on \(last)."
     }
 }
 
-// MARK: - Heads-ups
-
-struct NoticeList: View {
-    let notices: [Notice]
-    @State private var showsAll = false
-
-    var body: some View {
-        if notices.isEmpty == false {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionHead("Worth a look") {
-                    if notices.count > 3 { LinkButton(title: showsAll ? "Show fewer" : "Show all \(notices.count)", systemImage: showsAll ? "chevron.up" : "chevron.down") { showsAll.toggle() } }
-                }
-                VStack(spacing: 0) {
-                    let shown = showsAll ? notices : Array(notices.prefix(3))
-                    ForEach(shown) { notice in
-                        NoticeRow(notice: notice)
-                        if notice.id != shown.last?.id { RowDivider(inset: 66) }
-                    }
-                }
-                .listCard()
-            }
-        }
-    }
-}
+// MARK: - Notices
 
 struct NoticeRow: View {
     let notice: Notice
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovered = false
+
+    static let inset: CGFloat = 36
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Button { navigator.planID = notice.planID } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: notice.kind.icon)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(notice.kind.tint)
-                        .frame(width: 34, height: 34)
-                        .background(notice.kind.tint.opacity(0.14), in: .circle)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Image(systemName: notice.kind.icon).foregroundStyle(notice.kind.tint).frame(minWidth: 24, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(notice.title).font(.system(size: 14.5, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-                        Text(notice.detail).font(.system(size: 13)).foregroundStyle(Theme.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(notice.title).font(.body.weight(.medium)).foregroundStyle(Theme.Colors.ink)
+                        Text(notice.detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }
-                .contentShape(.rect)
+                .padding(.vertical, 10)
             }
-            .buttonStyle(.plain)
-            Button {
+            .buttonStyle(.row)
+            Button("Hide this", systemImage: "xmark") {
                 withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) { store.change { _ = $0.hiddenNotices.insert(notice.id) } }
-            } label: {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.Colors.textTertiary)
-                    .frame(width: 26, height: 26).contentShape(.rect)
             }
+            .labelStyle(.iconOnly)
+            .imageScale(.small)
             .buttonStyle(.plain)
+            .foregroundStyle(Theme.Colors.inkFaint)
+            .frame(minWidth: 28, minHeight: 28, alignment: .trailing)
+            .contentShape(.rect)
             .help("Hide this")
-            .accessibilityLabel("Hide this")
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-        .background(isHovered ? Theme.Colors.accent.opacity(0.04) : .clear)
-        .onHover { isHovered = $0 }
     }
 }
 
 private extension Notice.Kind {
     var icon: String {
         switch self {
-        case .chargedAfterCancelling: "exclamationmark.triangle.fill"
+        case .chargedAfterCancelling: "exclamationmark.triangle"
         case .trialEnding: "hourglass"
         case .paymentFailed: "creditcard.trianglebadge.exclamationmark"
         case .priceRise: "arrow.up.right"
         case .doubled: "square.on.square"
-        case .yearlyRenewal: "calendar.badge.clock"
+        case .yearlyRenewal: "calendar"
         }
     }
 
@@ -185,7 +170,54 @@ private extension Notice.Kind {
         switch self {
         case .chargedAfterCancelling, .paymentFailed: Theme.Colors.destructive
         case .trialEnding, .priceRise: Theme.Colors.warning
-        case .doubled, .yearlyRenewal: Theme.Colors.quietBlue
+        case .doubled, .yearlyRenewal: Theme.Colors.inkSoft
+        }
+    }
+}
+
+// MARK: - Reminders
+
+/// Asks before the system does, so its question comes as no surprise.
+private struct ReminderOffer: View {
+    let onAnswer: () -> Void
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                offer
+                Spacer(minLength: 8)
+                buttons
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                offer
+                buttons.padding(.leading, NoticeRow.inset)
+            }
+        }
+        .padding(.vertical, 10)
+    }
+
+    private var offer: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: "bell").foregroundStyle(Theme.Colors.inkSoft).frame(width: 24)
+            Text("Want a reminder two days before each charge?").foregroundStyle(Theme.Colors.ink).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            Button("Remind me") { answer(true) }
+            Button("Not now") { answer(false) }
+        }
+        .buttonStyle(.tally)
+        .fixedSize()
+    }
+
+    private func answer(_ wantsReminders: Bool) {
+        onAnswer()
+        Task {
+            let isAllowed = wantsReminders ? await Reminders.askPermission() : false
+            store.change { $0.settings.reminderDays = isAllowed ? $0.settings.reminderDays : nil }
         }
     }
 }
