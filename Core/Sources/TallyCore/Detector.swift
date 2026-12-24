@@ -51,10 +51,11 @@ public struct Detector: Sendable {
         today: Day = .today()
     ) -> DetectionResult {
         let outgoing = charges.filter { $0.amount > 0 }
-        // A date in the future would let one email outrank everything real, and
-        // two connected mailboxes can hold the same message.
-        var seen: Set<String> = []
-        let emails = emails.filter { $0.day <= today.adding(days: 1) && seen.insert($0.id).inserted }
+        // Two connected mailboxes can hold the same message, and only one of
+        // them may be able to vouch for its sender.
+        let copies = Dictionary(emails.map { ($0.id, $0) }) { $0.isSenderVerified ? $0 : $1 }
+        // A date in the future would let one email outrank everything real.
+        let emails = copies.values.filter { $0.day <= today.adding(days: 1) }.sorted { ($0.day, $0.id) < ($1.day, $1.id) }
         let groups = Grouper(catalog: catalog).groups(charges: outgoing, emails: emails)
         let coverage = Dictionary(charges.map { ($0.account, $0.day) }, uniquingKeysWith: max)
         var result = DetectionResult(detections: [], skipped: [])
