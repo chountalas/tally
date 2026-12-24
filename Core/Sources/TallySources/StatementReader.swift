@@ -70,9 +70,10 @@ public enum StatementReader {
         var found: [(row: [String], day: Day, amount: Decimal, isSigned: Bool)] = []
         for row in body {
             guard let day = order.day(from: cell(row, layout.date)), let money = layout.money(in: row, style: amounts) else {
-                // Totals have no date, and blank amounts are money coming in. Neither is a loss.
+                // Totals have no date, and blank amounts are money coming in.
+                // Neither is a loss, but a date that makes no sense is.
                 let hasAmount = layout.amountColumns.contains { cell(row, $0).isEmpty == false }
-                if hasAmount, order.day(from: cell(row, layout.date)) != nil { statement.unreadable += 1 }
+                if hasAmount, cell(row, layout.date).contains(where: \.isNumber) { statement.unreadable += 1 }
                 continue
             }
             found.append((row, day, money.amount, money.isSigned))
