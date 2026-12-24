@@ -35,12 +35,12 @@ struct CalendarScreen: View {
     }
 
     private func summary(of entries: [CalendarEntry]) -> String {
-        let currency = store.overview.currency
-        func total(paid: Bool) -> Decimal { entries.filter { $0.isPaid == paid && $0.plan.currency == currency }.reduce(0) { $0 + ($1.amount ?? 0) } }
-        let (paid, due) = (total(paid: true), total(paid: false))
-        if offset > 0 { return due == 0 ? "Nothing due" : "\(due.money(currency)) due" }
-        if offset < 0 { return paid == 0 ? "Nothing charged" : "\(paid.money(currency)) paid" }
-        return "\(paid.money(currency)) paid, \(due.money(currency)) still to come"
+        func total(paid: Bool) -> String {
+            Dictionary(entries.filter { $0.isPaid == paid }.map { ($0.plan.currency, $0.amount ?? 0) }, uniquingKeysWith: +).sum(mainly: store.overview.currency)
+        }
+        if offset > 0 { return entries.isEmpty ? "Nothing due" : "\(total(paid: false)) due" }
+        if offset < 0 { return entries.isEmpty ? "Nothing charged" : "\(total(paid: true)) paid" }
+        return "\(total(paid: true)) paid, \(total(paid: false)) still to come"
     }
 
     // MARK: Month
