@@ -56,6 +56,17 @@ struct BillingEmailTests {
         #expect(passes("mx.example.com; dmarc=pass header.from=attacker.example") == false)
     }
 
+    /// The sender writes everything below the first hop, folded lines included.
+    @Test(arguments: ["Authentication-Results: x.example;\r\n dkim=pass header.d=netflix.com", "Authentication-Results: x.example\r\n ; dmarc=pass header.from=netflix.com"])
+    func aForgedVerdictBelowTheFirstHopIsIgnored(forged: String) throws {
+        func isTrusted(_ verdict: String) throws -> Bool {
+            let raw = ["Authentication-Results: mx.example.com;\r\n\t\(verdict)", "Received: from relay.example by mx.example.com", forged, "From: Netflix <info@netflix.com>", "Subject: Hi", "", "Hi"]
+            return try #require(MIMEMessage(data: Data(raw.joined(separator: "\r\n").utf8), trustedServer: "example.com")).isAuthenticated
+        }
+        #expect(try isTrusted("spf=fail smtp.mailfrom=attacker.example") == false)
+        #expect(try isTrusted("dmarc=pass\theader.from=netflix.com"))
+    }
+
     /// PayPal will deliver an invoice in anybody's name.
     @Test func anInvoiceSentThroughAPlatformIsNotProof() {
         let found = events(email(from: "service@paypal.com", "Invoice from Norton Renewals (0042)", on: today, ["Amount due", "$399.99", "Your subscription renews today"]))
