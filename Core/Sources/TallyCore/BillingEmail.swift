@@ -207,7 +207,7 @@ public struct BillingEmailParser: Sendable {
         guard let stated = subject.firstMatch(of: trialState) ?? text.firstMatch(of: trialState), stated.output.firstMatch(of: /(?:ended|expired|is over)$/) != nil else { return nil }
         let isPaid = text.matches(of: planStart).contains {
             let (upTo, rest) = sentence(around: $0.range, in: text)
-            guard upTo.firstMatch(of: /\b(?:if|unless|not|never|would|free(?! trial)|upgrad(?:e|es|ing)|subscribe|reactivate|choose|(?:once|when|until) you(?:'\w+)?|(?:once|after) (?:you(?:'\w+)? )?upgraded)\b|n't\b/) == nil else { return false }
+            guard upTo.firstMatch(of: /\b(?:if|unless|not|never|would|free(?! trial)|upgrad(?:e|es|ing)|subscribe|reactivate|choose|(?:once|when|until) you(?:'\w+)?|(?:once|after) (?:you(?:'\w+| have)? )?upgraded)\b|n't\b/) == nil else { return false }
             // "You will be charged $11.99 if you upgrade" is an offer.
             return $0.output.firstMatch(of: /^be |\b(?:starts|begins)\b/) == nil || rest.firstMatch(of: /\b(?:if|unless|upgrade|subscribe|(?:once|when|until|after) you(?:'\w+)?)\b/) == nil
         }
@@ -232,7 +232,9 @@ public struct BillingEmailParser: Sendable {
     /// "After your payment failed, your plan has been cancelled" is a real one.
     private static func saysPlanEnded(_ sentence: String) -> Bool {
         if sentence.contains("cancel") {
-            return sentence.firstMatch(of: cancelWarning) == nil && sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|\b(?:if|once|when|after|until) your (?:\w+ ){0,4}(?:subscription|membership|plan)\b[^,]* cancel|\bbefore your (?:\w+ ){0,4}(?:subscription|membership|plan) (?:is|gets|will) |cancell?ation (?:policy|policies|terms|fee)/) == nil
+            // "Despite your efforts to avoid cancellation, your plan has been canceled."
+            let isWarning = sentence.firstMatch(of: cancelWarning) != nil && sentence.firstMatch(of: /\b(?:has|have|was) (?:\w+ ){0,2}cancell?ed$/) == nil
+            return isWarning == false && sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|\b(?:if|once|when|after|until) your (?:\w+ ){0,4}(?:subscription|membership|plan)\b[^,]* cancel|\bbefore your (?:\w+ ){0,4}(?:subscription|membership|plan) (?:is|gets|will) |cancell?ation (?:policy|policies|terms|fee)/) == nil
         }
         guard sentence.firstMatch(of: /expir|\bend(?:s|ed)?\b/) != nil else { return true }
         // What runs out has to be the plan, not the card for it or its trial.
