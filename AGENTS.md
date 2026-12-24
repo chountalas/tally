@@ -36,17 +36,20 @@ Warm, coral and soft, built like a real Mac and iPhone app. Do not go back to th
 
 ### What makes it Tally
 
-- Tally counts, so counts are drawn in tally strokes: the next month on Home (`MonthStrip`), times paid on a subscription's page (`TallyMarks`), charges per day on a phone's calendar, and the app icon. Strokes always stand for a number. Never use them as decoration.
+- Tally counts, so counts are drawn in tally strokes: the next month on Home (`MonthStrip`), times paid on a subscription's page (`TallyMarks`), charges per day on a phone’s calendar, the past twelve months above it (`YearStrip`), and the app icon. Strokes always stand for a number. Never use them as decoration.
 - A service looks like its own app icon (`ServiceIcon`): white or black logo on its real colour. A business Tally doesn't know gets a plain tile with its first letter.
 - Coral (`coral`) is for strokes, today, and the one main action on a screen. Text and icons use the darker `coralText`. On top of coral goes `onCoral`, never white text.
 
 ### Structure
 
 - Mac: system sidebar, toolbar and title bar, and a real Settings window. iPhone: system tab bar and navigation bar. Don't draw replacements for these.
-- Home, Subscriptions, a subscription and Calendar sit straight on `ground` in a `Page`, grouped by space, a `PageSection` title and hairlines (`Rows`). No cards.
-- Settings, Sources and every sheet are grouped `Form`s in the `grouped()` look: white rows on `blush` on a phone, the system's own rows on `ground` on a Mac. Sheets use `SheetFrame`.
+- One main screen holds the list: on a phone Home is the total, what needs an answer and every subscription; on a Mac the list is the sidebar and the rest of the window shows Home, Calendar or the picked subscription. Don't bring back a separate Subscriptions or Sources screen.
+- Home, a subscription and Calendar sit straight on `ground` in a `Page`, grouped by space, a `PageSection` title and hairlines (`Rows`). No cards.
+- Settings, which holds the connected sources, and every sheet are grouped `Form`s in the `grouped()` look: white rows on `blush` on a phone, the system's own rows on `ground` on a Mac. Sheets use `SheetFrame`.
 - The one filled panel is a question waiting for a yes or no.
-- Home order: total, next month in strokes, what needs an answer, coming up, past year, categories.
+- Home order: total, next month in strokes, "Worth a look" (a source that stopped, one question, notices, at most one offer), then the list on a phone.
+- Say each thing once, in the place it can be acted on. A source is mentioned on Home only while it is read for the first time, when it needs the person, or as the one offer to connect an email.
+- What a person can do to a subscription is a visible button on its page or in Edit. The right-click menu only repeats those. Removing one never asks first; it offers Undo for ten seconds (`RemovedNote`).
 - Prices are said in a sentence ("$19.99 a month", "Renews Jan 3, in 10 days. That's $240 a year."), not in a row of stat tiles.
 - Status is coloured text next to what it is about, not a badge.
 

@@ -41,13 +41,13 @@ struct WelcomeView: View {
                 way("Look around with made-up data") { store.showSample() }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Everything stays on this device. Tally has no server and no account.")
+                Text("No account and no server. Your list stays on this device.")
                 if hasOldList {
-                    Text("This version starts fresh. It doesn’t bring over the list from your old one.")
+                    Text("The list from your old version of Tally wasn’t brought over.")
                     Button("Delete the old list") { isErasing = true }
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.Colors.coralText)
-                        .confirmationDialog("Delete the list from your old version of Tally?", isPresented: $isErasing, titleVisibility: .visible) {
+                        .confirmationDialog("Delete the old list?", isPresented: $isErasing, titleVisibility: .visible) {
                             Button("Delete", role: .destructive, action: eraseOldList)
                         } message: {
                             Text("This can’t be undone.")

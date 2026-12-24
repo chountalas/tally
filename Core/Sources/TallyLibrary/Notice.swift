@@ -34,27 +34,27 @@ public extension Library {
 
         if let charge = chargeAfterEnd(of: plan, today: today) {
             add(.chargedAfterCancelling, charge.day, "\(plan.name) charged you after you cancelled",
-                "It took \(charge.price ?? "money") on \(charge.day.label(relativeTo: today)). Ask them for a refund, or check that the cancellation went through.")
+                "\(charge.price ?? "Money") went out on \(charge.day.label(relativeTo: today)). Check that the cancellation went through, and ask for a refund.")
         }
         guard status == .active || status == .trial, let next = plan.nextDay(on: today) else { return result }
 
         if status == .trial, next - today <= 14 {
             add(.trialEnding, next, "Your \(plan.name) trial ends \(next.phrase(relativeTo: today))",
-                plan.amount.map { "After that it costs \(money($0, plan)) \(plan.cadence.each). Cancel before then if you don’t want it." }
-                    ?? "Cancel before then if you don’t want to be charged.")
+                plan.amount.map { "After that it’s \(money($0, plan)) \(plan.cadence.each)." }
+                    ?? "After that it starts charging.")
         }
         if let failed = failedPayment(for: plan), today - failed <= 14 {
-            add(.paymentFailed, failed, "\(plan.name) couldn’t take your payment", "They emailed you \(failed.phrase(relativeTo: today)). Update your card, or let it lapse if you’re done with it.")
+            add(.paymentFailed, failed, "\(plan.name) couldn’t take your payment", "They emailed you \(failed.phrase(relativeTo: today)).")
         }
         if let change = plan.detection?.priceChange, change.new > change.old, today - change.day <= 45, plan.isBill == false {
             let extra = plan.cadence.yearlyAmount(of: change.new - change.old)
             let isComing = change.day > today
             add(.priceRise, change.day, "\(plan.name) \(isComing ? "is going up" : "went up") \(money(change.new - change.old, plan)) \(plan.cadence.each)",
-                "From \(money(change.old, plan)) to \(money(change.new, plan)) on \(change.day.label(relativeTo: today)). That’s \(money(extra, plan)) more a year.")
+                "From \(money(change.old, plan)) to \(money(change.new, plan)) on \(change.day.label(relativeTo: today)). \(money(extra, plan)) more a year.")
         }
         if plan.cadence == .annual, status == .active, (0...30).contains(next - today), plan.isBill == false {
             add(.yearlyRenewal, next, "\(plan.name) renews for a year \(next.phrase(relativeTo: today))",
-                "\(plan.amount.map { "It will charge \(money($0, plan))." } ?? "It will charge you for the whole year.") Cancel before then if you don’t use it any more.")
+                plan.amount.map { "It will charge \(money($0, plan))." } ?? "It will charge for the whole year.")
         }
         return result
     }
@@ -81,7 +81,7 @@ public extension Library {
             return Notice(
                 id: "doubled-\(first.serviceID ?? "")-\(same.count)", kind: .doubled, planID: first.id,
                 title: "You pay for \(first.name) \(same.count == 2 ? "twice" : "\(same.count) times")",
-                detail: "Together they cost \(money(total, first)) a month. That’s fine if you mean to have \(same.count) plans."
+                detail: "Together they cost \(money(total, first)) a month."
             )
         }
     }
