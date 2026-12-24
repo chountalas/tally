@@ -239,9 +239,7 @@ private struct MainView: View {
                                     ToolbarItem(placement: .primaryAction) { AddMenu() }
                                 }
                             }
-                            .navigationDestination(item: planBinding(on: screen)) { id in
-                                if let plan = store.library.plans.first(where: { $0.id == id }) { PlanDetailView(plan: plan) }
-                            }
+                            .navigationDestination(item: planBinding(on: screen)) { PlanPage(id: $0) }
                     }
                 }
                 .badge(screen == .home ? store.overview.questions.count : 0)
@@ -252,6 +250,16 @@ private struct MainView: View {
     /// Only the visible tab may push the plan.
     private func planBinding(on screen: Screen) -> Binding<UUID?> {
         Binding { navigator.screen == screen ? navigator.planID : nil } set: { navigator.planID = $0 }
+    }
+}
+
+/// Looks the plan up itself. A pushed page isn't rebuilt when the list changes.
+private struct PlanPage: View {
+    let id: UUID
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        if let plan = store.library.plans.first(where: { $0.id == id }) { PlanDetailView(plan: plan) }
     }
 }
 #endif
