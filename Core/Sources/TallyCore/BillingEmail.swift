@@ -203,7 +203,8 @@ public struct BillingEmailParser: Sendable {
 
     private func merchant(message: MIMEMessage, subject: String, lines: [String], domain: String) -> (name: String, service: Service?) {
         let isPlatform = Self.isPlatform(domain)
-        let sender = isPlatform ? nil : catalog.service(domain: domain)
+        // "Insurance" covers many insurers, so it names none of them.
+        let sender = isPlatform ? nil : catalog.service(domain: domain).flatMap { $0.isGeneric ? nil : $0 }
         if let sender, sender.kind != .mixed { return (sender.name, sender) }
         // Google, Microsoft and Amazon bill for many products from one address.
         if Self.isMultiProduct(domain), let service = resolved(subject).service {
