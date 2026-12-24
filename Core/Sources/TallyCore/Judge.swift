@@ -171,7 +171,7 @@ struct Judge {
         // Without one hint of what the business is, ask.
         if verdict == .subscription, hasIdentity == false { verdict = .unsure }
         // A catalog row for "gyms" can't tell a membership from drop-in classes.
-        let isMembership = saysRecurring(pattern) || proof.isEmpty == false || pattern.cadence.months != nil && pattern.purity >= 0.8 && pattern.charges.count >= 4
+        let isMembership = saysRecurring(pattern) || proof.isEmpty == false || pattern.cadence.months != nil && pattern.charges.count >= 3 && max(pattern.purity, pattern.regularity) >= 0.95
         if verdict == .subscription, group.service?.isGeneric == true, isMembership == false { verdict = .unsure }
         if verdict == .subscription, isHearsay { verdict = .unsure }
 
