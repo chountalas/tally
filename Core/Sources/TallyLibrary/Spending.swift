@@ -22,14 +22,6 @@ public extension Library {
         public let total: Decimal
     }
 
-    struct Share: Identifiable, Sendable, Equatable {
-        public var id: String { category }
-        public let category: String
-        public let monthly: Decimal
-        /// The subscriptions in it, dearest first.
-        public let names: [String]
-    }
-
     func questions(on today: Day) -> [Plan] {
         plans.filter { $0.isQuestion(on: today) }.sorted { ($0.detection?.confidence ?? 0) > ($1.detection?.confidence ?? 0) }
     }
@@ -75,13 +67,13 @@ public extension Library {
         }.sorted { ($0.day, $0.plan.name) < ($1.day, $1.plan.name) }
     }
 
-    /// What subscriptions cost in each of the last `count` months.
+    /// What was paid in each of the last `count` months, bills included, in the main currency.
     func history(months count: Int, today: Day) -> [Month] {
         let currency = mainCurrency
         let parts = today.components
         let current = Day(parts.year, parts.month, 1)
         var totals: [Int: Decimal] = [:]
-        for payment in payments(from: current.adding(months: 1 - count), through: today) where payment.plan.isBill == false && payment.plan.currency == currency {
+        for payment in payments(from: current.adding(months: 1 - count), through: today) where payment.plan.currency == currency {
             let parts = payment.day.components
             totals[Day(parts.year, parts.month, 1).number, default: 0] += payment.amount
         }
@@ -89,17 +81,6 @@ public extension Library {
             let start = current.adding(months: -offset)
             return Month(start: start, total: totals[start.number] ?? 0)
         }
-    }
-
-    func categories(on today: Day) -> [Share] {
-        let currency = mainCurrency
-        let running = plans.filter { $0.isRunning(on: today) && $0.isBill == false && $0.currency == currency }
-        return Dictionary(grouping: running, by: \.category)
-            .map { category, plans in
-                let dearest = plans.sorted { ($0.monthlyAmount, $1.name) > ($1.monthlyAmount, $0.name) }
-                return Share(category: category, monthly: plans.reduce(0) { $0 + $1.monthlyAmount }, names: dearest.map(\.name))
-            }
-            .sorted { ($0.monthly, $1.category) > ($1.monthly, $0.category) }
     }
 
     /// The bank lines and emails behind one plan, newest first.

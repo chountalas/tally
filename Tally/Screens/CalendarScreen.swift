@@ -2,7 +2,8 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-/// Each month's charges: what was paid, and what is still to come.
+/// Each month's charges, what was paid and what is still to come, with the past
+/// year above to pick a month from.
 struct CalendarScreen: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -16,12 +17,16 @@ struct CalendarScreen: View {
     }
 
     var body: some View {
+        @Bindable var navigator = navigator
+        let history = store.overview.history
         let end = start.adding(months: 1).adding(days: -1)
         let entries = store.library.payments(from: start, through: min(end, store.today)).map(CalendarEntry.init)
             + store.library.due(from: start, through: end, today: store.today).map(CalendarEntry.init)
         Page {
             VStack(alignment: .leading, spacing: 20) {
                 heading(entries)
+                // One month is no comparison.
+                if history.count(where: { $0.total > 0 }) > 1 { YearStrip(months: history, currency: store.overview.currency, offset: $navigator.month) }
                 MonthGrid(start: start, days: end.components.day, entries: entries, today: store.today) { navigator.planID = $0 }
             }
             agenda(entries)
@@ -41,7 +46,7 @@ struct CalendarScreen: View {
                 if offset != 0 { Button("Today") { navigator.month = 0 }.foregroundStyle(Theme.Colors.coralText) }
             }
             HStack(alignment: .firstTextBaseline, spacing: isLarge ? 16 : 4) {
-                step("Previous month", icon: "chevron.left", by: -1).disabled(offset <= -12)
+                step("Previous month", icon: "chevron.left", by: -1).disabled(offset <= -11)
                 step("Next month", icon: "chevron.right", by: 1).disabled(offset >= 24)
                 if offset != 0, isLarge { Button("Today") { navigator.month = 0 }.foregroundStyle(Theme.Colors.coralText) }
             }
@@ -152,46 +157,94 @@ private struct DayCell: View {
     @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
-        let isToday = day == today
-        VStack(spacing: 4) {
-            Text("\(day.components.day)")
-                .font(.callout.weight(isToday ? .semibold : .regular)).monospacedDigit()
-                .foregroundStyle(isToday ? Theme.Colors.onCoral : day < today ? Theme.Colors.inkFaint : Theme.Colors.ink)
-                .frame(minWidth: 26, minHeight: 26)
-                .background { if isToday { Circle().fill(Theme.Colors.coral).aspectRatio(contentMode: .fill) } }
+        Group {
             if width == .compact {
-                // A stroke for each charge, or the number once a group of five is full.
-                let paid = entries.allSatisfy(\.isPaid)
-                Group {
-                    if entries.count > 5 {
-                        Text("\(entries.count)").font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(paid ? Theme.Colors.inkFaint : Theme.Colors.coralText).fixedSize()
-                    } else {
-                        TallyGroup(count: entries.count)
-                            .stroke(paid ? Theme.Colors.inkFaint : Theme.Colors.coral, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                            .offset(x: entries.isEmpty ? 0 : 7 - CGFloat(min(entries.count, 4)) * 2)
-                            .frame(width: 18, height: 14)
-                    }
-                }
-                .accessibilityElement()
-                .accessibilityLabel(entries.map(\.plan.name).formatted(.list(type: .and)))
-                .accessibilityHidden(entries.isEmpty)
+                // The strokes are too thin to press, so the whole day is.
+                if entries.isEmpty { compact } else { Opener(entries: entries, open: open) { compact } }
             } else {
-                let shown = entries.count > 3 ? 2 : 3
-                HStack(spacing: -5) {
-                    ForEach(entries.prefix(shown)) { item in
-                        Button { open(item.plan.id) } label: {
-                            ServiceIcon(item.plan, size: 26).padding(1.5).background(Theme.Colors.ground, in: .rect(cornerRadius: 8, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .opacity(item.isPaid ? 0.5 : 1)
-                        .help("\(item.plan.name)\(item.amount.map { ", \($0.money(item.plan.currency))" } ?? "")")
-                        .accessibilityLabel(item.plan.name)
-                    }
-                    if entries.count > shown { Text("+\(entries.count - shown)").font(.caption).foregroundStyle(Theme.Colors.inkSoft).padding(.leading, 9).fixedSize() }
+                VStack(spacing: 4) {
+                    number
+                    icons
                 }
-                .frame(height: 30)
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var number: some View {
+        let isToday = day == today
+        return Text("\(day.components.day)")
+            .font(.callout.weight(isToday ? .semibold : .regular)).monospacedDigit()
+            .foregroundStyle(isToday ? Theme.Colors.onCoral : day < today ? Theme.Colors.inkFaint : Theme.Colors.ink)
+            .frame(minWidth: 26, minHeight: 26)
+            .background { if isToday { Circle().fill(Theme.Colors.coral).aspectRatio(contentMode: .fill) } }
+    }
+
+    /// A stroke for each charge, or the number once a group of five is full.
+    private var compact: some View {
+        let paid = entries.allSatisfy(\.isPaid)
+        return VStack(spacing: 4) {
+            number
+            Group {
+                if entries.count > 5 {
+                    Text("\(entries.count)").font(.system(.footnote, design: .rounded, weight: .bold)).foregroundStyle(paid ? Theme.Colors.inkFaint : Theme.Colors.coralText).fixedSize()
+                } else {
+                    TallyGroup(count: entries.count)
+                        .stroke(paid ? Theme.Colors.inkFaint : Theme.Colors.coral, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .offset(x: entries.isEmpty ? 0 : 7 - CGFloat(min(entries.count, 4)) * 2)
+                        .frame(width: 18, height: 14)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(.rect)
+    }
+
+    private var icons: some View {
+        let shown = entries.count > 3 ? 2 : 3
+        return HStack(spacing: -5) {
+            ForEach(entries.prefix(shown)) { item in
+                Opener(entries: [item], open: open) {
+                    ServiceIcon(item.plan, size: 26).padding(1.5).background(Theme.Colors.ground, in: .rect(cornerRadius: 8, style: .continuous))
+                }
+                .opacity(item.isPaid ? 0.5 : 1)
+            }
+            if entries.count > shown {
+                Opener(entries: Array(entries.dropFirst(shown)), open: open) {
+                    Text("+\(entries.count - shown)").font(.caption).foregroundStyle(Theme.Colors.inkSoft).padding(.leading, 9).fixedSize()
+                }
+            }
+        }
+        .frame(height: 30)
+    }
+}
+
+/// Opens the subscription, or asks which one when there are several.
+private struct Opener<Content: View>: View {
+    let entries: [CalendarEntry]
+    let open: (UUID) -> Void
+    @ViewBuilder let label: Content
+
+    var body: some View {
+        Group {
+            if entries.count == 1 {
+                Button { open(entries[0].plan.id) } label: { label }
+            } else {
+                Menu {
+                    ForEach(entries) { item in Button(describe(item)) { open(item.plan.id) } }
+                } label: {
+                    label
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(entries.map(describe).joined(separator: "\n"))
+        .accessibilityLabel(entries.map(describe).joined(separator: ", "))
+    }
+
+    private func describe(_ item: CalendarEntry) -> String {
+        [item.plan.name, item.amount?.money(item.plan.currency)].compactMap(\.self).joined(separator: ", ")
     }
 }

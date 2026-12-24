@@ -54,8 +54,6 @@ struct HomeView: View {
             #if os(iOS)
             PlanSections(search: "")
             #endif
-            if overview.history.contains(where: { $0.total > 0 }) { PastYear(months: overview.history, currency: overview.currency, leavesOutBills: overview.billCount > 0) }
-            if overview.categories.isEmpty == false { Categories(shares: overview.categories, currency: overview.currency) }
         }
     }
 }

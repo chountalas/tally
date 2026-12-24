@@ -3,13 +3,23 @@ import TallyCore
 import TallyLibrary
 
 enum PlanOrder: String, CaseIterable {
-    case nextCharge = "Next charge", price = "Price", name = "Name"
+    case nextCharge = "Next charge", price = "Price", name = "Name", category = "Category"
 }
 
 /// The list in its parts: what you pay for, your bills, what has ended and, in
 /// a search, what Tally is still asking about.
 struct PlanGroups {
+    /// Subscriptions of one kind and what they cost a month together.
+    struct Category: Identifiable {
+        var id: String { name }
+        let name: String
+        let monthly: String
+        let plans: [Plan]
+    }
+
     let subscriptions, bills, ended, unsure: [Plan]
+    /// The same subscriptions, when the list is sorted by category. The dearest first.
+    let categories: [Category]
 
     var isEmpty: Bool { subscriptions.isEmpty && bills.isEmpty && ended.isEmpty && unsure.isEmpty }
 
@@ -24,12 +34,17 @@ struct PlanGroups {
         let current = listed.filter { $0.status(on: today) != .ended }.sorted { one, other in
             switch order {
             case .nextCharge: (one.nextDay(on: today)?.number ?? .max, one.name) < (other.nextDay(on: today)?.number ?? .max, other.name)
-            case .price: (one.monthlyAmount, other.name) > (other.monthlyAmount, one.name)
+            case .price, .category: (one.monthlyAmount, other.name) > (other.monthlyAmount, one.name)
             case .name: one.name.localizedStandardCompare(other.name) == .orderedAscending
             }
         }
         subscriptions = current.filter { $0.isBill == false }
         bills = current.filter(\.isBill)
+        let currency = store.overview.currency
+        categories = order != .category ? [] : Dictionary(grouping: subscriptions, by: \.category)
+            .map { name, plans in (name, plans, Dictionary(plans.map { ($0.currency, $0.isRunning(on: today) ? $0.monthlyAmount : 0) }, uniquingKeysWith: +)) }
+            .sorted { ($0.2[currency] ?? 0, $1.0) > ($1.2[currency] ?? 0, $0.0) }
+            .map { Category(name: $0.0, monthly: $0.2.sum(mainly: currency), plans: $0.1) }
         ended = listed.filter { $0.status(on: today) == .ended }.sorted { ($0.detection?.lastDay ?? $0.added) > ($1.detection?.lastDay ?? $1.added) }
     }
 }
@@ -121,7 +136,17 @@ struct Sidebar: View {
             if groups.subscriptions.isEmpty == false {
                 Section {
                     sortable("Subscriptions")
-                    rows(groups.subscriptions)
+                    if groups.categories.isEmpty { rows(groups.subscriptions) }
+                }
+            }
+            ForEach(groups.categories) { category in
+                Section { rows(category.plans) } header: {
+                    HStack {
+                        Text(category.name)
+                        Spacer()
+                        // One price under it says the same.
+                        if category.plans.count > 1 { Text(category.monthly).monospacedDigit() }
+                    }
                 }
             }
             if groups.bills.isEmpty == false {
@@ -206,7 +231,22 @@ struct PlanSections: View {
 
     var body: some View {
         let groups = PlanGroups(store, matching: search, by: order)
-        if groups.subscriptions.isEmpty == false { section("You’re paying for", groups.subscriptions) { sort } }
+        if groups.subscriptions.isEmpty == false {
+            PageSection(title: "You’re paying for") { sort } content: {
+                if groups.categories.isEmpty { rows(groups.subscriptions) }
+                ForEach(groups.categories) { category in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(category.name).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        // One price under it says the same.
+                        if category.plans.count > 1 { Text("\(category.monthly) a month") }
+                    }
+                    .font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
+                    .padding(.top, category.id == groups.categories.first?.id ? 0 : 16)
+                    rows(category.plans)
+                }
+            }
+        }
         if groups.bills.isEmpty == false { section("Bills", groups.bills) { if groups.subscriptions.isEmpty { sort } } }
         if groups.ended.isEmpty == false {
             section("Ended", showsEnded || search.isEmpty == false ? groups.ended : []) {
@@ -220,8 +260,10 @@ struct PlanSections: View {
     private var sort: some View { SortPicker(order: $order).pickerStyle(.menu).labelsHidden().padding(.trailing, -12) }
 
     private func section(_ title: String, _ plans: [Plan], @ViewBuilder trailing: () -> some View) -> some View {
-        PageSection(title: title, trailing: trailing) { Rows(items: plans, inset: PlanRow.inset) { PlanRow(plan: $0) } }
+        PageSection(title: title, trailing: trailing) { rows(plans) }
     }
+
+    private func rows(_ plans: [Plan]) -> some View { Rows(items: plans, inset: PlanRow.inset) { PlanRow(plan: $0) } }
 }
 
 private struct PlanRow: View {
