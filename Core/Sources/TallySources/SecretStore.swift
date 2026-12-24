@@ -44,4 +44,15 @@ public struct SecretStore: Sendable {
         let status = SecItemDelete(query(key) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure(status: status) }
     }
+
+    /// Removes everything saved here, even for sources nobody remembers.
+    public func removeAll() throws {
+        let all = [kSecClass: kSecClassGenericPassword, kSecAttrService: service] as [CFString: Any]
+        // A Mac keychain deletes one match at a time.
+        for _ in 0..<1000 {
+            let status = SecItemDelete(all as CFDictionary)
+            if status == errSecItemNotFound { return }
+            guard status == errSecSuccess else { throw Failure(status: status) }
+        }
+    }
 }
