@@ -210,6 +210,17 @@ struct LibraryTests {
         #expect(library.notices(on: today).isEmpty)
     }
 
+    /// "It stops Jun 3" means the charge due that day shouldn't come.
+    @Test func warnsWhenTheChargeAPlanWasToStopBeforeStillComes() throws {
+        var (library, source) = library(monthly(4, ending: Day(2026, 5, 3), "17.99", "NETFLIX.COM"))
+        let id = try #require(library.plans.first?.id)
+        library.update(id) { $0.end(on: Day(2026, 6, 3), insteadOfCharge: true) }
+        #expect(library.notices(on: today).isEmpty)
+
+        library.record(charges: [charge(Day(2026, 6, 3), "17.99", "NETFLIX.COM")], from: source, today: today)
+        #expect(library.notices(on: today).map(\.kind) == [.chargedAfterCancelling])
+    }
+
     @Test func savingKeepsEverythingAndSurvivesADamagedFile() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

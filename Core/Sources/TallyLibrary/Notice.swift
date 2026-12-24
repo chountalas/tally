@@ -32,9 +32,9 @@ public extension Library {
         }
         let status = plan.status(on: today)
 
-        if let ended = plan.edits.endedOn, let last = plan.detection?.lastDay, last > ended.adding(days: 2), today - last <= 60 {
-            add(.chargedAfterCancelling, last, "\(plan.name) charged you after you cancelled",
-                "It took \(money(plan.detection?.amount, plan)) on \(last.label(relativeTo: today)). Ask them for a refund, or check that the cancellation went through.")
+        if let charge = chargeAfterEnd(of: plan, today: today) {
+            add(.chargedAfterCancelling, charge.day, "\(plan.name) charged you after you cancelled",
+                "It took \(money(charge.amount, plan)) on \(charge.day.label(relativeTo: today)). Ask them for a refund, or check that the cancellation went through.")
         }
         guard status == .active || status == .trial, let next = plan.nextDay(on: today) else { return result }
 
@@ -57,6 +57,14 @@ public extension Library {
                 "\(plan.amount.map { "It will charge \(money($0, plan))." } ?? "It will charge you for the whole year.") Cancel before then if you don’t use it any more.")
         }
         return result
+    }
+
+    /// When a plan was to stop instead of a charge, that charge is already one too
+    /// many. When it had stopped before, its last one can land a day or two late.
+    private func chargeAfterEnd(of plan: Plan, today: Day) -> Payment? {
+        guard let ended = plan.edits.endedOn else { return nil }
+        let first = plan.edits.skippedCharge == ended ? ended : ended.adding(days: 3)
+        return payments(from: max(first, today.adding(days: -60)), through: today).last { $0.plan.id == plan.id }
     }
 
     private func doubles(in listed: [Plan], today: Day) -> [Notice] {

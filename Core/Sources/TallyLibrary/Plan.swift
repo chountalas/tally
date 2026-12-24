@@ -27,6 +27,8 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         public var reminderDays: Int?
         /// The last day of a plan the person says they cancelled.
         public var endedOn: Day?
+        /// The charge that shouldn't come, when they cancelled ahead of one.
+        public var skippedCharge: Day?
         /// Tally thought this had stopped and the person said it hasn't.
         public var isStillRunning = false
 
@@ -140,8 +142,9 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     }
 
     /// "I cancelled this." Saying so about a question also answers it.
-    public mutating func end(on day: Day) {
+    public mutating func end(on day: Day, insteadOfCharge: Bool = false) {
         edits.endedOn = day
+        edits.skippedCharge = insteadOfCharge ? day : nil
         edits.isStillRunning = false
         if decision == .automatic { decision = .kept }
     }
@@ -149,7 +152,8 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     /// "I still have this", whoever thought it was over.
     public mutating func resume() {
         edits.endedOn = nil
-        edits.isStillRunning = true
+        // Only against what Tally thinks now, so it still believes a cancellation email that comes later.
+        edits.isStillRunning = detection.map { [.ending, .ended].contains($0.status) } ?? false
         if decision == .automatic { decision = .kept }
     }
 

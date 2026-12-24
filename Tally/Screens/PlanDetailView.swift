@@ -162,7 +162,7 @@ struct PlanDetailView: View {
             question == .whether ? "Did you cancel \(plan.name)?" : "When does \(plan.name) stop?",
             isPresented: Binding { question != nil } set: { if $0 == false { question = nil } }, titleVisibility: .visible, presenting: question
         ) { question in
-            if let next = plan.nextDay(on: today) { Button("\(question == .whether ? "Yes, it stops" : "On") \(next.label(relativeTo: today))") { end(on: next) } }
+            if let next = plan.nextDay(on: today) { Button("\(question == .whether ? "Yes, it stops" : "On") \(next.label(relativeTo: today))") { end(on: next, insteadOfCharge: true) } }
             Button(question == .whether ? "Yes, it has stopped already" : "It has stopped already") { end(on: today.adding(days: -1)) }
             if question == .whether {
                 // An iPhone leaves out a cancel button, and a question needs its no.
@@ -179,8 +179,8 @@ struct PlanDetailView: View {
         }
     }
 
-    private func end(on day: Day) {
-        store.change { $0.update(plan.id) { $0.end(on: day) } }
+    private func end(on day: Day, insteadOfCharge: Bool = false) {
+        store.change { $0.update(plan.id) { $0.end(on: day, insteadOfCharge: insteadOfCharge) } }
     }
 
     // MARK: Evidence
@@ -190,7 +190,8 @@ struct PlanDetailView: View {
         let day: Day
         let title: String?
         let amount: Decimal?
-        let isEmail: Bool
+        /// Money that left. Other emails only mention an amount.
+        let isPayment: Bool
     }
 
     /// Every charge and email, newest first. The bank's name for it is said once,
@@ -198,15 +199,17 @@ struct PlanDetailView: View {
     @ViewBuilder
     private var history: some View {
         let evidence = store.library.evidence(for: plan)
+        let unbilled = Set(plan.detection?.unbilledIDs ?? [])
         let lines = Dictionary(grouping: evidence.charges, by: \.descriptor).mapValues(\.count)
         let usual = lines.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
-        let entries = (evidence.charges.map { Entry(id: $0.id, day: $0.day, title: $0.descriptor == usual ? nil : $0.descriptor, amount: $0.amount, isEmail: false) }
-            + evidence.mail.map { Entry(id: $0.id, day: $0.day, title: "Email: \($0.kind.title)", amount: $0.amount, isEmail: true) })
+        let entries = (evidence.charges.map { Entry(id: $0.id, day: $0.day, title: $0.descriptor == usual ? nil : $0.descriptor, amount: $0.amount, isPayment: true) }
+            + evidence.mail.map { Entry(id: $0.id, day: $0.day, title: "Email: \($0.kind.title)", amount: $0.amount, isPayment: unbilled.contains($0.id)) })
             .sorted { $0.day > $1.day }
-        let count = evidence.charges.count
+        let payments = entries.filter(\.isPayment)
+        let count = payments.count
         if entries.isEmpty == false {
             PageSection(title: count == 0 ? "From your email" : count == 1 ? "Paid once" : "Paid \(count) times") {
-                if count > 1 { Text(evidence.charges.reduce(0) { $0 + $1.amount }.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(Theme.Colors.ink) }
+                if count > 1 { Text(payments.reduce(0) { $0 + ($1.amount ?? 0) }.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(Theme.Colors.ink) }
             } content: {
                 if (2...TallyMarks.most).contains(count) { TallyMarks(count: count, height: 26).padding(.vertical, 6) }
                 if let usual { Text("On your statement as \(usual)").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).textSelection(.enabled) }
@@ -227,7 +230,7 @@ struct PlanDetailView: View {
             if let title = entry.title { Text(title).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).truncationMode(.middle).textSelection(.enabled) }
             if isLarge == false { Spacer(minLength: 8) }
             if let amount = entry.amount {
-                Text(amount.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(entry.isEmail ? Theme.Colors.inkSoft : Theme.Colors.ink)
+                Text(amount.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(entry.isPayment ? Theme.Colors.ink : Theme.Colors.inkSoft)
             }
         }
         .lineLimit(isLarge ? nil : 1)
