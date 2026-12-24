@@ -145,6 +145,23 @@ struct LibraryTests {
         #expect(due.map(\.day) == [Day(2026, 2, 28), Day(2026, 3, 31), Day(2026, 4, 30)])
     }
 
+    @Test func anExtendedTrialLastsUntilItIsPaidFor() throws {
+        var (library, source) = library([])
+        let mail = BillingEvent(
+            id: "trial", day: Day(2026, 5, 27), kind: .trial, merchant: "Netflix", serviceID: "netflix", amount: Decimal(string: "17.99"),
+            currency: "USD", cadence: .monthly, effectiveDay: Day(2026, 6, 10), provesRecurring: true, isSenderVerified: true, subject: "Your trial"
+        )
+        library.record(mail: [mail], from: source, today: Day(2026, 6, 5))
+        let trial = try #require(library.plans.first)
+        library.update(trial.id) { $0.edits.nextDay = Day(2026, 6, 20) }
+        for day in [Day(2026, 6, 12), Day(2026, 6, 13)] {
+            library.refresh(today: day)
+            #expect(library.plans.map { $0.status(on: day) } == [.trial])
+        }
+        library.record(charges: [charge(Day(2026, 6, 14), "17.99", "NETFLIX.COM")], from: source, today: Day(2026, 6, 15))
+        #expect(library.plans.map { $0.status(on: Day(2026, 6, 15)) } == [.active])
+    }
+
     @Test func warnsWhenACancelledPlanChargesAgain() throws {
         var (library, source) = library(monthly(4, ending: Day(2026, 5, 3), "17.99", "NETFLIX.COM"))
         let id = try #require(library.plans.first?.id)
