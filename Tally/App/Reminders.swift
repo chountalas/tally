@@ -43,8 +43,13 @@ enum Reminders {
             let date = Calendar.current.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 9))
             guard days >= 0, let date, date > .now else { return nil }
             return (due, days, date)
-        }
-        for (due, days, date) in planned.sorted(by: { $0.date < $1.date }).prefix(most) {
+        }.sorted { $0.date < $1.date }
+        // Every plan's next one goes first, or a dozen monthly plans would crowd
+        // out the yearly renewal people forget.
+        var reminded: Set<UUID> = []
+        let isNext = planned.map { reminded.insert($0.due.plan.id).inserted }
+        let inOrder = zip(planned, isNext).filter(\.1).map(\.0) + zip(planned, isNext).filter { $0.1 == false }.map(\.0)
+        for (due, days, date) in inOrder.prefix(most) {
             let time = Calendar.current.dateComponents([.year, .month, .day, .hour], from: date)
             try? await center.add(UNNotificationRequest(
                 identifier: due.id, content: content(for: due, days: days, today: today),
