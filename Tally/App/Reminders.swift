@@ -17,6 +17,14 @@ enum Reminders {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }
 
+    static var deniedText: String {
+        #if os(macOS)
+        "Notifications for Tally are turned off in System Settings"
+        #else
+        "Notifications for Tally are turned off in the Settings app"
+        #endif
+    }
+
     static func askPermission() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
