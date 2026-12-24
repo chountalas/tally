@@ -3,8 +3,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "xls.h"
+
+// The same limit the statement reader puts on a file.
+static const size_t ST_MOST_OUTPUT = 60000000;
+static const size_t ST_MOST_EXPANDED = 1000000000;
 
 typedef struct {
     char *buffer;
@@ -29,6 +34,9 @@ static char *st_strdup(const char *string) {
 
 static int st_reserve(STCSVBuffer *builder, size_t additionalLength) {
     size_t required = builder->length + additionalLength + 1;
+    if (required > ST_MOST_OUTPUT) {
+        return 0;
+    }
     if (required <= builder->capacity) {
         return 1;
     }
@@ -133,6 +141,26 @@ static void st_set_error(char **errorMessage, const char *message) {
     *errorMessage = st_strdup(message);
 }
 
+// libxls gives every cell its own copy of a shared text, so one long text in a
+// small file could fill the memory. Assumes the worst: every cell uses it.
+static int st_expands_too_far(const xlsWorkBook *workbook, const char *filePath) {
+    struct stat info;
+    if (stat(filePath, &info) != 0) {
+        return 1;
+    }
+
+    size_t longest = 0;
+    for (DWORD index = 0; workbook->sst.string != NULL && index < workbook->sst.count; index++) {
+        const char *text = workbook->sst.string[index].str;
+        size_t length = text == NULL ? 0 : strlen(text);
+        longest = length > longest ? length : longest;
+    }
+
+    // A cell that points at a shared text takes 14 bytes of the file.
+    size_t mostCells = (size_t)info.st_size / 14 + 1;
+    return longest > ST_MOST_EXPANDED / mostCells;
+}
+
 char *TallyCreateCSVFromXLSFile(const char *filePath, char **errorMessage) {
     if (errorMessage != NULL) {
         *errorMessage = NULL;
@@ -156,6 +184,12 @@ char *TallyCreateCSVFromXLSFile(const char *filePath, char **errorMessage) {
         return NULL;
     }
 
+    if (st_expands_too_far(workbook, filePath)) {
+        xls_close_WB(workbook);
+        st_set_error(errorMessage, "The workbook is too large to convert.");
+        return NULL;
+    }
+
     xlsWorkSheet *worksheet = xls_getWorkSheet(workbook, 0);
     if (worksheet == NULL) {
         xls_close_WB(workbook);
@@ -172,8 +206,10 @@ char *TallyCreateCSVFromXLSFile(const char *filePath, char **errorMessage) {
     }
 
     STCSVBuffer builder = {0};
-    for (WORD row = 0; row <= worksheet->rows.lastrow; row++) {
-        for (WORD column = 0; column <= worksheet->rows.lastcol; column++) {
+    // Wider than the library's 16 bits, which would wrap on a full sheet and
+    // never reach the end.
+    for (uint32_t row = 0; row <= worksheet->rows.lastrow; row++) {
+        for (uint32_t column = 0; column <= worksheet->rows.lastcol; column++) {
             if (column > 0 && !st_append_character(&builder, ',')) {
                 st_set_error(errorMessage, "The workbook is too large to convert.");
                 free(builder.buffer);
@@ -182,7 +218,7 @@ char *TallyCreateCSVFromXLSFile(const char *filePath, char **errorMessage) {
                 return NULL;
             }
 
-            xlsCell *cell = xls_cell(worksheet, row, column);
+            xlsCell *cell = xls_cell(worksheet, (WORD)row, (WORD)column);
             char numberBuffer[64] = {0};
             if (!st_append_csv_field(&builder, st_cell_string(cell, numberBuffer))) {
                 st_set_error(errorMessage, "The workbook is too large to convert.");
