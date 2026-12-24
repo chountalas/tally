@@ -36,7 +36,7 @@ struct WelcomeView: View {
                     ) { navigator.sheet = .bank }
                     StartOption(
                         icon: "doc.fill", title: "Open a bank file",
-                        detail: "Export your transactions from your bank’s site and drop the file here. Free, but you update it yourself."
+                        detail: "Export your transactions from your bank’s site and open the file here. Free, but you update it yourself."
                     ) { navigator.isPickingFile = true }
                 }
                 .frame(maxWidth: 560)
@@ -102,9 +102,14 @@ private struct StartOption: View {
                     .frame(width: 46, height: 46)
                     .background(badge == nil ? Theme.Colors.accentSoft : Theme.Colors.accent, in: .rect(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-                        if let badge { TallyBadge(text: badge, kind: .soon) }
+                    let name = Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
+                    if let badge {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) { name; TallyBadge(text: badge, kind: .soon) }
+                            VStack(alignment: .leading, spacing: 5) { TallyBadge(text: badge, kind: .soon); name }
+                        }
+                    } else {
+                        name
                     }
                     Text(detail).font(.system(size: 13.5)).foregroundStyle(Theme.Colors.textSecondary).fixedSize(horizontal: false, vertical: true)
                 }
