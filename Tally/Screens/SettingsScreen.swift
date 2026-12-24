@@ -50,14 +50,14 @@ struct SettingsScreen: View {
                         TallyActionButton(title: "Leave") { store.leaveSample() }
                     } else {
                         TallyActionButton(title: "Erase…", kind: .danger) { isErasing = true }
+                            .confirmationDialog("Erase everything?", isPresented: $isErasing, titleVisibility: .visible) {
+                                Button("Erase everything", role: .destructive) { Task { await store.eraseEverything() } }
+                            } message: {
+                                Text("This can’t be undone.")
+                            }
                     }
                 }
             }
-        }
-        .confirmationDialog("Erase everything?", isPresented: $isErasing, titleVisibility: .visible) {
-            Button("Erase everything", role: .destructive) { Task { await store.eraseEverything() } }
-        } message: {
-            Text("This can’t be undone.")
         }
         .fileExporter(isPresented: Binding { exporting != nil } set: { if $0 == false { exporting = nil } }, document: exporting, contentType: exporting?.type ?? .plainText, defaultFilename: exporting?.name) { result in
             if case let .failure(error) = result { store.message = error.localizedDescription }
@@ -84,7 +84,12 @@ struct SettingsScreen: View {
 
     private var reminderDetail: String {
         if store.library.settings.reminderDays == nil { return "None, unless a subscription has its own" }
-        return isDenied ? "Notifications for Tally are turned off in System Settings" : "Trials always get a day’s warning"
+        #if os(macOS)
+        let settings = "System Settings"
+        #else
+        let settings = "the Settings app"
+        #endif
+        return isDenied ? "Notifications for Tally are turned off in \(settings)" : "Trials always get a day’s warning"
     }
 
     private func setting<Value>(_ path: WritableKeyPath<Library.Settings, Value> & Sendable) -> Binding<Value> {
