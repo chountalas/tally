@@ -8,6 +8,7 @@
 - [ ] `git diff --check`
 - [ ] `swiftlint lint --quiet`
 - [ ] `swift test --package-path Core`
+- [ ] `xcodebuild test -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived`
 - [ ] `xcodebuild build -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived`
 
 ## Public Repo Check
