@@ -178,7 +178,7 @@ public struct Library: Codable, Sendable, Equatable {
         guard let old = plan.detection, old.status == .trial, new.status == .active, let end = plan.edits.nextDay, end >= today,
               Set(new.chargeIDs + new.unbilledIDs).isSubset(of: old.chargeIDs + old.unbilledIDs) else { return new }
         var kept = new
-        kept.status = .trial
+        (kept.status, kept.nextDay) = (.trial, old.nextDay)
         return kept
     }
 
