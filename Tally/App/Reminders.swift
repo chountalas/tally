@@ -32,7 +32,9 @@ enum Reminders {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
-        let planned = library.due(from: today, through: today.adding(days: 60), today: today).compactMap { due -> (due: Library.Due, days: Int, date: Date)? in
+        // More than a year, so a yearly renewal is covered even if nobody opens
+        // the app in the weeks before it.
+        let planned = library.due(from: today, through: today.adding(days: 400), today: today).compactMap { due -> (due: Library.Due, days: Int, date: Date)? in
             guard var days = lead(for: due, settings: library.settings) else { return nil }
             // Found too late for its usual day, like a week's trial with a
             // week's notice: say so the morning after instead.
