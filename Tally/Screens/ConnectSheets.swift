@@ -115,7 +115,7 @@ struct ConnectBankSheet: View {
                 Steps(steps: ["Open SimpleFIN, make an account and add your bank and cards.", "Under Apps, make a new connection for Tally.", "Copy the setup token and paste it here. It works once."],
                       link: "Open SimpleFIN…", url: SimpleFINClient.signUpURL)
             } footer: {
-                Text("SimpleFIN is a separate service, about $1.50 a month. It can read your transactions but not move money, and Tally never sees your bank password.")
+                Text("SimpleFIN is a separate service that signs in to your bank, about $1.50 a month. It can read your transactions but not move money, and Tally never sees your bank password.")
                     .font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
             }
             .listRowBackground(Theme.Colors.row)
