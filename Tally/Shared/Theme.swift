@@ -99,25 +99,19 @@ enum Theme {
     enum Layout {
         static let navigationRailWidth: CGFloat = 232
         static let contentMaxWidth: CGFloat = 920
-        static let preferencesMaxWidth: CGFloat = 860
     }
 
     // MARK: - Spacing
 
     // swiftlint:disable identifier_name
     enum Spacing {
-        static let xs: CGFloat = 4
         static let sm: CGFloat = 8
         static let md: CGFloat = 12
         static let lg: CGFloat = 16
         static let xl: CGFloat = 20
         static let xxl: CGFloat = 24
-        static let section: CGFloat = 30
-        static let breathe: CGFloat = 40
 
-        static let page: CGFloat = 24        // outer content padding
         static let gap: CGFloat = 18         // gap between stacked sections
-        static let rowV: CGFloat = 11        // list row vertical padding
         static let cardPad: CGFloat = 22     // card inner padding
     }
     // swiftlint:enable identifier_name
@@ -126,10 +120,8 @@ enum Theme {
 
     // swiftlint:disable identifier_name
     enum Radius {
-        static let xs: CGFloat = 8
         static let sm: CGFloat = 12
         static let md: CGFloat = 16
-        static let lg: CGFloat = 24
 
         static let card: CGFloat = 24        // --r-card (soft)
         static let small: CGFloat = 16       // --r-sm (soft)
@@ -175,8 +167,9 @@ enum Theme {
 
         // Text
         static let textPrimary = Color(lightHex: 0x221C16, darkHex: 0xF3ECE3)
-        static let textSecondary = Color(lightHex: 0x7A6F63, darkHex: 0xA89C8F)
-        static let textTertiary = Color(lightHex: 0xA89B8B, darkHex: 0x6F6357)
+        static let textSecondary = Color(lightHex: 0x6B6055, darkHex: 0xB5A99C)
+        /// The quietest text, still at least 4 to 1 against the window.
+        static let textTertiary = Color(lightHex: 0x7E7162, darkHex: 0x958A7C)
 
         // Hairlines (warm translucent — matches the design's rgba borders)
         static let border = Color.warmAlpha(
@@ -187,7 +180,6 @@ enum Theme {
             lightRGB: (60, 40, 24), lightA: 0.16,
             darkRGB: (255, 240, 225), darkA: 0.16
         )
-        static let borderActive = borderStrong
 
         // Coral ember accent
         static let accent = Color.oklch(light: (0.67, 0.16, 32), dark: (0.75, 0.14, 35))
@@ -220,21 +212,12 @@ enum Theme {
             .system(size: size, weight: weight)
         }
 
-        // Hero / display (rounded)
-        static let displayMedium = rounded(31, .heavy)
-
         // Headlines (sans)
         static let headline = sans(19, .bold)
         static let subheadline = sans(15, .medium)
 
         // Body (sans)
         static let body = sans(15, .regular)
-        static let callout = sans(14, .regular)
-        static let footnote = sans(13, .regular)
-        static let caption = sans(11, .medium)
-
-        // Specialized
-        static let price = rounded(17, .heavy)
     }
 }
 
@@ -273,220 +256,4 @@ extension View {
     func featureCard(padding: CGFloat = Theme.Spacing.cardPad, radius: CGFloat = Theme.Radius.card) -> some View {
         modifier(FeatureCard(padding: padding, radius: radius))
     }
-
-    func cardShadow() -> some View {
-        shadow(color: Theme.Colors.warmShadow(opacity: 0.14), radius: 18, x: 0, y: 12)
-    }
-
-    func editorialPage(maxWidth: CGFloat = Theme.Layout.contentMaxWidth) -> some View {
-        frame(maxWidth: maxWidth, alignment: .leading)
-            .padding(.horizontal, Theme.Spacing.page)
-            .padding(.vertical, Theme.Spacing.page)
-    }
-}
-
-// MARK: - Eyebrow — accent rule + tracked uppercase label
-
-struct TallyEyebrow: View {
-    let text: String
-    var body: some View {
-        HStack(spacing: Theme.Spacing.sm) {
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
-                .fill(Theme.Colors.accent)
-                .frame(width: 16, height: 2)
-            Text(text.uppercased())
-                .font(.system(size: 12, weight: .bold))
-                .tracking(1.4)
-                .foregroundStyle(Theme.Colors.accent)
-        }
-    }
-}
-
-// MARK: - Page Header (kept API: eyebrow / title / subtitle / trailing)
-
-struct EditorialPageHeader<Trailing: View>: View {
-    let eyebrow: String?
-    let title: String
-    let subtitle: String?
-    @ViewBuilder let trailing: () -> Trailing
-
-    init(
-        eyebrow: String? = nil,
-        title: String,
-        subtitle: String? = nil,
-        @ViewBuilder trailing: @escaping () -> Trailing
-    ) {
-        self.eyebrow = eyebrow
-        self.title = title
-        self.subtitle = subtitle
-        self.trailing = trailing
-    }
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .bottom, spacing: Theme.Spacing.xl) {
-                titleBlock
-                Spacer(minLength: Theme.Spacing.lg)
-                trailing()
-            }
-            VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-                titleBlock
-                trailing()
-            }
-        }
-    }
-
-    private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-            if let eyebrow {
-                TallyEyebrow(text: eyebrow)
-            }
-            Text(title)
-                .font(Theme.Typography.displayMedium)
-                .foregroundStyle(Theme.Colors.textPrimary)
-                .kerning(-0.6)
-            if let subtitle {
-                Text(subtitle)
-                    .font(Theme.Typography.subheadline)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: 720, alignment: .leading)
-    }
-}
-
-extension EditorialPageHeader where Trailing == EmptyView {
-    init(eyebrow: String? = nil, title: String, subtitle: String? = nil) {
-        self.eyebrow = eyebrow
-        self.title = title
-        self.subtitle = subtitle
-        self.trailing = { EmptyView() }
-    }
-}
-
-// MARK: - Action Button (kept API: title / systemImage / tone)
-
-struct EditorialActionButton: View {
-    enum Tone {
-        case primary, secondary, destructive
-
-        var color: Color {
-            switch self {
-            case .primary: Theme.Colors.accent
-            case .secondary: Theme.Colors.textSecondary
-            case .destructive: Theme.Colors.destructive
-            }
-        }
-    }
-
-    let title: String
-    var systemImage: String?
-    var tone: Tone = .secondary
-    var isDisabled = false
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Theme.Spacing.sm) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                Text(title)
-                    .font(.system(size: 14, weight: tone == .primary ? .bold : .semibold))
-            }
-            .foregroundStyle(foreground)
-            .padding(.horizontal, tone == .primary ? Theme.Spacing.lg : Theme.Spacing.md)
-            .padding(.vertical, 10)
-            .background {
-                if tone == .primary {
-                    Capsule(style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Theme.Colors.accent2, Theme.Colors.accent],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                } else {
-                    Capsule(style: .continuous)
-                        .strokeBorder(
-                            isHovered && !isDisabled
-                                ? Theme.Colors.accent.opacity(0.45)
-                                : Theme.Colors.borderStrong,
-                            lineWidth: 0.5
-                        )
-                        .background(Capsule(style: .continuous).fill(Theme.Colors.bgCard))
-                }
-            }
-            .contentShape(Capsule())
-            .offset(y: isHovered && !isDisabled ? -1 : 0)
-        }
-        .buttonStyle(EditorialButtonFeedbackStyle(isDisabled: isDisabled))
-        .disabled(isDisabled)
-        .onHover { isHovered = $0 }
-        .animation(
-            Theme.Animation.whenAllowed(Theme.Animation.feedbackSmooth, reduceMotion: reduceMotion),
-            value: isHovered
-        )
-    }
-
-    private var foreground: Color {
-        if tone == .primary { return Theme.Colors.onAccent }
-        return tone.color.opacity(isDisabled ? 0.42 : 1)
-    }
-}
-
-struct EditorialButtonFeedbackStyle: ButtonStyle {
-    let isDisabled: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed && !isDisabled ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed && !isDisabled ? 0.98 : 1)
-            .animation(
-                Theme.Animation.whenAllowed(Theme.Animation.feedbackSmooth, reduceMotion: reduceMotion),
-                value: configuration.isPressed
-            )
-    }
-}
-
-// MARK: - Dividers
-
-struct EditorialDivider: View {
-    var body: some View {
-        line
-        .padding(.vertical, Theme.Spacing.sm)
-    }
-
-    private var line: some View {
-        Rectangle()
-            .fill(Theme.Colors.border.opacity(0.8))
-            .frame(height: 0.5)
-    }
-}
-
-struct HairlineDivider: View {
-    var body: some View {
-        Rectangle()
-            .fill(Theme.Colors.border)
-            .frame(height: 0.5)
-    }
-}
-
-// MARK: - Appear / Scene Animations
-
-struct EditorialSceneTransition: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    func body(content: Content) -> some View {
-        content.transition(reduceMotion ? .identity : .opacity)
-    }
-}
-
-extension View {
-    func editorialSceneTransition() -> some View { modifier(EditorialSceneTransition()) }
 }

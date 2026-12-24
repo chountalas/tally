@@ -3,7 +3,8 @@ import SwiftUI
 // MARK: - Per-service hue
 //
 // Deterministic 0…360 hue from a service name (stable across launches, unlike
-// `String.hashValue`). Feeds the OKLCH monogram tiles.
+// `String.hashValue`). Tints the letter tile
+// of a business with no known brand colour.
 
 func tallyHue(for seed: String) -> Double {
     var hash: UInt64 = 5381
@@ -11,41 +12,6 @@ func tallyHue(for seed: String) -> Double {
         hash = (hash &* 33) &+ UInt64(byte)
     }
     return Double(hash % 360)
-}
-
-// MARK: - Monogram Tile
-//
-// Colored-initial tile (no real brand logo) — matches the Tally design exactly.
-// Background/foreground are OKLCH-tinted by the service hue.
-
-struct MonogramTile: View {
-    let name: String
-    var size: CGFloat = 42
-    var cornerRadius: CGFloat?
-    @Environment(\.colorScheme) private var scheme
-
-    private var hue: Double { tallyHue(for: name) }
-
-    private var letter: String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(trimmed.prefix(1)).uppercased()
-    }
-
-    var body: some View {
-        let radius = cornerRadius ?? size * 0.30
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(scheme == .dark
-                ? Color(oklchL: 0.32, c: 0.07, h: hue)
-                : Color(oklchL: 0.95, c: 0.05, h: hue))
-            .frame(width: size, height: size)
-            .overlay {
-                Text(letter)
-                    .font(.system(size: size * 0.43, weight: .heavy, design: .rounded))
-                    .foregroundStyle(scheme == .dark
-                        ? Color(oklchL: 0.82, c: 0.13, h: hue)
-                        : Color(oklchL: 0.50, c: 0.16, h: hue))
-            }
-    }
 }
 
 // MARK: - Section header (title + optional trailing link)
@@ -96,46 +62,6 @@ struct LinkButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(Theme.Animation.whenAllowed(Theme.Animation.feedbackSmooth, reduceMotion: reduceMotion), value: hovering)
-    }
-}
-
-// MARK: - Filter chip
-
-struct TallyChip: View {
-    let label: String
-    var count: Int?
-    let isSelected: Bool
-    let action: () -> Void
-    @State private var hovering = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Text(label)
-                if let count {
-                    Text("\(count)")
-                        .fontWeight(.bold)
-                        .opacity(0.65)
-                }
-            }
-            .font(.system(size: 13.5, weight: .semibold))
-            .foregroundStyle(isSelected ? Theme.Colors.onAccent : (hovering ? Theme.Colors.textPrimary : Theme.Colors.textSecondary))
-            .padding(.horizontal, 15)
-            .padding(.vertical, 8)
-            .background {
-                if isSelected {
-                    Capsule(style: .continuous).fill(Theme.Colors.accent)
-                } else {
-                    Capsule(style: .continuous).strokeBorder(Theme.Colors.borderStrong, lineWidth: 0.5)
-                }
-            }
-            .offset(y: hovering && !isSelected && !reduceMotion ? -1 : 0)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion), value: isSelected)
         .animation(Theme.Animation.whenAllowed(Theme.Animation.feedbackSmooth, reduceMotion: reduceMotion), value: hovering)
     }
 }
@@ -317,20 +243,6 @@ extension View {
     func hoverLift() -> some View { modifier(HoverLift()) }
 }
 
-// MARK: - Live dot (footer "Saved on this Mac")
-
-struct LiveDot: View {
-    var color: Color = Theme.Colors.positive
-    var size: CGFloat = 7
-
-    var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: size, height: size)
-            .overlay(Circle().fill(color.opacity(0.28)).frame(width: size * 2.2, height: size * 2.2))
-    }
-}
-
 // MARK: - Growing / countdown bars
 
 /// Vertical bar that grows from 0 to `fraction` of the track height on appear.
@@ -358,54 +270,4 @@ struct GrowingBar: View {
             withAnimation(Theme.Animation.progressSmooth.delay(delay)) { grown = true }
         }
     }
-}
-
-// MARK: - Formatting helpers
-
-extension Decimal {
-    /// "$124.62" (cents) or "$1,495" (whole).
-    func tallyMoney(code: String = "USD", showCents: Bool = true) -> String {
-        formatted(.currency(code: code).precision(.fractionLength(showCents ? 2 : 0)))
-    }
-}
-
-extension Date {
-    /// "3 days ago" / "yesterday" / "today" / "tomorrow" / "in 3 days".
-    var tallyRelativeDay: String {
-        let cal = Calendar.current
-        let days = cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: self)).day ?? 0
-        switch days {
-        case 0: return "today"
-        case 1: return "tomorrow"
-        case -1: return "yesterday"
-        case let d where d > 1: return "in \(d) days"
-        default: return "\(-days) days ago"
-        }
-    }
-
-    /// Whole-day distance from today (negative = past).
-    var tallyDaysFromNow: Int {
-        let cal = Calendar.current
-        return cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: self)).day ?? 0
-    }
-
-    /// "Jun 1".
-    var tallyShortDate: String { formatted(.dateTime.month(.abbreviated).day()) }
-
-    /// "Jun 2016".
-    var tallyMonthYear: String { formatted(.dateTime.month(.abbreviated).year()) }
-
-    /// "June".
-    var tallyMonthName: String { formatted(.dateTime.month(.wide)) }
-}
-
-/// "9 years, 11 months" / "5 months" / "less than a month".
-func tallyTenureLabel(months: Int) -> String {
-    let m = max(0, months)
-    if m < 1 { return "less than a month" }
-    if m < 12 { return "\(m) \(m == 1 ? "month" : "months")" }
-    let years = m / 12
-    let rem = m % 12
-    let ys = "\(years) \(years == 1 ? "year" : "years")"
-    return rem == 0 ? ys : "\(ys), \(rem) \(rem == 1 ? "month" : "months")"
 }
