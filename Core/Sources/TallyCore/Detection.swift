@@ -48,6 +48,9 @@ public struct Detection: Sendable, Identifiable, Equatable, Codable {
     public var isVariable: Bool
     public var currency: String
     public var cadence: Cadence
+    /// The day of the month it bills on, when enough charges show one. The 31st
+    /// stays the 31st even after a charge in February.
+    public var billingDay: Int?
     public var firstDay: Day
     public var lastDay: Day
     /// Next charge, or the last day of access when the plan is ending.

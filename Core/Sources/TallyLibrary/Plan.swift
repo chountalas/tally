@@ -115,7 +115,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay else { return nil }
         let day = base.components.day
         guard edits.nextDay == nil, let detection, base.adding(days: 1).components.day == 1 else { return day }
-        return max(day, detection.lastDay.components.day)
+        return max(day, detection.billingDay ?? detection.lastDay.components.day)
     }
 
     /// Waiting for a yes or no.
