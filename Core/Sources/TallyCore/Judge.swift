@@ -427,15 +427,19 @@ struct Judge {
         // A plan that is being paid for isn't on trial. The email is about another
         // one, unless all that was paid is the dollar that checks a new card.
         let paid = group.charges.filter { original.chargeIDs.contains($0.id) }.map { (day: $0.day, amount: $0.value) }
-            + emails.filter { $0.kind == .charge && $0.amount != 0 }.map { (day: $0.day, amount: $0.amount.map { NSDecimalNumber(decimal: $0).doubleValue } ?? .infinity) }
+            + emails.filter { $0.kind == .charge }.map { (day: $0.day, amount: $0.amount.map { NSDecimalNumber(decimal: $0).doubleValue } ?? .infinity) }
         let paidSince = original.status == .active && (paid.count > 1 || paid.contains { $0.amount > 1 }) ? paid.map(\.day).min() : nil
         let isOwnTrial = { (email: BillingEvent) in paidSince.map { $0 >= email.day } ?? true }
         let events = emails.filter { email in
             if Self.isAboutTrial(email) { return isOwnTrial(email) }
             guard email.kind == .canceled, email.subject.lowercased().contains("trial"), isOwnTrial(email) == false else { return true }
-            // Cancelling a trial ends this plan only if nothing was paid since it
-            // began. What the trial itself cost can reach the bank days later.
-            return emails.contains { trial in trial.kind == .trial && isOwnTrial(trial) && paid.contains { $0.day > trial.day.adding(days: 4) } == false }
+            // Cancelling a trial ends this plan only while its own trial runs and
+            // nothing was paid since it began. What the trial itself cost can
+            // reach the bank days later.
+            return emails.contains { trial in
+                trial.kind == .trial && isOwnTrial(trial) && email.day <= trial.effectiveDay ?? trial.day.adding(days: 31)
+                    && paid.contains { $0.day > trial.day.adding(days: 4) } == false
+            }
         }.sorted { $0.day < $1.day }
         guard events.isEmpty == false else { return detection }
         detection.emailIDs = events.map(\.id)
