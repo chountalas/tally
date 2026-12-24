@@ -100,7 +100,7 @@ struct PlanEditor: View {
         HStack {
             Text(label).font(.system(size: 13.5, weight: .medium)).accessibilityHidden(true)
             Spacer()
-            content().labelsHidden()
+            content().labelsHidden().fixedSize()
         }
     }
     #endif
