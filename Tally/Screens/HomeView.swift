@@ -19,7 +19,7 @@ struct HomeView: View {
             if store.isSample { SampleBanner() }
             if store.isUpdating { UpdatingCard() }
 
-            if overview.subscriptionCount + overview.billCount == 0, overview.questions.isEmpty, overview.notices.isEmpty, overview.nextMonth.isEmpty {
+            if store.library.plans.contains(where: \.isListed) == false, overview.questions.isEmpty, overview.notices.isEmpty {
                 if store.isUpdating == false { NothingFoundYet() }
             } else {
                 Hero(overview: overview)
@@ -86,7 +86,9 @@ private struct Hero: View {
 
     private var detail: Text {
         let year = Text((overview.subscriptions * 12).money(overview.currency, rounded: true)).foregroundStyle(Theme.Colors.textPrimary).bold()
-        var text = Text("That’s \(year) a year across \(overview.subscriptionCount) \(overview.subscriptionCount == 1 ? "subscription" : "subscriptions").")
+        var text = overview.subscriptionCount == 0
+            ? Text("No paid subscriptions right now.")
+            : Text("That’s \(year) a year across \(overview.subscriptionCount) \(overview.subscriptionCount == 1 ? "subscription" : "subscriptions").")
         if overview.billCount > 0 { text = Text("\(text) Regular bills add \(overview.billTotals.sum(mainly: overview.currency, rounded: true)) a month.") }
         if overview.otherCurrencies.isEmpty == false {
             text = Text("\(text) Plus \(overview.otherCurrencies.listed) a month in other currencies.")
