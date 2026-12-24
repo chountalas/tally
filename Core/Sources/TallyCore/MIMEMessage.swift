@@ -78,15 +78,17 @@ public struct MIMEMessage: Sendable {
                     let name = line[..<colon].lowercased()
                     let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
                     if name == "received", verdicts.isEmpty == false { isPastVerdicts = true }
-                    // The first occurrence wins; later copies come from relays.
-                    if name == Self.verdictHeader, isPastVerdicts == false {
-                        verdicts.append(value)
-                        current = name
+                    if name == Self.verdictHeader {
+                        // Below the first hop the sender could have written it,
+                        // folded lines included.
+                        if isPastVerdicts == false { verdicts.append(value) }
+                        current = isPastVerdicts ? nil : name
                     } else if name == "from", headers[name] != nil {
                         // Mail apps disagree about which of two senders to show.
                         headers[name] = ""
                         current = nil
                     } else if headers[name] == nil {
+                        // The first occurrence wins; later copies come from relays.
                         headers[name] = value
                         current = name
                     } else {
@@ -279,7 +281,7 @@ public struct MIMEMessage: Sendable {
         private let parts: [[Substring]]
 
         init(_ header: String) {
-            let sections = Self.topLevel(header).split(separator: ";").map { $0.replacing(/\s*=\s*/, with: "=").split(separator: " ") }
+            let sections = Self.topLevel(header).split(separator: ";").map { $0.replacing(/\s*=\s*/, with: "=").split(whereSeparator: \.isWhitespace) }
             server = sections.first?.first ?? ""
             parts = Array(sections.dropFirst())
         }
