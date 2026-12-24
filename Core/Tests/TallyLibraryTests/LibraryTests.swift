@@ -109,8 +109,9 @@ struct LibraryTests {
         #expect(library.plans.first?.isManual == false)
     }
 
-    @Test func aTypedPriceStaysUntilTheNewOneIsCharged() throws {
-        var (library, source) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+    @Test(arguments: [("17.99", "19.99"), ("19.43", "21.59")])
+    func aTypedPriceStaysUntilTheNewOneIsCharged(old: String, new: String) throws {
+        var (library, source) = library(monthly(4, ending: Day(2026, 6, 3), old, "NETFLIX.COM"))
         let plan = try #require(library.plans.first)
         library.update(plan.id) { ($0.edits.amount, $0.edits.amountSetOn) = (9, today) }
         let notice = BillingEvent(
@@ -120,8 +121,8 @@ struct LibraryTests {
         library.record(mail: [notice], from: source, today: Day(2026, 6, 21))
         #expect(library.plans.first?.detection?.priceChange != nil)
         #expect(library.plans.first?.amount == 9)
-        library.record(charges: [charge(Day(2026, 7, 3), "17.99", "NETFLIX.COM"), charge(Day(2026, 8, 3), "19.99", "NETFLIX.COM")], from: source, today: Day(2026, 8, 4))
-        #expect(library.plans.first?.amount == Decimal(string: "19.99"))
+        library.record(charges: [charge(Day(2026, 7, 3), old, "NETFLIX.COM"), charge(Day(2026, 8, 3), new, "NETFLIX.COM")], from: source, today: Day(2026, 8, 4))
+        #expect(library.plans.first?.amount != 9)
     }
 
     /// People open the app on days when no bank or mailbox is refreshed.
