@@ -221,7 +221,7 @@ public struct Library: Codable, Sendable, Equatable {
         let evidence = Set(item.chargeIDs)
         if let index = plans.firstIndex(where: { $0.evidence.isDisjoint(with: evidence) == false }) {
             plans[index].decision = .kept
-        } else if plans.contains(where: { $0.isManual && $0.name == item.name }) {
+        } else if plans.contains(where: { $0.isManual && $0.name == item.name && $0.currency == item.currency }) {
             return
         } else if let last = charges.filter({ evidence.contains($0.id) }).max(by: { $0.day < $1.day }) {
             // No schedule to find, so start from the latest charge.
