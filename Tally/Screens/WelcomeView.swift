@@ -50,7 +50,13 @@ struct WelcomeView: View {
                     if hasOldList {
                         Label("This version of Tally starts fresh. It doesn’t bring over the list from your old one.", systemImage: "info.circle.fill")
                             .foregroundStyle(Theme.Colors.textSecondary)
-                        LinkButton(title: "Delete the old list", systemImage: "trash") { isErasing = true }.padding(.bottom, 6)
+                        LinkButton(title: "Delete the old list", systemImage: "trash") { isErasing = true }
+                            .confirmationDialog("Delete the list from your old version of Tally?", isPresented: $isErasing, titleVisibility: .visible) {
+                                Button("Delete", role: .destructive, action: eraseOldList)
+                            } message: {
+                                Text("This can’t be undone.")
+                            }
+                            .padding(.bottom, 6)
                     }
                     Label("Everything stays on this device. Tally has no server and no account.", systemImage: "lock.fill")
                         .foregroundStyle(Theme.Colors.textTertiary)
@@ -66,11 +72,6 @@ struct WelcomeView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .defaultScrollAnchor(.center, for: .alignment)
-        .confirmationDialog("Delete the list from your old version of Tally?", isPresented: $isErasing, titleVisibility: .visible) {
-            Button("Delete", role: .destructive, action: eraseOldList)
-        } message: {
-            Text("This can’t be undone.")
-        }
         .onAppear { withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { hasAppeared = true } }
     }
 
