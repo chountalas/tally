@@ -116,6 +116,7 @@ struct BillingEmailTests {
         ("Your trial membership has ended", "Your paid Dropbox membership has started."),
         ("Your free trial has ended", "Your Dropbox subscription has started."),
         ("Your card has expired", "Update it before your subscription is canceled."),
+        ("Cancellation reminder", "Update your card before your subscription is canceled."),
         ("Your card has expired", "The card used by your Dropbox subscription has expired."),
         ("Your card has expired", "We've canceled your scheduled payment for your Dropbox plan."),
         ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends."),
