@@ -99,13 +99,15 @@ public struct BillingEmailParser: Sendable {
         let mailbox = address.prefix { $0 != "@" }
         // Writers there choose their own subject lines, and mail from the site.
         if Self.publishers.contains(where: { Self.domain(domain, belongsTo: $0) }), Self.publisherMailboxes.contains(String(mailbox)) == false { return false }
+        // Their mail repeats titles people typed: "Subscription cancelled email is missing".
+        if kind != .charge, Self.workApps.contains(where: { Self.domain(domain, belongsTo: $0) }) { return false }
         if let service, service.domains.contains(where: { Self.domain(domain, belongsTo: $0) }), Self.isMultiProduct(domain) == false { return true }
         // Anyone can have PayPal or Stripe send an invoice in any name. A
         // receipt means money really moved. News about a well-known service has
         // to come from that service.
         if Self.isPlatform(domain) {
             guard Self.anyoneCanWrite.contains(where: { Self.domain(domain, belongsTo: $0) }) == false, subject.lowercased().contains("invoice") == false else { return false }
-            return kind == .charge || service.map(\.domains.isEmpty) ?? true
+            return kind == .charge || service == nil
         }
         // Google and Microsoft also mail out forms and shared reports.
         if Self.isMultiProduct(domain) {
@@ -130,6 +132,7 @@ public struct BillingEmailParser: Sendable {
     ]
     private static let publishers = ["substack.com", "patreon.com", "medium.com", "beehiiv.com", "ghost.io", "buttondown.com", "kickstarter.com"]
     private static let publisherMailboxes: Set<String> = ["no-reply", "noreply", "billing", "receipts", "payments"]
+    private static let workApps = ["github.com", "gitlab.com", "linear.app", "asana.com", "trello.com", "atlassian.com", "atlassian.net", "sentry.io", "getsentry.com", "slack.com", "notion.so"]
     private static let billingMailboxes = [
         "payments", "googleplay", "googleone", "workspace", "billing", "microsoft-noreply", "auto-confirm", "digital-no-reply", "prime"
     ]
@@ -138,6 +141,7 @@ public struct BillingEmailParser: Sendable {
 
     private func kind(subject: String, text: String, isKnownBiller: Bool) -> BillingEvent.Kind? {
         for (kind, phrases) in Self.subjectRules where phrases.contains(where: subject.contains) {
+            if kind == .canceled, Self.saysPlanEnded(subject) == false { continue }
             // "Special offer: your renewal" is an advert wherever it came from.
             if kind != .priceChange, Self.promotional.contains(where: subject.contains) { return nil }
             return kind
@@ -168,8 +172,23 @@ public struct BillingEmailParser: Sendable {
         case .priceChange: return mentionsOwn(subject[...]) || body.firstMatch(of: ownPrice) != nil
         case .canceled:
             guard mentionsOwn(subject[...]) == false else { return true }
-            return body.firstMatch(of: ownEnding).map { $0.output.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel/) == nil } ?? false
+            return body.matches(of: ownEnding).contains { saysPlanEnded(String(sentence(around: $0.range, in: body))) }
         }
+    }
+
+    /// "Your card is expiring", "once your plan is cancelled" and "has not been
+    /// cancelled" use the words of a cancellation about a plan that goes on.
+    private static func saysPlanEnded(_ sentence: String) -> Bool {
+        if sentence.contains("cancel") {
+            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|once|when|after|unless|until|before) |cancell?ation (?:policy|policies|terms|fee)/) == nil
+        }
+        return sentence.firstMatch(of: /\b(?:card|payment method|trial|discount|offer|coupon|promo\w*|credits?|voucher|price|rate|domain|session|link|password)\b.*(?:expir|ended)/) == nil
+    }
+
+    private static func sentence(around range: Range<Substring.Index>, in text: Substring) -> Substring {
+        let stops: Set<Character> = ["\n", ".", "!", "?"]
+        let start = text[..<range.lowerBound].lastIndex(where: stops.contains).map(text.index(after:)) ?? text.startIndex
+        return text[start..<range.upperBound]
     }
 
     /// Puts wrapped sentences back together: a line that starts in lowercase
