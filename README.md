@@ -1,17 +1,15 @@
 # Tally
 
-Tally is a local-first SwiftUI app for tracking subscriptions from manual entries and imported transaction files. It is designed for personal finance workflows: see what renews soon, spot price changes, audit overlap, and keep the data on devices the user controls.
+Tally finds every subscription you pay for and warns you before each one renews. It's a Mac app that reads your billing emails and bank charges, works out what repeats, and keeps the list on your device.
 
-## Privacy Model
+- **Finds them for you.** Connect a mailbox, connect a bank, or drop in a bank file. Tally knows more than 300 services by name and spots the ones it doesn't know from how they charge.
+- **Asks when it isn't sure.** One yes-or-no question at a time. Your answer sticks.
+- **Says what changed.** Trials about to end, price rises, yearly renewals, failed payments, and anything that charges you after you cancelled.
+- **Shows its work.** Every subscription lists the charges and emails behind it.
 
-- No hosted Tally backend.
-- No third-party analytics, ad SDKs, or telemetry SDKs.
-- Transaction and subscription data are stored with SwiftData.
-- CloudKit sync is optional and uses the user's own Apple/iCloud account when a valid container is configured.
-- CSV/XLS/XLSX imports are read from user-selected files.
-- Optional local Gemma support downloads `gemma-4-E4B-it-Q4_K_M.gguf` from Hugging Face, then runs inference locally on macOS.
+## Privacy
 
-See [PRIVACY.md](PRIVACY.md) for the full data-flow notes.
+There is no Tally server and no account. Your list is one file on your device, and passwords are in your Keychain. [PRIVACY.md](PRIVACY.md) covers every connection the app can make.
 
 ## Install
 
@@ -28,70 +26,39 @@ brew update
 brew upgrade --cask tally
 ```
 
-## Requirements
+## Where Tally looks
 
-- Current Xcode with Swift 6 and the Apple platform SDKs used by `project.yml`
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen)
-- Optional: SwiftLint
+| Source | What you need | What it adds |
+|---|---|---|
+| Email (Gmail, iCloud, Yahoo, Fastmail, or any IMAP server) | An app password from your mail provider | Receipts, trials, price changes, cancellations, and the names behind Apple and PayPal charges |
+| Bank, through [SimpleFIN](https://bridge.simplefin.org) | A SimpleFIN account, which costs about $1.50 a month | Every charge as it lands, read-only |
+| A bank file | A CSV, Excel, OFX, QFX or QBO export | Everything in the file |
 
-## Local Setup
+Business names Tally has never heard of can be looked up with Claude, using your own API key. It's off until you turn it on in Settings, and only the names are sent.
 
-Clone with submodules so the legacy XLS importer sources are present:
+## Build it yourself
+
+You need Xcode 26.4 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen), and optionally SwiftLint.
 
 ```sh
 git clone --recurse-submodules https://github.com/chountalas/tally.git
 cd tally
-```
-
-Generate the project:
-
-```sh
 xcodegen generate
+open Tally.xcodeproj
 ```
 
-Open `Tally.xcodeproj` in Xcode, or build from the command line:
+Most of the work happens in the `Core` package, which builds and tests in seconds without Xcode:
 
 ```sh
-xcodebuild build -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived
+swift test --package-path Core
 ```
 
-Run tests:
+To look around without connecting anything, choose "Look around with sample data", or launch a debug build with `-sample YES`.
 
-```sh
-xcodebuild test -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived
-```
+The code also builds for iPhone and iPad, but there is no release for them yet.
 
-Maintainers can find the signed and notarized macOS release procedure in [docs/releasing.md](docs/releasing.md).
-
-## Signing And iCloud
-
-The repo ships local-only public defaults in [Config/Tally.xcconfig](Config/Tally.xcconfig). The macOS target signs to run locally and keeps App Sandbox enabled. For a real device build or CloudKit sync, copy the example config and set values owned by your Apple developer account:
-
-```sh
-cp Config/Local.xcconfig.example Config/Local.xcconfig
-```
-
-Then edit `Config/Local.xcconfig`:
-
-```xcconfig
-TALLY_BUNDLE_IDENTIFIER = com.example.Tally
-TALLY_DEVELOPMENT_TEAM = ABCDE12345
-TALLY_ICLOUD_CONTAINER_IDENTIFIER = iCloud.com.example.Tally
-```
-
-`Config/Local.xcconfig` is intentionally ignored by git.
-
-CloudKit entitlements are intentionally not enabled in the public defaults because they require a real Apple developer team and container. If you want iCloud sync, add the iCloud capability in Xcode using your own container, or copy the example entitlement files in `Tally/Resources/*.iCloud.*.entitlements.example` and point `CODE_SIGN_ENTITLEMENTS` at your local copies.
-
-If CloudKit is not configured or cannot start, Tally falls back to local-only storage.
-
-## Repository Hygiene
-
-- Do not commit real bank exports or screenshots containing personal finance data.
-- Do not commit provisioning profiles, certificates, local xcconfig overrides, or API credentials.
-- Regenerate `Tally.xcodeproj` with `xcodegen generate` after changing `project.yml`.
-- Keep third-party notices current when changing dependencies or bundled assets.
+To sign with your own team, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and fill it in. Git ignores that file. Maintainers can find the release steps in [docs/releasing.md](docs/releasing.md), and [docs/subscription-detection.md](docs/subscription-detection.md) explains how detection works.
 
 ## License
 
-Tally is available under the MIT License. Third-party libraries, assets, models, and trademarks remain under their respective licenses and owner terms; see [NOTICE.md](NOTICE.md).
+MIT. Libraries, logos and trademarks belong to their owners; see [NOTICE.md](NOTICE.md).

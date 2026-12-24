@@ -1,29 +1,17 @@
-# Security Policy
+# Security
 
-## Reporting A Vulnerability
+Please report problems through GitHub Security Advisories, not a public issue.
 
-Please report security issues through GitHub Security Advisories if the repository is hosted on GitHub. Avoid opening public issues for vulnerabilities that include exploit details, private data, or credentials.
+## What to look at
 
-## Supported Scope
+- **Files from outside:** CSV, OFX and Excel readers in `Core/Sources/TallySources`, and old `.xls` files through the `libxls` submodule. All have size limits.
+- **Email:** anyone can send one. `BillingEmail` treats an event as proof only when the mail provider confirmed the sender's domain. Anything else can raise a question but never adds or changes a subscription.
+- **Secrets:** `SecretStore` keeps passwords and keys in the Keychain. They must never reach `library.json`, a log or an export.
+- **Exports:** calendar and spreadsheet files escape names, so one can't inject a formula or an event.
+- **Connections:** IMAP over TLS, SimpleFIN and Anthropic over HTTPS, and no others.
 
-Security review should focus on:
+## Rules
 
-- Local file import parsing for CSV, XLSX, and legacy XLS files.
-- SwiftData persistence and CloudKit sync behavior.
-- OSLog privacy annotations.
-- App Sandbox and user-selected file entitlements on macOS.
-- Optional local model download and validation.
-- Third-party dependency and vendored binary provenance.
-
-## Project Security Rules
-
-- Never commit API keys, tokens, provisioning profiles, signing certificates, or personal `Config/Local.xcconfig` files.
-- Do not ship Plaid, Auth0, Convex, or other service secrets in the client.
-- Treat all imported transaction data as private user data.
-- Keep local file import size limits and validation in place.
-- Keep macOS sandbox entitlements enabled for app builds.
-- Prefer local/on-device processing. Any future external service must be opt-in and documented in `PRIVACY.md`.
-
-## Supply Chain Notes
-
-The repo uses a `libxls` submodule and a prebuilt macOS `llama.framework`. The current `llama.framework` provenance and SHA-256 are recorded in `Vendor/llama-framework-source.md`. Before any update, verify the upstream source, license, and checksum for the replacement binary.
+- Never commit keys, tokens, certificates, provisioning profiles or `Config/Local.xcconfig`.
+- Never ship a service's secret in the app. People bring their own.
+- Keep the macOS sandbox on.

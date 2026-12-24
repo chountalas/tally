@@ -40,18 +40,10 @@ jobs:
         run: xcodegen generate
 
       - name: Lint source and tests
-        run: swiftlint lint --config .swiftlint.yml Core Tally TallyTests --quiet
+        run: swiftlint lint --config .swiftlint.yml Core Tally --quiet
 
       - name: Test the detection engine
         run: swift test --package-path Core
-
-      - name: Test
-        run: >-
-          xcodebuild test
-          -project Tally.xcodeproj
-          -scheme Tally
-          -destination 'platform=macOS'
-          -derivedDataPath .build/derived
 
       - name: Build hardened arm64 Release
         run: >-
@@ -65,3 +57,14 @@ jobs:
           ONLY_ACTIVE_ARCH=YES
           ENABLE_HARDENED_RUNTIME=YES
           CODE_SIGNING_ALLOWED=NO
+
+      - name: Build for iPhone and iPad
+        run: >-
+          xcodebuild build
+          -project Tally.xcodeproj
+          -scheme Tally
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath .build/derived-ios
+          ARCHS=arm64
+          CODE_SIGNING_ALLOWED=NO
+          -quiet

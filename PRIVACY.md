@@ -1,58 +1,36 @@
 # Privacy
 
-Tally is intended to be local-first personal finance software.
+Tally has no server, no account, no analytics and no ads. Your list lives on your device.
 
-## Data Stored By The App
+## What is saved
 
-Tally can store:
+| What | Where |
+|---|---|
+| Subscriptions, your answers and edits, charges from your bank or files, and facts read from billing emails (service, price, dates, subject line) | `library.json` in the app's own container, with one previous version beside it |
+| Mail app passwords, the SimpleFIN access link and a Claude API key | Your Keychain |
 
-- Imported transaction rows, including dates, amounts, merchants, categories, account labels, and memos.
-- Subscription records, renewal dates, prices, statuses, notes, aliases, and detection evidence.
-- Import templates and merchant classification corrections.
-- Local AI provider preferences and optional Gemma model setup state.
+Email bodies are read in memory and thrown away. Account numbers in bank files are cut to their last four digits before anything is saved.
 
-Data is stored with SwiftData. When a valid iCloud container is configured, SwiftData can sync through the user's Apple/iCloud account. Tally does not run its own backend for this data.
+"Erase everything" in Settings deletes all of it. Removing one source deletes that source's data and password.
 
-## Network Use
+## Connections the app can make
 
-Tally has no analytics or advertising network calls.
+Each one happens only after you set it up.
 
-The app can make a network request when the user chooses to download the optional Gemma model. That request downloads `gemma-4-E4B-it-Q4_K_M.gguf` from Hugging Face and does not include transaction data. The model download is subject to Hugging Face and Google model terms separate from Tally's source license.
+| Connection | What is sent | What comes back |
+|---|---|---|
+| Your mail server, over encrypted IMAP | Your address, the app password, and searches for billing emails | The senders and subjects of matching emails, then the bodies of the ones that look like billing |
+| SimpleFIN | The access link you gave Tally | Account names and transactions. The link can't move money |
+| Claude, from Anthropic | Names of businesses Tally doesn't know, with your own API key. Never amounts, dates, accounts or emails | Whether each is likely a subscription, and its category |
 
-Future bank-sync integrations must keep credentials out of the client and must be optional. Plaid or similar services cannot be required for core local-file workflows.
+Anthropic's own terms cover what it does with those names, including how long it keeps them.
 
-## Local Apple Integrations
+On devices with Apple Intelligence, Apple's on-device model can tidy the spelling of a business name. Nothing leaves the device for that.
 
-Tally may expose selected subscription data to local Apple platform features:
+Reminders are local notifications. Shortcuts and Siri can read your monthly cost and upcoming charges, only while the device is unlocked.
 
-- User notifications can show renewal reminders.
-- Calendar access can create renewal reminder events.
-- Spotlight indexing can index subscription names, expected renewal amounts, and dates for local search.
-- App Intents and Shortcuts can surface subscription and renewal entities on the device.
-- CloudKit sync uses the user's iCloud account when configured.
+## For contributors
 
-These features should remain permissioned, local-platform integrations. Do not add external telemetry around them.
-
-## AI Providers
-
-Tally supports local Gemma inference on macOS when the model and bundled llama runtime are available. Prompts can include merchant and subscription facts, so inference logs must not expose prompt text, model output, merchant names, account names, memos, or local file paths as public OSLog values.
-
-Tally can also use Apple's Foundation Models APIs where available. Tally does not send data to a Tally-operated server through that provider; provider behavior is governed by Apple's platform implementation and user settings.
-
-## Logging Rules
-
-Public logs may include aggregate counts, durations, selected provider kinds, and health states.
-
-The following must be private or omitted from logs:
-
-- Merchant names
-- Transaction memos
-- Account names
-- Imported file names and file paths
-- Local model paths
-- Model prompts and outputs
-- Raw errors that may include user-controlled paths or data snippets
-
-## Test Data
-
-Committed test fixtures must be synthetic. Do not commit real bank exports, personal account names, screenshots, or imported data.
+- Names, memos, accounts, file names, prompts and model output are private data. Don't log them.
+- Test data must be made up. Never commit a real bank export, email or screenshot.
+- A new connection needs the person's say-so and a row in the table above.

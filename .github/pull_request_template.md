@@ -7,7 +7,8 @@
 - [ ] `xcodegen generate`
 - [ ] `git diff --check`
 - [ ] `swiftlint lint --quiet`
-- [ ] `xcodebuild test -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived`
+- [ ] `swift test --package-path Core`
+- [ ] `xcodebuild build -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived`
 
 ## Public Repo Check
 
