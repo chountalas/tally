@@ -11,12 +11,13 @@ import Testing
        {"id": "A1", "name": "Checking", "conn_id": "C1", "currency": "USD", "balance": "1", "balance-date": 1, "transactions": [
          {"id": "T1", "posted": 1781524800, "amount": "-15.49", "description": "NETFLIX.COM", "payee": "Netflix"},
          {"id": "T2", "posted": 1781524800, "amount": "20.00", "description": "REFUND"},
+         {"id": "T5", "posted": 1781524800, "amount": "-3.00", "description": null},
          {"id": "T3", "posted": 0, "pending": true, "amount": "-9.99", "description": "PENDING"}]},
        {"id": "A2", "name": "Miles", "conn_id": "C1", "currency": "https://example.com/miles", "balance": "1", "balance-date": 1,
         "transactions": [{"id": "T4", "posted": 1781524800, "amount": "-500", "description": "FLIGHT"}]}]}
     """.utf8))
 
-    #expect(snapshot.notices == ["Sign in to Example Bank again"])
+    #expect(snapshot.notices == ["Sign in to Example Bank again", "1 transaction arrived in a form Tally can’t read."])
     #expect(snapshot.isComplete == false)
     #expect(snapshot.accounts.map(\.bank) == ["Example Bank", "Example Bank"])
     #expect(snapshot.charges.map(\.amount) == [Decimal(string: "15.49"), -20])

@@ -97,8 +97,13 @@ public struct MailScanner: Sendable {
         let criteria = await session.capabilities.contains("X-GM-EXT-1") ? Self.gmailCriteria(since: start) : Self.standardCriteria(since: start)
         var result = Result()
         var total = 0
-        for mailbox in Self.worthSearching(try await session.mailboxes()) {
-            try await session.examine(mailbox)
+        for (index, mailbox) in Self.worthSearching(try await session.mailboxes()).enumerated() {
+            do {
+                try await session.examine(mailbox)
+            } catch MailFailure.serverSaid where index > 0 {
+                // A locked archive is no reason to lose the inbox.
+                continue
+            }
             let hits = try await session.search(criteria).sorted(by: >).prefix(Self.mostMessages)
 
             // Subjects first, so the body of an ordinary email is never downloaded.
@@ -115,10 +120,7 @@ public struct MailScanner: Sendable {
                 for message in try await session.fetch(batch, section: "[]<0.\(Self.mostBytes)>") {
                     result.opened += 1
                     guard let email = MIMEMessage(data: message.data, receivedAt: message.receivedAt, trustedServer: provider.trustedServer) else { continue }
-                    for (index, var event) in parser.events(in: email).enumerated() {
-                        if email.messageID.isEmpty { event.id = "\(address)/\(mailbox)/\(message.uid)#\(index)" }
-                        result.events.append(event)
-                    }
+                    result.events += parser.events(in: email)
                 }
                 progress(Progress(read: result.opened, total: total))
             }
