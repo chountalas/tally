@@ -132,11 +132,14 @@ struct DetectorTests {
 
     @Test func aBiggerPlansTrialLeavesAPaidPlanAlone() {
         let yearly = [charge(Day(2026, 1, 20), "119.88", "DROPBOX*2K4 DROPBOX.COM CA")]
-        let trial = events(email(from: "no-reply@dropbox.com", name: "Dropbox", "Your Dropbox Professional trial has ended", on: Day(2026, 6, 10), ["Upgrade for $19.99/month."]))
-        #expect(trial.map(\.kind) == [.trialEnded])
-        let found = detect(yearly, emails: trial).detections
-        #expect(found.map(\.status) == [.active])
-        #expect(found.map(\.cadence) == [.annual])
+        for (subject, line) in [("Your Dropbox Professional trial has started", "Your trial ends on July 10, 2026. Then $19.99/month."), ("Your Dropbox Professional trial has ended", "Upgrade for $19.99/month.")] {
+            let trial = events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: Day(2026, 6, 10), [line]))
+            #expect(trial.count == 1)
+            let found = detect(yearly, emails: trial).detections
+            #expect(found.map(\.status) == [.active])
+            #expect(found.map(\.cadence) == [.annual])
+            #expect(found.map(\.nextDay) == [Day(2027, 1, 20)])
+        }
     }
 
     /// The catalog knows the word "yoga", not this studio.
