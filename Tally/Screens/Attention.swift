@@ -68,7 +68,7 @@ private struct Question: View {
             HStack(spacing: 16) {
                 question
                 Spacer(minLength: 12)
-                buttons
+                buttons.fixedSize()
             }
             VStack(alignment: .leading, spacing: 14) {
                 question
@@ -97,12 +97,27 @@ private struct Question: View {
     }
 
     private var buttons: some View {
-        HStack(spacing: 8) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                yesOrNo.fixedSize()
+                more
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                yesOrNo
+                more
+            }
+        }
+    }
+
+    private var yesOrNo: some View {
+        ButtonRow {
             Button("Yes") { answer(.kept) }.buttonStyle(.tallyMain)
             Button("No") { answer(.dismissed) }.buttonStyle(.tally)
-            if remaining > 1 { Text("\(remaining - 1) more after this").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).padding(.leading, 4) }
         }
-        .fixedSize()
+    }
+
+    @ViewBuilder private var more: some View {
+        if remaining > 1 { Text("\(remaining - 1) more after this").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
     }
 
     private var detail: String {
@@ -140,15 +155,13 @@ struct NoticeRow: View {
                 .padding(.vertical, 10)
             }
             .buttonStyle(.row)
-            Button("Hide this", systemImage: "xmark") {
+            Button {
                 withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) { store.change { _ = $0.hiddenNotices.insert(notice.id) } }
+            } label: {
+                Image(systemName: "xmark").imageScale(.small).foregroundStyle(Theme.Colors.inkFaint).frame(minWidth: 36, minHeight: 36, alignment: .trailing).contentShape(.rect)
             }
-            .labelStyle(.iconOnly)
-            .imageScale(.small)
             .buttonStyle(.plain)
-            .foregroundStyle(Theme.Colors.inkFaint)
-            .frame(minWidth: 28, minHeight: 28, alignment: .trailing)
-            .contentShape(.rect)
+            .accessibilityLabel("Hide this")
             .help("Hide this")
         }
     }
@@ -187,7 +200,7 @@ private struct ReminderOffer: View {
             HStack(spacing: 12) {
                 offer
                 Spacer(minLength: 8)
-                buttons
+                buttons.fixedSize()
             }
             VStack(alignment: .leading, spacing: 10) {
                 offer
@@ -199,18 +212,17 @@ private struct ReminderOffer: View {
 
     private var offer: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "bell").foregroundStyle(Theme.Colors.inkSoft).frame(width: 24)
+            Image(systemName: "bell").foregroundStyle(Theme.Colors.inkSoft).frame(minWidth: 24, alignment: .leading)
             Text("Want a reminder two days before each charge?").foregroundStyle(Theme.Colors.ink).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var buttons: some View {
-        HStack(spacing: 8) {
+        ButtonRow {
             Button("Remind me") { answer(true) }
             Button("Not now") { answer(false) }
         }
         .buttonStyle(.tally)
-        .fixedSize()
     }
 
     private func answer(_ wantsReminders: Bool) {

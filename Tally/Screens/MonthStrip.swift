@@ -16,27 +16,31 @@ struct MonthStrip: View {
 
     var body: some View {
         let byDay = Dictionary(grouping: due) { $0.day - today }
-        let largest = byDay.values.map(Self.total).max() ?? 1
+        let heights = Self.heights(byDay)
         ViewThatFits(in: .horizontal) {
-            strokes(byDay, largest: largest)
+            strokes(byDay, heights: heights)
             // A phone shows half the month and scrolls to the rest.
-            ScrollView(.horizontal) { strokes(byDay, largest: largest).padding(.horizontal, Theme.Layout.margin) }
+            ScrollView(.horizontal) { strokes(byDay, heights: heights).padding(.horizontal, Theme.Layout.margin) }
+                #if os(iOS)
                 .scrollIndicators(.hidden)
+                #endif
                 .padding(.horizontal, -Theme.Layout.margin)
         }
         .onAppear { withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { isDrawn = true } }
     }
 
-    private static func total(_ due: [Library.Due]) -> Double {
-        due.reduce(0) { $0 + ($1.plan.amount ?? 0).doubleValue }
+    /// Each day against the biggest day in the same currency, because Tally never
+    /// guesses exchange rates. The square root keeps a small charge visible.
+    private static func heights(_ byDay: [Int: [Library.Due]]) -> [Int: CGFloat] {
+        let totals = byDay.mapValues { due in Dictionary(due.map { ($0.plan.currency, ($0.plan.amount ?? 0).doubleValue) }, uniquingKeysWith: +) }
+        let largest = totals.values.reduce(into: [:]) { $0.merge($1, uniquingKeysWith: max) }
+        return totals.mapValues { day in
+            let share = day.map { $0.value / max(largest[$0.key] ?? 0, 0.01) }.max() ?? 0
+            return 20 + (tallest - 20) * share.squareRoot()
+        }
     }
 
-    /// The square root keeps a small charge next to a big one visible.
-    private static func height(of due: [Library.Due], largest: Double) -> CGFloat {
-        20 + (tallest - 20) * (total(due) / max(largest, 0.01)).squareRoot()
-    }
-
-    private func strokes(_ byDay: [Int: [Library.Due]], largest: Double) -> some View {
+    private func strokes(_ byDay: [Int: [Library.Due]], heights: [Int: CGFloat]) -> some View {
         HStack(alignment: .bottom, spacing: 0) {
             ForEach(0...31, id: \.self) { offset in
                 let day = today.adding(days: offset)
@@ -45,7 +49,7 @@ struct MonthStrip: View {
                     if due.isEmpty {
                         Capsule().fill(Theme.Colors.ink.opacity(0.16)).frame(width: 2.5, height: 12)
                     } else {
-                        charge(due, height: Self.height(of: due, largest: largest))
+                        charge(due, height: heights[offset] ?? 0)
                     }
                     Text(label(for: day, offset: offset, isCharged: due.isEmpty == false))
                         .font(.caption2.weight(due.isEmpty ? .regular : .semibold).monospacedDigit())
@@ -55,29 +59,51 @@ struct MonthStrip: View {
                         .frame(width: Self.dayWidth, height: 14, alignment: offset == 0 ? .leading : .center)
                         .accessibilityHidden(true)
                 }
-                .frame(minWidth: Self.dayWidth, idealWidth: Self.dayWidth, maxWidth: .infinity, alignment: .bottom)
+                // The word "Today" is wider than a number, so its day is too.
+                .frame(minWidth: offset == 0 ? 36 : Self.dayWidth, idealWidth: offset == 0 ? 36 : Self.dayWidth, maxWidth: .infinity, alignment: offset == 0 ? .bottomLeading : .bottom)
                 .accessibilityHidden(due.isEmpty)
             }
         }
         // Set ahead of time, so nothing below moves while the strokes grow.
-        .frame(height: 20 + (byDay.values.map { Self.height(of: $0, largest: largest) + ($0.count > 1 ? 45 : 29) }.max() ?? 12), alignment: .bottom)
+        .frame(height: 20 + (byDay.map { (heights[$0.key] ?? 0) + ($0.value.count > 1 ? 45 : 29) }.max() ?? 12), alignment: .bottom)
     }
 
+    /// Opens the subscription, or asks which one when a day has several.
     private func charge(_ due: [Library.Due], height: CGFloat) -> some View {
-        Button { open(due[0].plan.id) } label: {
-            VStack(spacing: 5) {
-                VStack(spacing: -8) {
-                    ForEach(due.prefix(2)) { item in
-                        ServiceIcon(item.plan, size: 21).padding(1.5).background(Theme.Colors.ground, in: .rect(cornerRadius: 6.5, style: .continuous))
-                    }
+        Group {
+            if due.count == 1 {
+                Button { open(due[0].plan.id) } label: { mark(due, height: height) }
+            } else {
+                Menu {
+                    ForEach(due) { item in Button([item.plan.name, item.plan.amount?.money(item.plan.currency)].compactMap(\.self).joined(separator: ", ")) { open(item.plan.id) } }
+                } label: {
+                    mark(due, height: height)
                 }
-                Capsule().fill(Theme.Colors.coral).frame(width: 4, height: isDrawn ? height : 12)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
             }
-            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .help(due.map(describe).joined(separator: "\n"))
         .accessibilityLabel(due.map(describe).joined(separator: ", "))
+    }
+
+    private func mark(_ due: [Library.Due], height: CGFloat) -> some View {
+        VStack(spacing: 5) {
+            VStack(spacing: -8) {
+                ForEach(due.prefix(due.count > 2 ? 1 : 2)) { item in ServiceIcon(item.plan, size: 21).iconEdge() }
+                if due.count > 2 {
+                    Text("+\(due.count - 1)")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.Colors.inkSoft)
+                        .frame(width: 21, height: 21)
+                        .background(Theme.Colors.plainIcon, in: .rect(cornerRadius: 5, style: .continuous))
+                        .iconEdge()
+                }
+            }
+            Capsule().fill(Theme.Colors.coral).frame(width: 4, height: isDrawn ? height : 12)
+        }
+        .contentShape(.rect)
     }
 
     private func describe(_ due: Library.Due) -> String {
@@ -93,7 +119,14 @@ struct MonthStrip: View {
     }
 }
 
-/// One charge on one line: when, who, how much.
+private extension View {
+    /// A thin edge in the page's colour, so icons can overlap.
+    func iconEdge() -> some View {
+        padding(1.5).background(Theme.Colors.ground, in: .rect(cornerRadius: 6.5, style: .continuous))
+    }
+}
+
+/// One charge on one line: when, who, how much. Stacked in large text.
 struct ChargeRow: View {
     let day: Day
     let plan: Plan
@@ -113,29 +146,35 @@ struct ChargeRow: View {
 
     var body: some View {
         let isTrial = isPaid == false && plan.status(on: day) == .trial
+        let isLarge = textSize.isAccessibilitySize
         Button(action: action) {
             HStack(spacing: 12) {
-                if textSize.isAccessibilitySize == false { date.frame(width: Self.dateWidth, alignment: .leading) }
+                if isLarge == false { date.frame(width: Self.dateWidth, alignment: .leading) }
                 ServiceIcon(plan, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    if textSize.isAccessibilitySize { date }
+                    if isLarge { date }
                     Text(plan.name).foregroundStyle(Theme.Colors.ink)
                     if isTrial { Text("Trial ends").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.warning) }
+                    if isLarge { price }
                 }
-                .lineLimit(1)
+                .lineLimit(isLarge ? nil : 1)
                 Spacer(minLength: 8)
-                if let amount { Text(amount.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(isPaid ? Theme.Colors.inkSoft : Theme.Colors.ink) }
+                if isLarge == false { price }
             }
             .padding(.vertical, 9)
         }
         .buttonStyle(.row)
     }
 
+    @ViewBuilder private var price: some View {
+        if let amount { Text(amount.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(isPaid ? Theme.Colors.inkSoft : Theme.Colors.ink) }
+    }
+
     private var date: some View {
         Text(day - today == 0 ? "Today" : day - today == 1 ? "Tomorrow" : day.label(relativeTo: today))
             .monospacedDigit()
             .foregroundStyle(day - today <= 1 && isPaid == false ? Theme.Colors.coralText : Theme.Colors.inkSoft)
-            .lineLimit(1)
+            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
             .minimumScaleFactor(0.8)
     }
 }

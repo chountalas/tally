@@ -6,6 +6,7 @@ import TallyLibrary
 struct PastYear: View {
     let months: [Library.Month]
     let currency: String
+    let leavesOutBills: Bool
     @State private var pointed: Int?
 
     private var selected: Library.Month? { months.first { $0.id == pointed } ?? months.last }
@@ -35,6 +36,7 @@ struct PastYear: View {
             }
             .frame(height: 122)
             .padding(.top, 4)
+            if leavesOutBills { Text("Subscriptions only. Regular bills aren’t counted here.").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
         }
     }
 
@@ -55,14 +57,15 @@ struct Categories: View {
         PageSection(title: "By category") {
             VStack(spacing: 0) {
                 ForEach(shares) { share in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    let isLarge = textSize.isAccessibilitySize
+                    let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+                    line {
                         Text(share.category).foregroundStyle(Theme.Colors.ink).layoutPriority(1)
-                        if textSize.isAccessibilitySize == false {
-                            Text(share.names.joined(separator: ", ")).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkFaint).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
+                        Text(share.names.joined(separator: ", ")).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkFaint).lineLimit(isLarge ? nil : 1)
+                        if isLarge == false { Spacer(minLength: 8) }
                         Text(share.monthly.money(currency)).font(Theme.Typography.money()).foregroundStyle(Theme.Colors.ink).layoutPriority(1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 10)
                     .overlay(alignment: .bottomLeading) {
                         GeometryReader { space in

@@ -83,6 +83,18 @@ extension ButtonStyle where Self == TallyButtonStyle {
     static var tallyDanger: Self { Self(kind: .danger) }
 }
 
+/// Buttons side by side, or under each other when large text leaves no room.
+struct ButtonRow<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content }
+            VStack(alignment: .leading, spacing: 8) { content }
+        }
+    }
+}
+
 /// A row that opens something. The highlight reaches past the text, so the
 /// text itself stays on the page's edge.
 struct RowButtonStyle: ButtonStyle {

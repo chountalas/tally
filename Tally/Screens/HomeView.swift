@@ -27,7 +27,7 @@ struct HomeView: View {
                 }
                 NeedsAttention(questions: overview.questions, notices: overview.notices, offersReminders: canOfferReminders && isPermissionUndecided) { isPermissionUndecided = false }
                 if overview.nextMonth.isEmpty == false { ComingUp(due: overview.nextMonth, currency: overview.currency) }
-                if overview.history.contains(where: { $0.total > 0 }) { PastYear(months: overview.history, currency: overview.currency) }
+                if overview.history.contains(where: { $0.total > 0 }) { PastYear(months: overview.history, currency: overview.currency, leavesOutBills: overview.billCount > 0) }
                 if overview.categories.isEmpty == false { Categories(shares: overview.categories, currency: overview.currency) }
             }
         }
@@ -150,7 +150,7 @@ private struct NothingFoundYet: View {
             Text("No subscriptions found yet").font(Theme.Typography.pageTitle).foregroundStyle(Theme.Colors.ink)
             Text("Your email and your bank each see things the other misses, so connect both for the full picture.")
                 .foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: 440, alignment: .leading)
-            HStack(spacing: 10) {
+            ButtonRow {
                 Button("Add a source") { navigator.go(to: .sources) }.buttonStyle(.tallyMain)
                 Button("Type one in") { navigator.sheet = .newPlan }.buttonStyle(.tally)
             }

@@ -28,7 +28,7 @@ struct PlanDetailView: View {
             heading
             if plan.isQuestion(on: today) { answerBar }
             facts
-            ForEach(store.overview.notices.filter { $0.planID == plan.id }) { NoticeRow(notice: $0).listCard() }
+            ForEach(store.overview.notices.filter { $0.planID == plan.id }) { NoticeRow(notice: $0).padding(.horizontal, 18).listCard() }
             if plan.edits.notes.isEmpty == false { notes }
             history
             if let detection = plan.detection, detection.reasons.isEmpty == false { reasons(detection) }
