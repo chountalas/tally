@@ -15,7 +15,7 @@ struct PlanListView: View {
 
     var body: some View {
         let overview = store.overview
-        Page(title: "Subscriptions", detail: Text("\(overview.subscriptionCount) active, \(overview.subscriptionTotals.sum(mainly: overview.currency)) a month")) {
+        OldPage(title: "Subscriptions", detail: Text("\(overview.subscriptionCount) active, \(overview.subscriptionTotals.sum(mainly: overview.currency)) a month")) {
             tools
         } content: {
             let groups = groups

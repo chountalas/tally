@@ -44,7 +44,7 @@ struct PlanEditor: View {
     private var isEnding: Bool { plan?.status(on: store.today) == .ending }
 
     var body: some View {
-        SheetFrame(title: plan == nil ? "Add a subscription" : "Edit \(plan?.name ?? "")", action: plan == nil ? "Add" : "Save", isReady: canSave, perform: save) {
+        OldSheetFrame(title: plan == nil ? "Add a subscription" : "Edit \(plan?.name ?? "")", action: plan == nil ? "Add" : "Save", isReady: canSave, perform: save) {
             HStack(spacing: 14) {
                 ServiceTile(name: name.isEmpty ? "?" : name, serviceID: plan?.serviceID, size: 52)
                 TextField("Name", text: $name, prompt: Text("Netflix, a gym, a newsletter…")).fieldStyle()

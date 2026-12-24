@@ -17,7 +17,7 @@ struct PlanDetailView: View {
     private var status: Detection.Status { plan.status(on: today) }
 
     var body: some View {
-        Page(title: nil) {
+        OldPage(title: nil) {
             #if os(macOS)
             Button { navigator.planID = nil } label: {
                 Label("Back", systemImage: "chevron.left").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.Colors.textSecondary).contentShape(.rect)

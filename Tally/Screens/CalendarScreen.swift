@@ -18,7 +18,7 @@ struct CalendarScreen: View {
         let end = start.adding(months: 1).adding(days: -1)
         let entries = store.library.payments(from: start, through: min(end, store.today)).map(CalendarEntry.init)
             + store.library.due(from: start, through: end, today: store.today).map(CalendarEntry.init)
-        Page(title: start.date().formatted(.dateTime.month(.wide).year()), detail: Text(summary(of: entries))) {
+        OldPage(title: start.date().formatted(.dateTime.month(.wide).year()), detail: Text(summary(of: entries))) {
             HStack(spacing: 8) {
                 if offset != 0 { TallyActionButton(title: "Today") { move(to: 0) } }
                 RoundButton(icon: "chevron.left", label: "Previous month") { move(to: offset - 1) }.disabled(offset <= -12).opacity(offset <= -12 ? 0.4 : 1)

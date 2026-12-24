@@ -32,40 +32,28 @@ Launch a debug build with `-sample YES -screen calendar` to see a screen with ma
 
 ## Design Context - Tally
 
-Tally is the current design gate. Do not regress toward the prior Stone & Ember or Obsidian Ledger directions.
+Warm, coral and soft, built like a real Mac and iPhone app. Do not go back to the earlier looks: Stone & Ember, Obsidian Ledger, or the cream one with floating cards, pastel tiles, gradients and glows.
 
-Locked direction: soft, light and dark polished, coral accent, cozy density, lively but tasteful motion.
+### What makes it Tally
 
-Native translation choices:
+- Tally counts, so counts are drawn in tally strokes: the next month on Home (`MonthStrip`), times paid on a subscription's page (`TallyMarks`), charges per day on a phone's calendar, and the app icon. Strokes always stand for a number. Never use them as decoration.
+- A service looks like its own app icon (`ServiceIcon`): white or black logo on its real colour. A business Tally doesn't know gets a plain tile with its first letter.
+- Coral (`coral`) is for strokes, today, and the one main action on a screen. Text and icons use the darker `coralText`. On top of coral goes `onCoral`, never white text.
 
-- SF Rounded substitutes for rounded display/numeral typography.
-- SF Pro substitutes for body typography.
-- Native macOS title bars replace faux browser chrome.
-- `ServiceTile` shows a brand's logo in its own hue, or its first letter when there is no logo.
+### Structure
 
-### Visual System
+- Mac: system sidebar, toolbar and title bar, and a real Settings window. iPhone: system tab bar and navigation bar. Don't draw replacements for these.
+- Home, Subscriptions, a subscription and Calendar sit straight on `ground` in a `Page`, grouped by space, a `PageSection` title and hairlines (`Rows`). No cards.
+- Settings, Sources and every sheet are grouped `Form`s: white rows on `blush`. Sheets use `SheetFrame`.
+- The one filled panel is a question waiting for a yes or no.
+- Home order: total, next month in strokes, what needs an answer, coming up, past year, categories.
+- Prices are said in a sentence ("$19.99 a month", "Renews Jan 3, in 10 days. That's $240 a year."), not in a row of stat tiles.
+- Status is coloured text next to what it is about, not a badge.
 
-- Window background: warm parchment in light mode, warm noir in dark mode.
-- Surfaces: warm, rounded cards; avoid pure black/white and cold grey SaaS styling.
-- Accent: coral for primary actions, active nav, progress, soon badges, and important highlights.
-- Semantic colors stay distinct: warning amber, yearly blue, active green, destructive red.
-- Radius: cards 24pt, smaller controls around 16pt, service tiles 28% of their size.
-- Layout: 232pt sidebar, centered content with a 920pt max width, cozy spacing.
+### Details
 
-### Interaction And Motion
-
-- Use `Theme.Animation.whenAllowed(_:reduceMotion:)` for motion gates.
-- Keep quick feedback at or below 0.25s and standard reveals at or below 0.40s.
-- Use critically damped interactive springs only; avoid decorative bounce.
-- Do not add perpetual `repeatForever` motion.
-- Use numeric transitions for changing numbers where appropriate.
-
-### Component Conventions
-
-- Sidebar: coral active pill, outline SF Symbols, one Add button, update status and settings gear in the footer.
-- Home: monthly total, then questions, then notices, then the next 30 days, then charts. What needs an answer comes first.
-- Lists: `ServiceTile`, name, badge, muted line, right-aligned rounded amount, all on one `listCard()`.
-- Badges: active green, trial and price amber, question coral, ended neutral.
-- Details: identity row with actions, facts, notices, then the charges and emails behind it.
-- Calendar: month grid with coral today, paid days faded, a list below.
-- Sheets: `SheetFrame` with one primary action. Errors appear in the sheet, in plain words.
+- Colours, spacing and type come from `Theme`. Words use system text styles so they follow the person's text size. Money uses `Theme.Typography.money`, which is rounded.
+- No gradients, glows, drop shadows or hover lifts. Small text keeps 4.5 to 1 contrast in light and dark.
+- Red means something went wrong or will be deleted, amber means a trial or a price rise.
+- Motion only shows a change: feedback at or below 0.20s, reveals at or below 0.40s, no bounce, nothing that repeats. Gate it with `Theme.Animation.whenAllowed(_:reduceMotion:)`.
+- Little copy. Errors appear where they happened, in plain words.

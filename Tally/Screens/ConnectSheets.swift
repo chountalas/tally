@@ -33,7 +33,7 @@ struct ConnectMailSheet: View {
     private var isAddress: Bool { address.wholeMatch(of: /\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*/) != nil }
 
     var body: some View {
-        SheetFrame(title: "Connect your email", action: isWorking ? "Checking…" : "Connect", isReady: isAddress && password.isEmpty == false && provider != nil, isWorking: isWorking, perform: connect) {
+        OldSheetFrame(title: "Connect your email", action: isWorking ? "Checking…" : "Connect", isReady: isAddress && password.isEmpty == false && provider != nil, isWorking: isWorking, perform: connect) {
             Text("Tally opens receipts, renewals and cancellations, and leaves everything else alone. It keeps the price, date and subject line on this device, never the email itself.")
                 .explanation()
             Field("Email address") {
@@ -54,7 +54,7 @@ struct ConnectMailSheet: View {
                 }
             }
             if let provider {
-                Steps(provider: provider)
+                OldSteps(provider: provider)
                 Field(provider.appPasswordURL == nil ? "Password" : "App password") {
                     SecureField("App password", text: $password, prompt: Text(provider.appPasswordURL == nil ? "" : "Paste it here")).fieldStyle()
                 }
@@ -81,7 +81,7 @@ struct ConnectMailSheet: View {
     }
 }
 
-private struct Steps: View {
+private struct OldSteps: View {
     let provider: MailProvider
     @Environment(\.openURL) private var openURL
 
@@ -125,7 +125,7 @@ struct ConnectBankSheet: View {
     @State private var work: Task<Void, Never>?
 
     var body: some View {
-        SheetFrame(title: "Connect your bank", action: isWorking ? "Checking…" : "Connect", isReady: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, isWorking: isWorking, perform: connect) {
+        OldSheetFrame(title: "Connect your bank", action: isWorking ? "Checking…" : "Connect", isReady: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, isWorking: isWorking, perform: connect) {
             Text("SimpleFIN is a separate service that signs in to your bank and passes on your transactions. It is read-only, so nothing can move money, and Tally never sees your bank password. SimpleFIN charges about $1.50 a month.")
                 .explanation()
             VStack(alignment: .leading, spacing: 11) {
