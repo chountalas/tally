@@ -19,15 +19,9 @@ public extension Library {
     struct Month: Identifiable, Sendable, Equatable {
         public var id: Int { start.number }
         public let start: Day
+        /// In the list's main currency.
         public let total: Decimal
-    }
-
-    struct Share: Identifiable, Sendable, Equatable {
-        public var id: String { category }
-        public let category: String
-        public let monthly: Decimal
-        /// The subscriptions in it, dearest first.
-        public let names: [String]
+        public let byCurrency: [String: Decimal]
     }
 
     func questions(on today: Day) -> [Plan] {
@@ -75,31 +69,21 @@ public extension Library {
         }.sorted { ($0.day, $0.plan.name) < ($1.day, $1.plan.name) }
     }
 
-    /// What subscriptions cost in each of the last `count` months.
+    /// What was paid in each of the last `count` months, bills included.
     func history(months count: Int, today: Day) -> [Month] {
         let currency = mainCurrency
         let parts = today.components
         let current = Day(parts.year, parts.month, 1)
-        var totals: [Int: Decimal] = [:]
-        for payment in payments(from: current.adding(months: 1 - count), through: today) where payment.plan.isBill == false && payment.plan.currency == currency {
+        var totals: [Int: [String: Decimal]] = [:]
+        for payment in payments(from: current.adding(months: 1 - count), through: today) {
             let parts = payment.day.components
-            totals[Day(parts.year, parts.month, 1).number, default: 0] += payment.amount
+            totals[Day(parts.year, parts.month, 1).number, default: [:]][payment.plan.currency, default: 0] += payment.amount
         }
         return (0..<count).reversed().map { offset in
             let start = current.adding(months: -offset)
-            return Month(start: start, total: totals[start.number] ?? 0)
+            let month = totals[start.number] ?? [:]
+            return Month(start: start, total: month[currency] ?? 0, byCurrency: month)
         }
-    }
-
-    func categories(on today: Day) -> [Share] {
-        let currency = mainCurrency
-        let running = plans.filter { $0.isRunning(on: today) && $0.isBill == false && $0.currency == currency }
-        return Dictionary(grouping: running, by: \.category)
-            .map { category, plans in
-                let dearest = plans.sorted { ($0.monthlyAmount, $1.name) > ($1.monthlyAmount, $0.name) }
-                return Share(category: category, monthly: plans.reduce(0) { $0 + $1.monthlyAmount }, names: dearest.map(\.name))
-            }
-            .sorted { ($0.monthly, $1.category) > ($1.monthly, $0.category) }
     }
 
     /// The bank lines and emails behind one plan, newest first.

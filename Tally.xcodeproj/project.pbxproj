@@ -21,7 +21,6 @@
 		2DED9D317F967653B2FF0FBA /* Page.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3524015B59B8E5A503B4D99 /* Page.swift */; };
 		2F180A5522A60659CBB5A068 /* TallyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 803D50E8453971DD701C984F /* TallyCore */; };
 		33FC09757BC69E17B8BC5319 /* ole.c in Sources */ = {isa = PBXBuildFile; fileRef = 9611AB6C3562DBAD8537DE39 /* ole.c */; };
-		34B213445878754C4975BD50 /* SpendingCharts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB08C760AE031B8CD6474ED /* SpendingCharts.swift */; };
 		38DC3A4C45B63792BE8AC682 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC3F732DC5EE9E12CB03336E /* HomeView.swift */; };
 		39F7431271D4456243FF6168 /* LegacyXLSBridge.c in Sources */ = {isa = PBXBuildFile; fileRef = 3C889043F96C76E0C188B1CB /* LegacyXLSBridge.c */; };
 		39F7B566ED96F01DFE1E7EBB /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D03CC5C906D71686667907F3 /* WelcomeView.swift */; };
@@ -44,6 +43,7 @@
 		90540F9929344D2D24B1BEAE /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BEBCF33D4901669B897332 /* Theme.swift */; };
 		91514808057C63C2F7156483 /* xls.c in Sources */ = {isa = PBXBuildFile; fileRef = 8F9D37E6EB10A6972954D28D /* xls.c */; };
 		93AF987586F3C958873164ED /* CalendarScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901D2288480C3101C2A95FFC /* CalendarScreen.swift */; };
+		9835EED42C2179EA233F5FD6 /* YearStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6C09626828FDED5858A8814 /* YearStrip.swift */; };
 		9937F2389FE546084751A795 /* TallyLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 123E9B441020E8E0F13BDD1F /* TallyLibrary */; };
 		9E946A88DB463914D5BC2D58 /* SheetFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9B8EC79D83A0A821810A5E /* SheetFrame.swift */; };
 		A50ACA1BBFDDC01AF0221428 /* BrandLogos-SOURCES.md in Resources */ = {isa = PBXBuildFile; fileRef = BCC6518C63E19F5ACA4DB3FE /* BrandLogos-SOURCES.md */; };
@@ -66,7 +66,6 @@
 		0C84746727CE081604E6A7F4 /* endian.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = endian.c; sourceTree = "<group>"; };
 		113021FD8CC20AC5C089221A /* PlanDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanDetailView.swift; sourceTree = "<group>"; };
 		1191FE370C013A4E15051CC8 /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
-		1DB08C760AE031B8CD6474ED /* SpendingCharts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpendingCharts.swift; sourceTree = "<group>"; };
 		2A87A198B2B1C4B4D83AFAA2 /* PlanEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanEditor.swift; sourceTree = "<group>"; };
 		2D6D46B36BEC3BD766D8CEE9 /* TallyKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TallyKit.swift; sourceTree = "<group>"; };
 		2E0D9E9E4B7EE516A4F4325C /* StatementFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementFile.swift; sourceTree = "<group>"; };
@@ -105,6 +104,7 @@
 		DC3F732DC5EE9E12CB03336E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		DCB1CF1A166297B1B79AC180 /* Attention.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Attention.swift; sourceTree = "<group>"; };
 		DE4EDAEA5A9648374A8453A7 /* Core */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Core; path = Core; sourceTree = SOURCE_ROOT; };
+		E6C09626828FDED5858A8814 /* YearStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearStrip.swift; sourceTree = "<group>"; };
 		E7C9B38F6EE79CF1EA535110 /* LegacyXLSBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LegacyXLSBridge.h; sourceTree = "<group>"; };
 		F2BEBCF33D4901669B897332 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		FD44364F71996F6A9874A46B /* ServiceIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceIcon.swift; sourceTree = "<group>"; };
@@ -302,8 +302,8 @@
 				95D9330292BB530C02142016 /* PlanListView.swift */,
 				D2C461C2F1E0B4E611E3D8CA /* SettingsScreen.swift */,
 				C60F8F907D4553D29F4DEC31 /* SourcesView.swift */,
-				1DB08C760AE031B8CD6474ED /* SpendingCharts.swift */,
 				D03CC5C906D71686667907F3 /* WelcomeView.swift */,
+				E6C09626828FDED5858A8814 /* YearStrip.swift */,
 			);
 			path = Screens;
 			sourceTree = "<group>";
@@ -456,12 +456,12 @@
 				9E946A88DB463914D5BC2D58 /* SheetFrame.swift in Sources */,
 				4EEE425400BE76927A53C17D /* Shortcuts.swift in Sources */,
 				22EABE091A135269B40547C4 /* SourcesView.swift in Sources */,
-				34B213445878754C4975BD50 /* SpendingCharts.swift in Sources */,
 				4975D8BBD772609C0DC51704 /* StatementFile.swift in Sources */,
 				D2D47FE492168B5BD5332232 /* TallyApp.swift in Sources */,
 				BFE622068A599573642B571B /* TallyKit.swift in Sources */,
 				90540F9929344D2D24B1BEAE /* Theme.swift in Sources */,
 				39F7B566ED96F01DFE1E7EBB /* WelcomeView.swift in Sources */,
+				9835EED42C2179EA233F5FD6 /* YearStrip.swift in Sources */,
 				60A91CE4551F4E17D4CA833E /* endian.c in Sources */,
 				6F641E03A0B73350B13F6AD9 /* locale.c in Sources */,
 				33FC09757BC69E17B8BC5319 /* ole.c in Sources */,

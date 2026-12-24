@@ -515,7 +515,6 @@ struct Overview {
     let notices: [Notice]
     let nextMonth: [Library.Due]
     let history: [Library.Month]
-    let categories: [Library.Share]
 
     init(_ library: Library, on today: Day) {
         currency = library.mainCurrency
@@ -535,6 +534,5 @@ struct Overview {
         var seen: Set<UUID> = []
         nextMonth = library.due(from: today, through: today.adding(days: 31), today: today).filter { seen.insert($0.plan.id).inserted || $0.plan.cadence.months == nil || $0.day < monthOn }
         history = library.history(months: 12, today: today)
-        categories = library.categories(on: today)
     }
 }
