@@ -85,7 +85,10 @@ struct SettingsScreen: View {
     private func setting<Value>(_ path: WritableKeyPath<Library.Settings, Value> & Sendable) -> Binding<Value> {
         Binding { store.library.settings[keyPath: path] } set: { value in
             store.change { $0.settings[keyPath: path] = value }
-            Task { isDenied = await Reminders.askPermission() == false }
+            Task {
+                isDenied = await Reminders.askPermission() == false
+                await store.refreshReminders()
+            }
         }
     }
 }

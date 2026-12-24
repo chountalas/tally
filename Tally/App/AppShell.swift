@@ -109,7 +109,7 @@ private struct MainView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(reduceMotion ? nil : Theme.Animation.tally(0.28), value: navigator.planID)
+            .animation(Theme.Animation.whenAllowed(Theme.Animation.tally(0.28), reduceMotion: reduceMotion), value: navigator.planID)
         }
         .ignoresSafeArea(edges: .top)
     }
@@ -127,7 +127,7 @@ private struct Sidebar: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Screen.main) { screen in
                     SidebarItem(screen: screen, badge: badge(for: screen), isActive: navigator.screen == screen, namespace: selection) {
-                        withAnimation(reduceMotion ? nil : Theme.Animation.quickSpring) { navigator.go(to: screen) }
+                        withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSpring, reduceMotion: reduceMotion)) { navigator.go(to: screen) }
                     }
                 }
             }

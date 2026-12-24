@@ -87,7 +87,14 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
 
     public func status(on today: Day) -> Detection.Status {
         if let ended = edits.endedOn { return ended < today ? .ended : .ending }
-        return detection?.status ?? .active
+        guard let detection else { return .active }
+        // A saved trial or last day passes even when nothing new comes in.
+        guard let day = detection.nextDay, day < today else { return detection.status }
+        return switch detection.status {
+        case .trial: .active
+        case .ending: .ended
+        case .active, .ended: detection.status
+        }
     }
 
     /// The next charge, or the last day of access when the plan is ending.
@@ -99,7 +106,16 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         }
         guard let base = edits.nextDay ?? detection?.nextDay else { return nil }
         // Keeps the date right between updates and for plans added by hand.
-        return base >= today ? base : cadence.upcoming(after: base, onOrAfter: today, anchor: cadence.months == nil ? nil : base.components.day)
+        return base >= today ? base : cadence.upcoming(after: base, onOrAfter: today, anchor: billingDay)
+    }
+
+    /// The day of the month it bills on. What is due on the 31st shows as the
+    /// 28th in February, so a month's last day defers to the charge before it.
+    var billingDay: Int? {
+        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay else { return nil }
+        let day = base.components.day
+        guard edits.nextDay == nil, let detection, base.adding(days: 1).components.day == 1 else { return day }
+        return max(day, detection.billingDay ?? detection.lastDay.components.day)
     }
 
     /// Waiting for a yes or no.

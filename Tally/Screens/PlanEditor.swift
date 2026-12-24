@@ -33,8 +33,11 @@ struct PlanEditor: View {
     }
 
     private var canSave: Bool {
-        name.trimmingCharacters(in: .whitespaces).isEmpty == false && (plan != nil || (amount ?? 0) > 0)
+        // An existing plan may still be missing its price.
+        name.trimmingCharacters(in: .whitespaces).isEmpty == false && (amount.map { $0 > 0 } ?? (plan != nil && plan?.amount == nil))
     }
+
+    private var isEnding: Bool { plan?.status(on: store.today) == .ending }
 
     var body: some View {
         SheetFrame(title: plan == nil ? "Add a subscription" : "Edit \(plan?.name ?? "")", action: plan == nil ? "Add" : "Save", isReady: canSave, perform: save) {
@@ -68,7 +71,7 @@ struct PlanEditor: View {
             }
             HStack(alignment: .top, spacing: 12) {
                 if plan == nil || plan?.nextDay(on: store.today) != nil {
-                    Field("Next charge") { DatePicker("Next charge", selection: $nextDate, displayedComponents: .date) }
+                    Field(isEnding ? "Last day" : "Next charge") { DatePicker(isEnding ? "Last day" : "Next charge", selection: $nextDate, displayedComponents: .date) }
                 }
                 Field("Category") {
                     Picker("Category", selection: Binding { category } set: { category = $0; hasPickedCategory = true }) {
@@ -110,7 +113,9 @@ struct PlanEditor: View {
                     if let amount, amount != plan.amount { (saved.edits.amount, saved.edits.amountSetOn) = (amount, store.today) }
                     if currency != plan.currency { saved.edits.currency = currency }
                     if cadence != plan.cadence { saved.edits.cadence = cadence }
-                    if day != plan.nextDay(on: store.today), plan.nextDay(on: store.today) != nil { saved.edits.nextDay = day }
+                    if day != plan.nextDay(on: store.today), plan.nextDay(on: store.today) != nil {
+                        if isEnding { saved.edits.endedOn = day } else { saved.edits.nextDay = day }
+                    }
                     if category != plan.category { saved.edits.category = category }
                     if isBill != plan.isBill { saved.edits.isBill = isBill }
                     saved.edits.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)

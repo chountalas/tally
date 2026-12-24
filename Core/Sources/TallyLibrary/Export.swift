@@ -12,7 +12,7 @@ public extension Library {
             lines += [
                 "BEGIN:VEVENT", "UID:\(plan.id)@tally", "DTSTAMP:\(stamp)",
                 "DTSTART;VALUE=DATE:\(next.compact)", "DTEND;VALUE=DATE:\(next.adding(days: 1).compact)",
-                "SUMMARY:\(Self.calendarText(plan.name + price))", "RRULE:\(Self.repeatRule(for: plan.cadence, from: next))",
+                "SUMMARY:\(Self.calendarText(plan.name + price))", "RRULE:\(Self.repeatRule(for: plan))",
                 "TRANSP:TRANSPARENT", "END:VEVENT"
             ]
         }
@@ -21,9 +21,8 @@ public extension Library {
 
     /// A plan billed on the 31st moves to the last day of shorter months, which
     /// a plain monthly rule would skip.
-    private static func repeatRule(for cadence: Cadence, from day: Day) -> String {
-        guard let months = cadence.months else { return "FREQ=WEEKLY;INTERVAL=\(cadence.approximateDays / 7)" }
-        let billingDay = day.components.day
+    private static func repeatRule(for plan: Plan) -> String {
+        guard let months = plan.cadence.months, let billingDay = plan.billingDay else { return "FREQ=WEEKLY;INTERVAL=\(plan.cadence.approximateDays / 7)" }
         let days = billingDay > 28 ? "BYMONTHDAY=\((28...billingDay).map(String.init).joined(separator: ","));BYSETPOS=-1" : "BYMONTHDAY=\(billingDay)"
         return "FREQ=MONTHLY;INTERVAL=\(months);\(days)"
     }

@@ -102,7 +102,7 @@ public struct Library: Codable, Sendable, Equatable {
         let filed = sources.filter { $0.kind == .file }.flatMap(\.charges).filter { charge in
             guard seen.insert(charge.id).inserted else { return false }
             let key = Descriptor(charge.descriptor).key
-            return known[charge.amount]?.contains { abs($0.day - charge.day) <= 3 && Self.isSameShop($0, key) } != true
+            return known[charge.amount]?.contains { $0.currency == charge.currency && abs($0.day - charge.day) <= 3 && Self.isSameShop($0, key) } != true
         }
         return feed + filed
     }
