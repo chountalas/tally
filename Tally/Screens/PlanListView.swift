@@ -116,9 +116,7 @@ struct Sidebar: View {
         List(selection: place) {
             if search.isEmpty {
                 ForEach(Screen.main) { screen in
-                    Label(screen.title, systemImage: screen.icon)
-                        .badge(screen == .sources ? store.library.sources.count { $0.problem != nil } : 0)
-                        .tag(Place.screen(screen))
+                    Label(screen.title, systemImage: screen.icon).tag(Place.screen(screen))
                 }
             }
             if groups.subscriptions.isEmpty == false {

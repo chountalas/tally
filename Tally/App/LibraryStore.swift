@@ -332,13 +332,15 @@ final class LibraryStore {
         update(library.sources.filter { ($0.lastChecked ?? .distantPast) < limit && (failures[$0.id] ?? .distantPast) < recently }.map(\.id))
     }
 
-    func update(_ ids: [UUID]? = nil) {
-        guard isSample == false else { return }
+    /// The task is for a pull to refresh, which spins until the check is done.
+    @discardableResult
+    func update(_ ids: [UUID]? = nil) -> Task<Void, Never>? {
+        guard isSample == false else { return nil }
         let targets = library.sources
             .filter { $0.kind != .file && activity[$0.id] == nil && (ids?.contains($0.id) ?? true) }.map(\.id)
-        guard targets.isEmpty == false else { return }
+        guard targets.isEmpty == false else { return nil }
         for id in targets { activity[id] = Activity() }
-        Task {
+        return Task {
             await withTaskGroup(of: Void.self) { group in
                 for id in targets { group.addTask { await self.check(id) } }
             }
@@ -393,13 +395,16 @@ final class LibraryStore {
         } catch let notice as BankNotice {
             finish(id, at: started, problem: notice.errorDescription)
         } catch {
-            finish(id, at: nil, problem: error.localizedDescription)
+            // A laptop without a connection for a day is nothing to warn about.
+            let isOffline = error is URLError || error as? MailFailure == .unreachable
+            let isRecent = (source.lastChecked ?? .distantPast) > Date.now.addingTimeInterval(-3 * 24 * 3600)
+            finish(id, at: nil, problem: isOffline && isRecent ? source.problem : error.localizedDescription)
         }
         await find()
     }
 
     private struct MissingSecret: LocalizedError {
-        var errorDescription: String? { "Tally no longer has the password for this. Connect it again." }
+        var errorDescription: String? { "Tally no longer has the password for this." }
     }
 
     /// The feed worked, but the bank wants the person to do something.

@@ -19,14 +19,19 @@ enum Appearance: String, CaseIterable {
 
 struct SettingsScreen: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
     @Environment(\.openURL) private var openURL
     @AppStorage("appearance") private var appearance = Appearance.system
     @State private var isErasing = false
     @State private var isDenied = false
     @State private var exporting: ExportFile?
+    /// Its own, because on a Mac this is another window.
+    @State private var sheet: Sheet?
+    @State private var isPickingFile = false
 
     var body: some View {
         Form {
+            SourcesSection(sheet: $sheet, isPickingFile: $isPickingFile)
             reminders
             Section {
                 Picker("Appearance", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.title).tag($0) } }
@@ -34,17 +39,14 @@ struct SettingsScreen: View {
             .listRowBackground(Theme.Colors.row)
             ClaudeSettings()
             Section {
-                Group {
-                    Button("Renewals as a calendar…") { exporting = ExportFile(name: "Subscriptions.ics", type: .calendarEvent, text: store.library.calendarFile(on: store.today)) }
-                    Button("List as a spreadsheet…") { exporting = ExportFile(name: "Subscriptions.csv", type: .commaSeparatedText, text: store.library.spreadsheet(on: store.today)) }
+                Menu("Export…") {
+                    Button("Renewals as a calendar") { exporting = ExportFile(name: "Subscriptions.ics", type: .calendarEvent, text: store.library.calendarFile(on: store.today)) }
+                    Button("List as a spreadsheet") { exporting = ExportFile(name: "Subscriptions.csv", type: .commaSeparatedText, text: store.library.spreadsheet(on: store.today)) }
                 }
-                .buttonStyle(.borderless)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
                 .foregroundStyle(Theme.Colors.coralText)
-            } header: {
-                FormTitle("Export")
-            }
-            .listRowBackground(Theme.Colors.row)
-            Section {
+                .onRowEdge()
                 if store.isSample {
                     Button("Leave the sample") { store.leaveSample() }.foregroundStyle(Theme.Colors.coralText)
                 } else {
@@ -67,6 +69,15 @@ struct SettingsScreen: View {
         .fileExporter(isPresented: Binding { exporting != nil } set: { if $0 == false { exporting = nil } }, document: exporting, contentType: exporting?.type ?? .plainText, defaultFilename: exporting?.name) { result in
             if case let .failure(error) = result { store.message = error.localizedDescription }
         }
+        .sheet(item: $sheet) { SheetContent(sheet: $0) }
+        // Apart from the exporter: a view opens only one kind of file window.
+        .background {
+            Color.clear.fileImporter(isPresented: $isPickingFile, allowedContentTypes: StatementFile.types, allowsMultipleSelection: true) { result in
+                guard case let .success(urls) = result else { return }
+                navigator.go(to: .home)
+                Task { await store.openStatements(urls) }
+            }
+        }
         .task { isDenied = await Reminders.isDenied() }
         // Asked again on the way back from the system's own settings.
         .onReturn { Task { isDenied = await Reminders.isDenied() } }
@@ -79,12 +90,12 @@ struct SettingsScreen: View {
                 Text("On the day").tag(Int?.some(0))
                 ForEach([1, 2, 3, 7], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag(Int?.some($0)) }
             }
-            Toggle("Regular bills too", isOn: setting(\.remindsAboutBills)).disabled(store.library.settings.reminderDays == nil)
+            Toggle("Bills too", isOn: setting(\.remindsAboutBills)).disabled(store.library.settings.reminderDays == nil)
             if isDenied, let url = Reminders.systemSettings {
                 Button("Allow notifications…") { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText)
             }
         } header: {
-            FormTitle("Before a charge")
+            FormTitle("Reminders")
         } footer: {
             if isDenied { ProblemText(Reminders.deniedText) } else { note(store.library.settings.reminderDays == nil ? "None, unless a subscription has its own." : "Trials always get a day’s warning.") }
         }
@@ -115,11 +126,12 @@ private struct ClaudeSettings: View {
     @Environment(\.openURL) private var openURL
     @State private var key = ""
     @State private var problem: String?
+    @State private var isOpen = false
 
     var body: some View {
         Section {
             if store.library.settings.asksClaude {
-                LabeledContent("Ask Claude") {
+                LabeledContent("Look up unknown names") {
                     HStack(spacing: 10) {
                         if store.isLookingUpNames { ProgressView().controlSize(.small) }
                         Text(store.isLookingUpNames ? "Looking up names…" : store.lookupProblem == nil ? "On" : "Not working").foregroundStyle(Theme.Colors.inkSoft)
@@ -128,20 +140,20 @@ private struct ClaudeSettings: View {
                 if let problem = store.lookupProblem { ProblemText(problem) }
                 Button("Turn off") { store.stopUsingClaude() }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText)
             } else {
-                SecureField("Claude API key", text: $key, prompt: Text("Paste a key")).onSubmit(turnOn)
-                if let problem { ProblemText(problem) }
-                HStack {
-                    Button("Turn on", action: turnOn).disabled(key.isEmpty)
-                    Spacer()
-                    if let url = ClaudeLookup.keyPageURL { Button("Get a key…") { openURL(url) } }
+                DisclosureGroup("Look up unknown names", isExpanded: $isOpen) {
+                    Text("For a business Tally doesn’t know, it can ask Claude with your own key. Only the name is sent, never amounts, dates or emails.")
+                        .font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).fixedSize(horizontal: false, vertical: true)
+                    SecureField("Claude API key", text: $key, prompt: Text("Paste a key")).onSubmit(turnOn)
+                    if let problem { ProblemText(problem) }
+                    HStack {
+                        Button("Turn on", action: turnOn).disabled(key.isEmpty)
+                        Spacer()
+                        if let url = ClaudeLookup.keyPageURL { Button("Get a key…") { openURL(url) } }
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.Colors.coralText)
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(Theme.Colors.coralText)
             }
-        } header: {
-            FormTitle("Names Tally doesn’t know")
-        } footer: {
-            note("Tally knows hundreds of services by heart. For the rest it can ask Claude with your own key. Only business names are sent, never amounts, dates or emails.")
         }
         .listRowBackground(Theme.Colors.row)
     }
