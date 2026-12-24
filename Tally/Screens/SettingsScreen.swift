@@ -39,9 +39,11 @@ struct SettingsScreen: View {
             .listRowBackground(Theme.Colors.row)
             ClaudeSettings()
             Section {
-                Menu("Export…") {
+                Menu {
                     Button("Renewals as a calendar") { exporting = ExportFile(name: "Subscriptions.ics", type: .calendarEvent, text: store.library.calendarFile(on: store.today)) }
                     Button("List as a spreadsheet") { exporting = ExportFile(name: "Subscriptions.csv", type: .commaSeparatedText, text: store.library.spreadsheet(on: store.today)) }
+                } label: {
+                    Text("Export…").fillsRow()
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
@@ -61,7 +63,7 @@ struct SettingsScreen: View {
             } footer: {
                 note("Your list stays on this device. No account, no server, no tracking. Passwords are kept in your keychain.")
             }
-            .buttonStyle(.borderless)
+            .rowButton()
             .listRowBackground(Theme.Colors.row)
         }
         .formStyle(.grouped)
@@ -90,7 +92,7 @@ struct SettingsScreen: View {
             }
             Toggle("Bills too", isOn: setting(\.remindsAboutBills)).disabled(store.library.settings.reminderDays == nil)
             if isDenied, let url = Reminders.systemSettings {
-                Button("Allow notifications…") { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText)
+                Button("Allow notifications…") { openURL(url) }.rowButton().foregroundStyle(Theme.Colors.coralText)
             }
         } header: {
             FormTitle("Reminders")
@@ -136,7 +138,7 @@ private struct ClaudeSettings: View {
                     }
                 }
                 if let problem = store.lookupProblem { ProblemText(problem) }
-                Button("Turn off") { store.stopUsingClaude() }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText)
+                Button("Turn off") { store.stopUsingClaude() }.rowButton().foregroundStyle(Theme.Colors.coralText)
             } else {
                 DisclosureGroup("Look up unknown names", isExpanded: $isOpen) {
                     Text("For a business Tally doesn’t know, it can ask Claude with your own key. Only the name is sent, never amounts, dates or emails.")
