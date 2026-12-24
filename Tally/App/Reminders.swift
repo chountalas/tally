@@ -26,7 +26,7 @@ enum Reminders {
     }
 
     /// Where notifications can be turned back on.
-    static var systemSettings: URL? {
+    @MainActor static var systemSettings: URL? {
         #if os(macOS)
         URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
         #else
