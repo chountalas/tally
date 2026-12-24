@@ -120,6 +120,7 @@ struct BillingEmailTests {
         ("Avoid cancellation of your Dropbox subscription", "Your last payment didn't go through. Update your card by July 1."),
         ("Your Dropbox subscription is at risk of cancellation", "We couldn't charge your card."),
         ("Final notice before cancellation", "Update your card to keep your Dropbox plan."),
+        ("Cancellation notice", "Your Dropbox subscription ends on July 1 unless you update your card."),
         ("Your card has expired", "The card used by your Dropbox subscription has expired."),
         ("Your card has expired", "We've canceled your scheduled payment for your Dropbox plan."),
         ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends."),

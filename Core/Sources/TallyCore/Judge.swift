@@ -427,7 +427,7 @@ struct Judge {
         // A plan that is being paid for isn't on trial. The email is about another
         // one, unless all that was paid is the dollar that checks a new card.
         let paid = group.charges.filter { original.chargeIDs.contains($0.id) }.map { (day: $0.day, amount: $0.value) }
-            + emails.filter { $0.kind == .charge }.map { (day: $0.day, amount: $0.amount.map { NSDecimalNumber(decimal: $0).doubleValue } ?? .infinity) }
+            + emails.filter { $0.kind == .charge && $0.amount != 0 }.map { (day: $0.day, amount: $0.amount.map { NSDecimalNumber(decimal: $0).doubleValue } ?? .infinity) }
         let paidSince = original.status == .active && (paid.count > 1 || paid.contains { $0.amount > 1 }) ? paid.map(\.day).min() : nil
         let isOwnTrial = { (email: BillingEvent) in paidSince.map { $0 >= email.day } ?? true }
         let events = emails.filter { email in
