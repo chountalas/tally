@@ -281,7 +281,7 @@ public struct MIMEMessage: Sendable {
         private let parts: [[Substring]]
 
         init(_ header: String) {
-            let sections = Self.topLevel(header).split(separator: ";").map { $0.replacing(/\s*=\s*/, with: "=").split(whereSeparator: \.isWhitespace) }
+            let sections = Self.topLevel(header).split(separator: ";").map { $0.replacing(/ *= */, with: "=").split(separator: " ") }
             server = sections.first?.first ?? ""
             parts = Array(sections.dropFirst())
         }
@@ -289,7 +289,8 @@ public struct MIMEMessage: Sendable {
         /// The header without its comments and quoted values, which can hold
         /// anything the sender likes. Read one scalar at a time, because quotes
         /// inside comments (and the reverse) mean nothing. A header that ends in
-        /// the middle of either is not worth trusting.
+        /// the middle of either is not worth trusting, and neither is one with
+        /// anything but plain text left: servers disagree on what an odd space is.
         private static func topLevel(_ header: String) -> String {
             var result = String.UnicodeScalarView()
             var isQuoted = false
@@ -309,10 +310,11 @@ public struct MIMEMessage: Sendable {
                 } else if scalar == "\"" {
                     isQuoted = true
                 } else {
-                    result.append(scalar)
+                    result.append(scalar == "\t" ? " " : scalar)
                 }
             }
-            return isQuoted || commentDepth > 0 ? "" : String(result)
+            let isPlain = result.allSatisfy { (" "..."~").contains($0) }
+            return isPlain && isQuoted == false && commentDepth == 0 ? String(result) : ""
         }
 
         func isFrom(_ owner: String) -> Bool {
