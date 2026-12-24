@@ -9,7 +9,7 @@ struct PlanDetailView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.openURL) private var openURL
-    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var showsAllCharges = false
     @State private var isCancelling = false
 
@@ -17,167 +17,171 @@ struct PlanDetailView: View {
     private var status: Detection.Status { plan.status(on: today) }
 
     var body: some View {
-        OldPage(title: nil) {
-            #if os(macOS)
-            Button { navigator.planID = nil } label: {
-                Label("Back", systemImage: "chevron.left").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.Colors.textSecondary).contentShape(.rect)
+        Page {
+            VStack(alignment: .leading, spacing: 20) {
+                identity
+                price
+                if plan.isQuestion(on: today) {
+                    question
+                } else if let url = plan.manageURL, status != .ended {
+                    Button(status == .ending ? "Manage" : "Manage or cancel") { openURL(url) }.buttonStyle(.tallyMain).help("Opens \(url.host() ?? "their site")")
+                }
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
-            #endif
-            heading
-            if plan.isQuestion(on: today) { answerBar }
-            facts
-            ForEach(store.overview.notices.filter { $0.planID == plan.id }) { NoticeRow(notice: $0).padding(.horizontal, 18).listCard() }
-            if plan.edits.notes.isEmpty == false { notes }
+            // The sentence above already says when it renews or a trial ends.
+            let notices = store.overview.notices.filter { $0.planID == plan.id && $0.kind != .trialEnding && $0.kind != .yearlyRenewal }
+            if notices.isEmpty == false { Rows(items: notices, inset: NoticeRow.inset) { NoticeRow(notice: $0) } }
+            paid
+            if plan.edits.notes.isEmpty == false {
+                PageSection(title: "Notes") { Text(plan.edits.notes).foregroundStyle(Theme.Colors.ink).textSelection(.enabled) }
+            }
             history
-            if let detection = plan.detection, detection.reasons.isEmpty == false { reasons(detection) }
+            if let detection = plan.detection, detection.reasons.isEmpty == false {
+                PageSection(title: plan.isQuestion(on: today) ? "What Tally noticed" : "How Tally knows") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(detection.reasons, id: \.self) { Text($0) }
+                    }
+                    .foregroundStyle(Theme.Colors.inkSoft)
+                }
+            }
+        }
+        #if os(macOS)
+        // Escape goes back.
+        .background { Button("Back") { navigator.planID = nil }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+        #endif
+        .navigationTitle(plan.name)
+        // The page starts with the name already.
+        .toolbar(removing: .title)
+        #if os(iOS)
+        // Without this a large title can still draw over the page.
+        .toolbarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            #if os(macOS)
+            // With no title to push them, these would crowd the back button.
+            ToolbarSpacer(.flexible)
+            #endif
+            ToolbarItem { Button("Edit") { navigator.sheet = .editPlan(plan.id) } }
+            ToolbarItem { more }
         }
     }
 
     // MARK: Heading
 
-    private var heading: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 18) {
-                identity
-                Spacer(minLength: 12)
-                actions
-            }
-            VStack(alignment: .leading, spacing: 18) {
-                identity
-                actions
-            }
-        }
-    }
-
     private var identity: some View {
-        HStack(spacing: 18) {
-            ServiceTile(plan, size: 68)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(plan.name).font(Theme.Typography.rounded(32)).kerning(-0.6).foregroundStyle(Theme.Colors.textPrimary).lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 9) {
-                    statusBadge
-                    Text([plan.category, plan.detection?.plan].compactMap(\.self).filter { $0 != plan.name }.joined(separator: " · "))
-                        .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.Colors.textSecondary).lineLimit(1)
-                }
+        HStack(spacing: 16) {
+            ServiceIcon(plan, size: 56)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plan.name).font(Theme.Typography.pageTitle).foregroundStyle(Theme.Colors.ink).accessibilityAddTraits(.isHeader)
+                Text([plan.isBill ? "Regular bill" : nil, plan.category, plan.detection?.plan].compactMap(\.self).filter { $0 != plan.name }.joined(separator: ", "))
+                    .foregroundStyle(Theme.Colors.inkSoft)
             }
         }
     }
 
-    @ViewBuilder
-    private var statusBadge: some View {
-        if plan.isQuestion(on: today) { TallyBadge(text: "Not sure yet", kind: .soon) } else { settledBadge }
+    private var price: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let amount = plan.amount {
+                Text("\(Text(amount.money(plan.currency)).foregroundStyle(status == .ended ? Theme.Colors.inkSoft : Theme.Colors.ink)) \(plan.cadence.each)")
+                    .font(Theme.Typography.total).foregroundStyle(Theme.Colors.inkFaint)
+            } else {
+                Text("Price unknown").font(Theme.Typography.total).foregroundStyle(Theme.Colors.inkFaint)
+            }
+            Text(sentence).foregroundStyle(status == .trial ? Theme.Colors.warning : Theme.Colors.inkSoft).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private var settledBadge: some View {
+    /// When it charges next and what that adds up to.
+    private var sentence: String {
+        let other = plan.cadence == .annual ? "\(plan.monthlyAmount.money(plan.currency)) a month" : "\(plan.yearlyAmount.money(plan.currency, rounded: true)) a year"
+        guard let next = plan.nextDay(on: today) else {
+            let last = plan.detection.map { "Last charged \($0.lastDay.label(relativeTo: today))." }
+            return status == .ended ? "Ended. \(last ?? "")" : last ?? ""
+        }
+        let phrase = next.phrase(relativeTo: today)
+        let day = phrase.hasPrefix("on ") ? next.label(relativeTo: today) : "\(next.label(relativeTo: today)), \(phrase)"
+        let hasPrice = plan.amount != nil
         switch status {
-        case .active: TallyBadge(text: plan.isBill ? "Regular bill" : "Active", kind: .active)
-        case .trial: TallyBadge(text: "Free trial", kind: .priceUp)
-        case .ending: TallyBadge(text: "Cancelled", kind: .ended)
-        case .ended: TallyBadge(text: "Ended", kind: .ended)
+        case .trial: return "Free until \(day). Then you start paying\(hasPrice ? "" : ", though no email says how much")."
+        case .ending: return "Cancelled, yours until \(day).\(hasPrice ? " That saves you \(other)." : "")"
+        default:
+            let varies = plan.detection?.isVariable == true && plan.edits.amount == nil ? " The amount changes each time." : ""
+            return "\(plan.isBill ? "Due" : "Renews") \(day).\(hasPrice ? " That’s \(other)." : " No receipt says what it costs.")\(varies)"
         }
     }
 
-    private var actions: some View {
-        HStack(spacing: 8) {
-            if let url = plan.manageURL, status != .ended {
-                TallyActionButton(title: status == .ending ? "Manage" : "Manage or cancel", systemImage: "arrow.up.right", kind: .primary) { openURL(url) }
+    private var question: some View {
+        let title = Text("Is this a subscription?").font(.headline).foregroundStyle(Theme.Colors.ink)
+        let answers = ButtonRow {
+            Button("Yes") { store.change { $0.update(plan.id) { $0.decision = .kept } } }.buttonStyle(.tallyMain)
+            Button("No") {
+                navigator.planID = nil
+                store.change { $0.update(plan.id) { $0.decision = .dismissed } }
             }
-            TallyActionButton(title: "Edit", systemImage: "slider.horizontal.3") { navigator.sheet = .editPlan(plan.id) }
-            Menu {
-                if status == .active || status == .trial {
-                    Button("I cancelled this", systemImage: "checkmark.circle") { isCancelling = true }
-                } else {
-                    Button("I still have this", systemImage: "arrow.uturn.backward") { store.change { $0.update(plan.id) { $0.resume() } } }
-                }
-                Button(plan.isBill ? "Move to subscriptions" : "Move to regular bills", systemImage: "arrow.left.arrow.right") {
-                    store.change { $0.update(plan.id) { $0.edits.isBill = $0.isBill == false } }
-                }
-                Divider()
-                Button(plan.isManual ? "Delete" : "Not a subscription", systemImage: plan.isManual ? "trash" : "xmark.circle", role: .destructive) {
-                    navigator.planID = nil
-                    store.change { $0.remove(plan.id) }
-                }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-                    .frame(width: 40, height: 40)
-                    .background(Theme.Colors.bgCard, in: .circle)
-                    .overlay { Circle().strokeBorder(Theme.Colors.borderStrong, lineWidth: 0.5) }
+            .buttonStyle(.tally)
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                title
+                Spacer(minLength: 8)
+                answers.fixedSize()
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .accessibilityLabel("More")
-            .confirmationDialog("When does \(plan.name) stop?", isPresented: $isCancelling, titleVisibility: .visible) {
-                if let next = plan.nextDay(on: today) { Button("At the end of this period, \(next.label(relativeTo: today))") { end(on: next) } }
-                Button("It has stopped already") { end(on: today.adding(days: -1)) }
-                Button("Never mind", role: .cancel) {}
-            } message: {
-                Text("Tally keeps watching and warns you if it charges you again.")
+            VStack(alignment: .leading, spacing: 14) {
+                title.fixedSize(horizontal: false, vertical: true)
+                answers
             }
         }
-        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Spacing.panel)
+        .background(Theme.Colors.panel, in: .rect(cornerRadius: Theme.Radius.panel, style: .continuous))
+    }
+
+    private var more: some View {
+        Menu("More", systemImage: "ellipsis") {
+            if plan.isQuestion(on: today), let url = plan.manageURL { Button("Manage or cancel", systemImage: "arrow.up.right") { openURL(url) } }
+            if status == .active || status == .trial {
+                Button("I cancelled this", systemImage: "checkmark.circle") { isCancelling = true }
+            } else {
+                Button("I still have this", systemImage: "arrow.uturn.backward") { store.change { $0.update(plan.id) { $0.resume() } } }
+            }
+            Button(plan.isBill ? "Move to subscriptions" : "Move to regular bills", systemImage: "arrow.left.arrow.right") {
+                store.change { $0.update(plan.id) { $0.edits.isBill = $0.isBill == false } }
+            }
+            Divider()
+            Button(plan.isManual ? "Delete" : "Not a subscription", systemImage: plan.isManual ? "trash" : "xmark.circle", role: .destructive) {
+                navigator.planID = nil
+                store.change { $0.remove(plan.id) }
+            }
+        }
+        .menuIndicator(.hidden)
+        .confirmationDialog("When does \(plan.name) stop?", isPresented: $isCancelling, titleVisibility: .visible) {
+            if let next = plan.nextDay(on: today) { Button("At the end of this period, \(next.label(relativeTo: today))") { end(on: next) } }
+            Button("It has stopped already") { end(on: today.adding(days: -1)) }
+            Button("Never mind", role: .cancel) {}
+        } message: {
+            Text("Tally keeps watching and warns you if it charges you again.")
+        }
     }
 
     private func end(on day: Day) {
         store.change { $0.update(plan.id) { $0.end(on: day) } }
     }
 
-    private var answerBar: some View {
-        HStack(spacing: 10) {
-            Text("Is this a subscription?").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-            Spacer()
-            TallyActionButton(title: "No") {
-                navigator.planID = nil
-                store.change { $0.update(plan.id) { $0.decision = .dismissed } }
-            }
-            TallyActionButton(title: "Yes", kind: .primary) { store.change { $0.update(plan.id) { $0.decision = .kept } } }
-        }
-        .padding(.leading, 20)
-        .padding(.trailing, 12)
-        .padding(.vertical, 12)
-        .background(Theme.Colors.accentSoft, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
-    }
+    // MARK: Paid so far
 
-    // MARK: Facts
-
-    private var facts: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
-            Fact(label: status == .trial ? "After the trial" : status == .ended ? "Used to cost" : "Price", value: plan.amount?.money(plan.currency) ?? "Unknown", detail: priceDetail)
-            if status != .ended {
-                Fact(label: status == .ending ? "Saved per year" : "Cost per year", value: plan.amount == nil ? "Unknown" : plan.yearlyAmount.money(plan.currency, rounded: true),
-                     detail: plan.cadence == .monthly || plan.amount == nil ? nil : "\(plan.monthlyAmount.money(plan.currency)) a month")
-            }
-            if let next = plan.nextDay(on: today) {
-                Fact(label: status == .ending ? "Yours until" : status == .trial ? "Trial ends" : "Next charge", value: next.label(relativeTo: today), detail: next.phrase(relativeTo: today).startsWithOn ? nil : next.phrase(relativeTo: today).capitalizedFirst)
-            } else if let last = plan.detection?.lastDay {
-                Fact(label: "Last charge", value: last.label(relativeTo: today), detail: nil)
-            }
-            if spent.total > 0, spent.count > 1 {
-                Fact(label: "Paid so far", value: spent.total.money(plan.currency, rounded: true), detail: "\(spent.count) charges since \(spent.since.date().formatted(.dateTime.month(.abbreviated).year()))")
-            }
-        }
-    }
-
-    private var priceDetail: String? {
-        guard plan.amount != nil else { return "No receipt has stated it" }
-        guard plan.detection?.isVariable == true, plan.edits.amount == nil else { return plan.cadence.title }
-        return "\(plan.cadence.title), changes each time"
-    }
-
-    private var spent: (total: Decimal, count: Int, since: Day) {
+    @ViewBuilder
+    private var paid: some View {
         let charges = store.library.evidence(for: plan).charges
-        return (charges.reduce(0) { $0 + $1.amount }, charges.count, charges.last?.day ?? today)
-    }
-
-    private var notes: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            GroupLabel("Your notes")
-            Text(plan.edits.notes).font(.system(size: 14)).foregroundStyle(Theme.Colors.textPrimary).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(18).listCard()
+        if charges.count > 1, let first = charges.last?.day {
+            let total = charges.reduce(0) { $0 + $1.amount }
+            PageSection(title: "Paid \(charges.count) times") {
+                Text(total.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(Theme.Colors.ink)
+            } content: {
+                VStack(alignment: .leading, spacing: 10) {
+                    if charges.count <= TallyMarks.most { TallyMarks(count: charges.count, height: 26).padding(.vertical, 4) }
+                    Text("Since \(first.date().formatted(.dateTime.month(.wide).year()))").foregroundStyle(Theme.Colors.inkSoft)
+                }
+            }
         }
     }
 
@@ -194,7 +198,7 @@ struct PlanDetailView: View {
     private var entries: [Entry] {
         let evidence = store.library.evidence(for: plan)
         let charges = evidence.charges.map { Entry(id: $0.id, day: $0.day, title: $0.descriptor, amount: $0.amount, isEmail: false) }
-        let mail = evidence.mail.map { Entry(id: $0.id, day: $0.day, title: $0.kind.title, amount: $0.amount, isEmail: true) }
+        let mail = evidence.mail.map { Entry(id: $0.id, day: $0.day, title: "Email: \($0.kind.title)", amount: $0.amount, isEmail: true) }
         return (charges + mail).sorted { $0.day > $1.day }
     }
 
@@ -202,83 +206,42 @@ struct PlanDetailView: View {
     private var history: some View {
         let entries = entries
         if entries.isEmpty == false {
-            VStack(alignment: .leading, spacing: 10) {
-                GroupLabel("Charges and emails")
-                LazyVStack(spacing: 0) {
-                    let shown = showsAllCharges ? entries : Array(entries.prefix(8))
-                    ForEach(shown) { entry in
-                        HStack(spacing: 12) {
-                            Image(systemName: entry.isEmail ? "envelope" : "creditcard").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.Colors.textTertiary).frame(width: 20)
-                            Text(entry.day.label(relativeTo: today)).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.Colors.textPrimary).frame(width: width == .compact ? 88 : 104, alignment: .leading)
-                            Text(entry.title).font(.system(size: 13)).foregroundStyle(Theme.Colors.textSecondary).lineLimit(1).truncationMode(width == .compact ? .tail : .middle).textSelection(.enabled)
-                            Spacer(minLength: 8)
+            PageSection(title: "Charges and emails") {
+                let shown = showsAllCharges || entries.count <= 9 ? entries : Array(entries.prefix(8))
+                let isLarge = textSize.isAccessibilitySize
+                let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+                VStack(alignment: .leading, spacing: 6) {
+                    Rows(items: shown) { entry in
+                        line {
+                            Text(entry.day.label(relativeTo: today)).monospacedDigit().foregroundStyle(Theme.Colors.ink).frame(minWidth: 66, alignment: .leading)
+                            Text(entry.title).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).truncationMode(.middle).textSelection(.enabled)
+                            if isLarge == false { Spacer(minLength: 8) }
                             if let amount = entry.amount {
-                                Text(amount.money(plan.currency)).font(Theme.Typography.rounded(14, .bold)).foregroundStyle(entry.isEmail ? Theme.Colors.textTertiary : Theme.Colors.textPrimary)
+                                Text(amount.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(entry.isEmail ? Theme.Colors.inkSoft : Theme.Colors.ink)
                             }
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
-                        if entry.id != shown.last?.id { RowDivider(inset: 50) }
+                        .lineLimit(isLarge ? nil : 1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 9)
                     }
-                }
-                .listCard()
-                if entries.count > 8 {
-                    LinkButton(title: showsAllCharges ? "Show fewer" : "Show all \(entries.count)", systemImage: showsAllCharges ? "chevron.up" : "chevron.down") { showsAllCharges.toggle() }
+                    if shown.count < entries.count { MoreButton(title: "Show all \(entries.count)") { showsAllCharges = true } }
                 }
             }
         }
-    }
-
-    private func reasons(_ detection: Detection) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GroupLabel(plan.isQuestion(on: today) ? "What Tally noticed" : "How Tally knows")
-            VStack(alignment: .leading, spacing: 9) {
-                ForEach(detection.reasons, id: \.self) { reason in
-                    Label { Text(reason).foregroundStyle(Theme.Colors.textPrimary) } icon: { Image(systemName: "checkmark").foregroundStyle(Theme.Colors.positive) }
-                        .font(.system(size: 13.5, weight: .medium))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .listCard()
-        }
-    }
-}
-
-private extension String {
-    var startsWithOn: Bool { hasPrefix("on ") }
-}
-
-private struct Fact: View {
-    let label: String
-    let value: String
-    let detail: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.Colors.textTertiary)
-            Text(value).font(Theme.Typography.rounded(24)).foregroundStyle(Theme.Colors.textPrimary).minimumScaleFactor(0.6)
-            Text(detail ?? " ").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary).minimumScaleFactor(0.8)
-        }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .listCard()
-        .accessibilityElement(children: .combine)
     }
 }
 
 private extension BillingEvent.Kind {
     var title: String {
         switch self {
-        case .charge: "Receipt"
-        case .started: "Sign-up confirmation"
-        case .trial: "Free trial"
-        case .trialEnded: "Trial over"
-        case .renewalNotice: "Renewal notice"
-        case .priceChange: "Price change"
-        case .paymentFailed: "Failed payment"
-        case .canceled: "Cancellation"
+        case .charge: "receipt"
+        case .started: "you signed up"
+        case .trial: "free trial"
+        case .trialEnded: "trial over"
+        case .renewalNotice: "renewal notice"
+        case .priceChange: "price change"
+        case .paymentFailed: "payment failed"
+        case .canceled: "cancelled"
         }
     }
 }

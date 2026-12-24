@@ -22,7 +22,7 @@ struct SheetFrame<Content: View>: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        if isWorking { ProgressView().controlSize(.small) } else { Button(action, action: perform).disabled(isReady == false) }
+                        if isWorking { ProgressView().controlSize(.small) } else { Button(action, action: start).disabled(isReady == false) }
                     }
                 }
         }
@@ -30,6 +30,14 @@ struct SheetFrame<Content: View>: View {
         #if os(macOS)
         .frame(width: 480)
         #endif
+    }
+
+    private func start() {
+        #if os(iOS)
+        // What went wrong shows at the end of the form, under the keyboard.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+        perform()
     }
 }
 
