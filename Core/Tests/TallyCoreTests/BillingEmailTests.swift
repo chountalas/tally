@@ -105,12 +105,35 @@ struct BillingEmailTests {
     @Test(arguments: [
         ("Your credit card is expiring soon", "The credit card on file for your Dropbox subscription is expiring soon."),
         ("Your card has expired: update it to keep your plan", "Your plan is active."),
+        ("Your Visa ending in 4242 is expiring. Update it to keep your subscription", "Update it by June 10 or your subscription will end."),
+        ("Your billing information has expired", "If you do nothing, your Dropbox subscription will end."),
+        ("Your Dropbox plan: getting started", "If you cancel before June 10 you will not be charged again."),
+        ("Your plan discount has ended", "Your plan stays the same."),
         ("Your free trial has ended", "Your Dropbox subscription has started."),
         ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends."),
         ("Cancellation request", "After you ask to cancel, your subscription has a notice period before it is canceled.")
     ])
     func aPlanOutlivesItsCard(subject: String, line: String) {
         #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, [line])).contains { $0.kind == .canceled } == false)
+    }
+
+    @Test(arguments: [
+        ("Your subscription to Dropbox Plus has expired", "Come back any time."),
+        ("Your Plus has ended", "Your Dropbox Plus plan has ended."),
+        ("Your card was declined and your subscription has ended", "Update it to start again.")
+    ])
+    func aPlanThatRanOutIsOver(subject: String, line: String) {
+        #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, [line])).map(\.kind) == [.canceled])
+    }
+
+    @Test(arguments: [
+        ("Your trial has ended", "Upgrade for $11.99/month to keep your extra space.", BillingEvent.Kind.trialEnded),
+        ("Your free trial has expired", "You have not been charged.", .trialEnded),
+        ("Your free trial has ended", "Your Dropbox subscription has started.", .started),
+        ("Your trial is over", "You've been charged $11.99 for your first month.", .started)
+    ])
+    func aTrialEndsPaidOrUnpaid(subject: String, line: String, kind: BillingEvent.Kind) {
+        #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, [line])).map(\.kind) == [kind])
     }
 
     /// Shops and writers choose the words that leave from these addresses.
