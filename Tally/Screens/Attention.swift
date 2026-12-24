@@ -55,6 +55,7 @@ private struct QuestionCard: View {
                 buttons
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .background(Theme.Colors.bgCard, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.Colors.accent.opacity(0.4), lineWidth: 1) }
