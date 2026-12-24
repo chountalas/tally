@@ -143,7 +143,7 @@ struct PlanDetailView: View {
     // MARK: Facts
 
     private var facts: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
             Fact(label: status == .trial ? "After the trial" : status == .ended ? "Used to cost" : "Price", value: plan.amount?.money(plan.currency) ?? "Unknown", detail: priceDetail)
             if status != .ended {
                 Fact(label: "Cost per year", value: plan.amount == nil ? "Unknown" : plan.yearlyAmount.money(plan.currency, rounded: true),
@@ -256,7 +256,7 @@ private struct Fact: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.Colors.textTertiary)
             Text(value).font(Theme.Typography.rounded(24)).foregroundStyle(Theme.Colors.textPrimary).minimumScaleFactor(0.6)
-            Text(detail ?? " ").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
+            Text(detail ?? " ").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary).minimumScaleFactor(0.8)
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)

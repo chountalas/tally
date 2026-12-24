@@ -89,7 +89,7 @@ struct PlanEditor: View {
                     }
                 }
             }
-            Toggle("This is a regular bill, like rent or power", isOn: $isBill).font(.system(size: 13.5, weight: .medium))
+            Toggle("This is a regular bill, like rent or power", isOn: $isBill).font(.system(size: 13.5, weight: .medium)).padding(.trailing, 4)
             Field("Notes") { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4).fieldStyle() }
         }
     }
