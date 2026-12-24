@@ -155,9 +155,7 @@ private struct ComingUp: View {
     @Environment(LibraryStore.self) private var store
 
     private var total: String {
-        var totals = Dictionary(due.map { ($0.plan.currency, $0.plan.amount ?? 0) }, uniquingKeysWith: +).filter { $0.value > 0 }
-        let main = totals.removeValue(forKey: currency) ?? 0
-        return totals.isEmpty ? main.money(currency) : "\(main.money(currency)) + \(totals.listed)"
+        Dictionary(due.map { ($0.plan.currency, $0.plan.amount ?? 0) }, uniquingKeysWith: +).sum(mainly: currency)
     }
 
     var body: some View {
