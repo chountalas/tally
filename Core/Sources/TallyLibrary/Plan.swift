@@ -78,8 +78,9 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     /// `nil` when no source ever stated a price.
     public var amount: Decimal? {
         if let edited = edits.amount {
-            guard let change = detection?.priceChange, let setOn = edits.amountSetOn, change.day > setOn else { return edited }
-            return change.new
+            guard let detection, let change = detection.priceChange, let setOn = edits.amountSetOn, change.day > setOn else { return edited }
+            // An announced price counts from the day it is charged.
+            return abs(detection.amount - change.new) < abs(detection.amount - change.old) ? change.new : edited
         }
         return detection.flatMap { $0.isPriceKnown ? $0.amount : nil }
     }
@@ -115,7 +116,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     /// The day of the month it bills on. What is due on the 31st shows as the
     /// 28th in February, so a month's last day defers to the charge before it.
     var billingDay: Int? {
-        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay else { return nil }
+        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay ?? detection?.lastDay else { return nil }
         let day = base.components.day
         guard edits.nextDay == nil, let detection, base.adding(days: 1).components.day == 1 else { return day }
         return max(day, detection.billingDay ?? detection.lastDay.components.day)

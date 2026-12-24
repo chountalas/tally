@@ -113,6 +113,21 @@ struct LibraryTests {
         #expect(library.plans.first?.isManual == false)
     }
 
+    @Test func aTypedPriceStaysUntilTheNewOneIsCharged() throws {
+        var (library, source) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+        let plan = try #require(library.plans.first)
+        library.update(plan.id) { ($0.edits.amount, $0.edits.amountSetOn) = (9, today) }
+        let notice = BillingEvent(
+            id: "notice", day: Day(2026, 6, 20), kind: .priceChange, merchant: "Netflix", serviceID: "netflix", amount: Decimal(string: "19.99"), oldAmount: Decimal(string: "17.99"),
+            currency: "USD", effectiveDay: Day(2026, 8, 3), provesRecurring: true, isSenderVerified: true, subject: "Price update"
+        )
+        library.record(mail: [notice], from: source, today: Day(2026, 6, 21))
+        #expect(library.plans.first?.detection?.priceChange != nil)
+        #expect(library.plans.first?.amount == 9)
+        library.record(charges: [charge(Day(2026, 7, 3), "17.99", "NETFLIX.COM"), charge(Day(2026, 8, 3), "19.99", "NETFLIX.COM")], from: source, today: Day(2026, 8, 4))
+        #expect(library.plans.first?.amount == Decimal(string: "19.99"))
+    }
+
     /// People open the app on days when no bank or mailbox is refreshed.
     @Test func datesStayRightWithoutNewData() throws {
         let (netflix, _) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
@@ -131,7 +146,8 @@ struct LibraryTests {
 
     /// The person knows better than Tally whether a plan goes on.
     @Test func thePersonDecidesWhetherAPlanEnded() throws {
-        var (library, _) = library(monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH") + monthly(4, ending: Day(2026, 1, 3), "17.99", "NETFLIX.COM"))
+        let monthEnds = [Day(2025, 11, 30), Day(2025, 12, 31), Day(2026, 1, 31), Day(2026, 2, 28)].map { charge($0, "17.99", "NETFLIX.COM") }
+        var (library, _) = library(monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH") + monthEnds)
         let question = try #require(library.questions(on: today).first)
         library.update(question.id) { $0.end(on: Day(2026, 6, 1)) }
         #expect(library.plans.first { $0.id == question.id }?.isListed == true)
@@ -141,7 +157,7 @@ struct LibraryTests {
         library.update(netflix.id) { $0.resume() }
         let resumed = try #require(library.plans.first { $0.id == netflix.id })
         #expect(resumed.status(on: today) == .active)
-        #expect(resumed.nextDay(on: today) == Day(2026, 7, 3))
+        #expect(resumed.nextDay(on: today) == Day(2026, 6, 30))
     }
 
     @Test func warnsWhenACancelledPlanChargesAgain() throws {
