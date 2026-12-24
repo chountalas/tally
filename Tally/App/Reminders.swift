@@ -26,7 +26,7 @@ enum Reminders {
         center.removeAllPendingNotificationRequests()
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
         let planned = library.due(from: today, through: today.adding(days: 60), today: today).compactMap { due -> (Library.Due, Int)? in
-            guard let days = lead(for: due.plan, settings: library.settings, today: today) else { return nil }
+            guard let days = lead(for: due, settings: library.settings) else { return nil }
             return (due, days)
         }
         for (due, days) in planned.prefix(most) {
@@ -42,19 +42,25 @@ enum Reminders {
     }
 
     /// How many days ahead to say something, or `nil` for no reminder.
-    private static func lead(for plan: Plan, settings: Library.Settings, today: Day) -> Int? {
+    private static func lead(for due: Library.Due, settings: Library.Settings) -> Int? {
+        let plan = due.plan
         if let own = plan.edits.reminderDays { return own < 0 ? nil : own }
         guard let days = settings.reminderDays else { return nil }
         // A trial is the one charge that is still easy to avoid.
-        if plan.status(on: today) == .trial { return max(days, 1) }
+        if isTrialEnd(due) { return max(days, 1) }
         if plan.isBill, settings.remindsAboutBills == false { return nil }
         return plan.cadence == .weekly || plan.cadence == .biweekly ? nil : days
+    }
+
+    /// A trial ends once. The charges after it are ordinary renewals.
+    private static func isTrialEnd(_ due: Library.Due) -> Bool {
+        due.plan.status(on: due.day) == .trial
     }
 
     private static func content(for due: Library.Due, days: Int, today: Day) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
         let when = days == 0 ? "today" : days == 1 ? "tomorrow" : "in \(days) days"
-        let isTrial = due.plan.status(on: today) == .trial
+        let isTrial = isTrialEnd(due)
         content.title = isTrial ? "Your \(due.plan.name) trial ends \(when)" : "\(due.plan.name) renews \(when)"
         let price = due.plan.amount.map { $0.formatted(.currency(code: due.plan.currency)) }
         content.body = isTrial
