@@ -99,15 +99,20 @@ public struct Library: Codable, Sendable, Equatable {
 
     /// Every charge once, even when a bank feed and an old export both have it.
     var charges: [Charge] {
-        let feed = sources.filter { $0.kind != .file }.flatMap(\.charges)
-        let known = Dictionary(grouping: feed, by: \.amount)
+        var result = sources.filter { $0.kind != .file }.flatMap(\.charges)
+        var known = Dictionary(grouping: result.map { (charge: $0, slack: 3) }, by: \.charge.amount)
         var seen: Set<String> = []
-        let filed = sources.filter { $0.kind == .file }.flatMap(\.charges).filter { charge in
-            guard seen.insert(charge.id).inserted else { return false }
-            let key = Descriptor(charge.descriptor).key
-            return known[charge.amount]?.contains { $0.currency == charge.currency && abs($0.day - charge.day) <= 3 && Self.isSameShop($0, key) } != true
+        for file in sources where file.kind == .file {
+            let new = file.charges.filter { charge in
+                guard seen.insert(charge.id).inserted else { return false }
+                let key = Descriptor(charge.descriptor).key
+                return known[charge.amount]?.contains { $0.charge.currency == charge.currency && abs($0.charge.day - charge.day) <= $0.slack && Self.isSameShop($0.charge, key) } != true
+            }
+            result += new
+            // The same account saved twice, as CSV and as OFX, agrees on the day.
+            for charge in new { known[charge.amount, default: []].append((charge, 0)) }
         }
-        return feed + filed
+        return result
     }
 
     private static func isSameShop(_ charge: Charge, _ key: String) -> Bool {
