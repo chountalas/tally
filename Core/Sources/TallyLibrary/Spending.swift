@@ -19,7 +19,9 @@ public extension Library {
     struct Month: Identifiable, Sendable, Equatable {
         public var id: Int { start.number }
         public let start: Day
+        /// In the list's main currency.
         public let total: Decimal
+        public let byCurrency: [String: Decimal]
     }
 
     func questions(on today: Day) -> [Plan] {
@@ -67,19 +69,20 @@ public extension Library {
         }.sorted { ($0.day, $0.plan.name) < ($1.day, $1.plan.name) }
     }
 
-    /// What was paid in each of the last `count` months, bills included, in the main currency.
+    /// What was paid in each of the last `count` months, bills included.
     func history(months count: Int, today: Day) -> [Month] {
         let currency = mainCurrency
         let parts = today.components
         let current = Day(parts.year, parts.month, 1)
-        var totals: [Int: Decimal] = [:]
-        for payment in payments(from: current.adding(months: 1 - count), through: today) where payment.plan.currency == currency {
+        var totals: [Int: [String: Decimal]] = [:]
+        for payment in payments(from: current.adding(months: 1 - count), through: today) {
             let parts = payment.day.components
-            totals[Day(parts.year, parts.month, 1).number, default: 0] += payment.amount
+            totals[Day(parts.year, parts.month, 1).number, default: [:]][payment.plan.currency, default: 0] += payment.amount
         }
         return (0..<count).reversed().map { offset in
             let start = current.adding(months: -offset)
-            return Month(start: start, total: totals[start.number] ?? 0)
+            let month = totals[start.number] ?? [:]
+            return Month(start: start, total: month[currency] ?? 0, byCurrency: month)
         }
     }
 

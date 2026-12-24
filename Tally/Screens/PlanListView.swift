@@ -13,7 +13,8 @@ struct PlanGroups {
     struct Category: Identifiable {
         var id: String { name }
         let name: String
-        let monthly: String
+        /// Nothing for one subscription, whose price says it already, or when none takes money now.
+        let monthly: String?
         let plans: [Plan]
     }
 
@@ -44,7 +45,7 @@ struct PlanGroups {
         categories = order != .category ? [] : Dictionary(grouping: subscriptions, by: \.category)
             .map { name, plans in (name, plans, Dictionary(plans.map { ($0.currency, $0.isRunning(on: today) ? $0.monthlyAmount : 0) }, uniquingKeysWith: +)) }
             .sorted { ($0.2[currency] ?? 0, $1.0) > ($1.2[currency] ?? 0, $0.0) }
-            .map { Category(name: $0.0, monthly: $0.2.sum(mainly: currency), plans: $0.1) }
+            .map { Category(name: $0.0, monthly: $0.1.count > 1 && $0.2.contains { $0.value > 0 } ? $0.2.sum(mainly: currency) : nil, plans: $0.1) }
         ended = listed.filter { $0.status(on: today) == .ended }.sorted { ($0.detection?.lastDay ?? $0.added) > ($1.detection?.lastDay ?? $1.added) }
     }
 }
@@ -144,8 +145,7 @@ struct Sidebar: View {
                     HStack {
                         Text(category.name)
                         Spacer()
-                        // One price under it says the same.
-                        if category.plans.count > 1 { Text(category.monthly).monospacedDigit() }
+                        if let monthly = category.monthly { Text("\(monthly)/mo").monospacedDigit() }
                     }
                 }
             }
@@ -238,8 +238,7 @@ struct PlanSections: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(category.name).accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 8)
-                        // One price under it says the same.
-                        if category.plans.count > 1 { Text("\(category.monthly) a month") }
+                        if let monthly = category.monthly { Text("\(monthly) a month") }
                     }
                     .font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
                     .padding(.top, category.id == groups.categories.first?.id ? 0 : 16)

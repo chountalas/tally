@@ -211,7 +211,7 @@ private struct DayCell: View {
             }
             if entries.count > shown {
                 Opener(entries: Array(entries.dropFirst(shown)), open: open) {
-                    Text("+\(entries.count - shown)").font(.caption).foregroundStyle(Theme.Colors.inkSoft).padding(.leading, 9).fixedSize()
+                    Text("+\(entries.count - shown)").font(.caption).foregroundStyle(Theme.Colors.inkSoft).fixedSize().padding(.leading, 9).padding(.trailing, 4).frame(maxHeight: .infinity).contentShape(.rect)
                 }
             }
         }
@@ -241,7 +241,7 @@ private struct Opener<Content: View>: View {
         }
         .buttonStyle(.plain)
         .help(entries.map(describe).joined(separator: "\n"))
-        .accessibilityLabel(entries.map(describe).joined(separator: ", "))
+        .accessibilityLabel("\(entries[0].day.date().formatted(.dateTime.month(.wide).day())): \(entries.map(describe).joined(separator: ", "))")
     }
 
     private func describe(_ item: CalendarEntry) -> String {

@@ -16,6 +16,8 @@ struct YearStrip: View {
             ForEach(Array(months.enumerated()), id: \.element.id) { index, month in
                 let itsOffset = index - (months.count - 1)
                 let isSelected = itsOffset == offset
+                let name = month.start.date().formatted(.dateTime.month(.wide).year())
+                let paid = month.byCurrency.sum(mainly: currency)
                 Button { offset = itsOffset } label: {
                     VStack(spacing: 6) {
                         Capsule()
@@ -30,9 +32,9 @@ struct YearStrip: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .help("\(month.start.date().formatted(.dateTime.month(.wide).year())), \(month.total.money(currency))")
-                .accessibilityLabel(month.start.date().formatted(.dateTime.month(.wide).year()))
-                .accessibilityValue(month.total.money(currency))
+                .help("\(name), \(paid)")
+                .accessibilityLabel(name)
+                .accessibilityValue(paid)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
