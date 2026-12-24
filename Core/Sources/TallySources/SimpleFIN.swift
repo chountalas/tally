@@ -130,8 +130,9 @@ public struct SimpleFINClient: Sendable {
         guard let set = try? JSONDecoder().decode(AccountSet.self, from: data) else { throw Failure.unreadable }
         let banks = Dictionary((set.connections ?? []).map { ($0.connID, $0.name) }) { first, _ in first }
         var result = Snapshot()
-        result.notices = (set.errlist?.map(\.msg) ?? set.errors ?? []).map(clean).filter { $0.isEmpty == false }
-        result.isComplete = result.notices.isEmpty
+        let problems = set.errlist?.map(\.msg) ?? set.errors ?? []
+        result.notices = problems.map(clean).filter { $0.isEmpty == false }
+        result.isComplete = problems.isEmpty
         for account in set.accounts {
             let bank = account.connID.flatMap { banks[$0] } ?? account.connName ?? account.org?.name ?? ""
             result.accounts.append(Account(id: account.id, name: clean(account.name), bank: clean(bank)))
