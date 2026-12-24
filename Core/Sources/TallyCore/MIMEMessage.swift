@@ -32,9 +32,10 @@ public struct MIMEMessage: Sendable {
         let part = Part(data)
         guard part.headers.isEmpty == false else { return nil }
         let sender = Self.address(from: part.headers["from"] ?? "")
-        senderName = sender.name
+        // Both are saved and searched, and a sender can make them any length.
+        senderName = String(sender.name.prefix(120))
         senderAddress = sender.address
-        subject = Self.decodeWords(part.headers["subject"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        subject = String(Self.decodeWords(part.headers["subject"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
         messageID = (part.headers["message-id"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n"))
         date = receivedAt ?? part.headers["date"].flatMap(Self.date(from:))
         isAuthenticated = trustedServer.map { Self.passesAuthentication(part.verdicts, sender: sender.address, trustedServer: $0) } ?? false
@@ -331,7 +332,7 @@ public struct MIMEMessage: Sendable {
     }
 
     static func date(from header: String) -> Date? {
-        let text = header.replacing(/\s*\(.*\)\s*$/, with: "").replacing(/^\w{3},\s*/, with: "")
+        let text = String(header.prefix(80)).replacing(/\s*\(.*\)\s*$/, with: "").replacing(/^\w{3},\s*/, with: "")
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         for format in ["d MMM yyyy HH:mm:ss Z", "d MMM yyyy HH:mm Z", "d MMM yyyy HH:mm:ss zzz"] {
