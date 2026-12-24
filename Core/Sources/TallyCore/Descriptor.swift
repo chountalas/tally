@@ -121,7 +121,8 @@ public struct Descriptor: Sendable, Equatable {
 
     private static func titled(_ text: String) -> String {
         text.split(separator: " ").enumerated().map { index, word -> String in
-            if keepUpper.contains(String(word)) { return String(word) }
+            // Initials like AT&T and H&R.
+            if keepUpper.contains(String(word)) || (word.count <= 4 && word.contains("&")) { return String(word) }
             if index > 0, ["AND", "OF", "THE", "FOR"].contains(word) { return word.lowercased() }
             return word.prefix(1).uppercased() + word.dropFirst().lowercased()
         }.joined(separator: " ")
@@ -180,7 +181,8 @@ public struct Descriptor: Sendable, Equatable {
     private static let trailingFiller: Set<String> = [
         "INC", "LLC", "LTD", "CORP", "CO", "PBC", "GMBH", "BV", "LIMITED", "COM", "BILL", "US", "USA", "CA", "INTL",
         "INTERNATIONAL", "PAYMENT", "PAYMENTS", "RECURRING", "SUBSCRIPTION", "SUBSCRIPTIONS", "SUBSCR", "SUB",
-        "PURCHASE", "HELP", "SUPPORT", "WEB", "ONLINE", "AUTOPAY", "PMT", "ID", "THE", "MONTHLY", "ANNUAL", "INVOICE"
+        "PURCHASE", "HELP", "SUPPORT", "WEB", "ONLINE", "AUTOPAY", "PMT", "ID", "THE", "MONTHLY", "ANNUAL", "INVOICE",
+        "WEBRECURRING", "WEBPAY"
     ]
     private static let keepUpper: Set<String> = [
         "AWS", "HBO", "NYT", "WSJ", "VPN", "TV", "AI", "IBM", "AAA", "AMC", "ESPN", "NBA", "NFL", "MLB", "BBC", "CBC", "DAZN", "YMCA", "X", "USPS", "ATT", "NHL"
