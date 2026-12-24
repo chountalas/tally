@@ -369,8 +369,9 @@ struct Judge {
         // A price or a schedule is the least that makes a useful entry.
         guard let amount = relevant.last(where: { $0.amount != nil })?.amount ?? nil else {
             guard kind == .subscription || [.trial, .renewalNotice, .started, .charge].contains(latest.kind) else { return nil }
-            // Old and priceless is a question nobody can use.
-            return emailDetection(relevant, latest: latest, amount: 0, isOver: hasLapsed).flatMap { $0.status == .ended ? nil : $0 }
+            // Old and priceless is a question nobody can use. That a trial is
+            // over still has to reach a plan the person said yes to.
+            return emailDetection(relevant, latest: latest, amount: 0, isOver: hasLapsed).flatMap { $0.status == .ended && hasLapsed == false ? nil : $0 }
         }
         return emailDetection(relevant, latest: latest, amount: amount, isOver: hasLapsed)
     }
