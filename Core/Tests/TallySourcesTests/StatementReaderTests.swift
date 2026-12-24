@@ -82,7 +82,8 @@ struct StatementReaderTests {
 
     @Test func overlappingFilesGiveTheSameLineTheSameID() throws {
         let january = try read("Date,Description,Amount\n2026-01-03,NETFLIX,-15.49\n2026-01-03,NETFLIX,-15.49\n2026-01-09,\"A \"\"B\"\", C\",-3.00\n")
-        let later = try read("Date,Description,Amount\n2026-01-09,\"A \"\"B\"\", C\",-3.00\n2026-02-03,NETFLIX,-15.49\n")
+        let later = try read("Date,Description,Amount\n2026-01-09,\"A \"\"B\"\", C\",-3.00\n\"\"\n\"2026-02-03\",NETFLIX,-15.49\n")
+        #expect(later.count == 2)
         #expect(Set(january.map(\.id)).count == 3)
         #expect(january.last?.id == later.first?.id)
         #expect(january.last?.descriptor == "A \"B\", C")

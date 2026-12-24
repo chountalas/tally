@@ -459,7 +459,10 @@ enum DelimitedText {
             cells += 1
         }
         func endRow() {
-            if row.isEmpty, cell.isEmpty { return }
+            if row.isEmpty, cell.isEmpty {
+                isBlank = true
+                return
+            }
             endCell()
             rows.append(row)
             row = []
