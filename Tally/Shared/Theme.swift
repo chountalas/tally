@@ -52,7 +52,6 @@ enum Theme {
     // MARK: Animation
 
     enum Animation {
-        static let feedback: Double = 0.16
         static let quick: Double = 0.20
         static let standard: Double = 0.40
 
@@ -60,7 +59,6 @@ enum Theme {
             .timingCurve(0.22, 1, 0.36, 1, duration: duration)
         }
 
-        static var feedbackSmooth: SwiftUI.Animation { tally(feedback) }
         static var quickSmooth: SwiftUI.Animation { tally(quick) }
         static var smooth: SwiftUI.Animation { tally(standard) }
 

@@ -53,7 +53,7 @@ Most of the work happens in the `Core` package, which builds and tests in second
 swift test --package-path Core
 ```
 
-To look around without connecting anything, choose "Look around with sample data", or launch a debug build with `-sample YES`.
+To look around without connecting anything, choose "Look around with made-up data", or launch a debug build with `-sample YES`.
 
 The code also builds for iPhone and iPad, but there is no release for them yet.
 

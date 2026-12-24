@@ -63,6 +63,22 @@ struct Rows<Item: Identifiable, Row: View>: View {
     }
 }
 
+/// The heading over a group of form rows. A phone's own grey is too faint on
+/// blush. The Mac's is dark already.
+struct FormTitle: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        #if os(macOS)
+        Text(text)
+        #else
+        Text(text).foregroundStyle(Theme.Colors.inkSoft)
+        #endif
+    }
+}
+
 extension View {
     /// The look of a grouped list or form: white rows on blush. A Mac tints the
     /// rows itself, whatever they ask for, so there the page is plain.
@@ -109,8 +125,4 @@ extension [String: Decimal] {
         let listed = others.sorted { $0.key < $1.key }.map { $0.value.money($0.key, rounded: rounded) }
         return ((main > 0 || others.isEmpty ? [main.money(currency, rounded: rounded)] : []) + listed).joined(separator: " + ")
     }
-}
-
-extension String {
-    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

@@ -15,12 +15,14 @@ struct SourcesView: View {
             if sources.isEmpty == false {
                 Section { ForEach(sources) { SourceRow(source: $0) } }.listRowBackground(Theme.Colors.row)
             }
-            Section(sources.isEmpty ? "Connect a source" : "Add another") {
+            Section {
                 add("Email", detail: "Receipts, trials, price rises and cancellations", icon: "envelope") { navigator.sheet = .mail }
                 if sources.contains(where: { $0.kind == .bank }) == false {
                     add("Bank", detail: "Every charge as it lands, read-only", icon: "building.columns") { navigator.sheet = .bank }
                 }
                 add("Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site", icon: "doc") { navigator.isPickingFile = true }
+            } header: {
+                FormTitle(sources.isEmpty ? "Connect a source" : "Add another")
             }
             .listRowBackground(Theme.Colors.row)
             if store.library.leftOut.isEmpty == false { skipped }
@@ -42,15 +44,16 @@ struct SourcesView: View {
     private var skipped: some View {
         let all = store.library.leftOut
         let shown = showsAllSkipped || all.count <= 7 ? all : Array(all.prefix(6))
-        return Section("Regular spending Tally left out") {
+        return Section {
             ForEach(shown) { item in
-                HStack(spacing: 12) {
+                let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.name).foregroundStyle(Theme.Colors.ink)
                         Text("\(item.reason), \(item.chargeCount) charges").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
                     }
                     .lineLimit(textSize.isAccessibilitySize ? nil : 1)
-                    Spacer(minLength: 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Add") { Task { await store.keep(item) } }
                         .buttonStyle(.borderless)
                         .foregroundStyle(Theme.Colors.coralText)
@@ -59,12 +62,14 @@ struct SourcesView: View {
                 }
             }
             if shown.count < all.count { Button("Show all \(all.count)") { showsAllSkipped = true }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
+        } header: {
+            FormTitle("Regular spending Tally left out")
         }
         .listRowBackground(Theme.Colors.row)
     }
 }
 
-/// An icon, a name and a line about it.
+/// An icon, a name and a line about it. Large text goes under the icon.
 private struct SourceLabel<Detail: View>: View {
     let title: String
     let icon: String
@@ -73,14 +78,15 @@ private struct SourceLabel<Detail: View>: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Image(systemName: icon).font(.title3).foregroundStyle(tint).frame(minWidth: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(Theme.Colors.ink).lineLimit(textSize.isAccessibilitySize ? nil : 1).truncationMode(.middle)
                 detail.font(Theme.Typography.detail)
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 2)
         .contentShape(.rect)
     }
@@ -90,11 +96,14 @@ private struct SourceRow: View {
     let source: Source
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isRemoving = false
 
     var body: some View {
         let activity = store.activity[source.id]
-        HStack(spacing: 8) {
+        // With large text the menu sits beside the icon, above the words.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(ZStackLayout(alignment: .topTrailing)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
             SourceLabel(title: source.name, icon: icon, tint: source.problem == nil ? Theme.Colors.coralText : Theme.Colors.destructive) {
                 if let activity {
                     Text(activity.text).monospacedDigit().foregroundStyle(Theme.Colors.inkSoft)

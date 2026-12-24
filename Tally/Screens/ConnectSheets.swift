@@ -60,7 +60,7 @@ struct ConnectMailSheet: View {
             .listRowBackground(Theme.Colors.row)
             if let provider {
                 if let url = provider.appPasswordURL {
-                    Section("\(provider.name) needs an app password") { Steps(steps: steps(for: provider), link: "Open \(provider.name)’s page…", url: url) }
+                    Section { Steps(steps: steps(for: provider), link: "Open \(provider.name)’s page…", url: url) } header: { FormTitle("\(provider.name) needs an app password") }
                         .listRowBackground(Theme.Colors.row)
                 }
                 Section {
@@ -68,7 +68,7 @@ struct ConnectMailSheet: View {
                 }
                 .listRowBackground(Theme.Colors.row)
             }
-            if let problem { ProblemText(problem) }
+            if let problem { ProblemText(problem).listRowBackground(Theme.Colors.row) }
         }
         // Cancel means nothing is connected, even if the server answers later.
         .onDisappear { work?.cancel() }
@@ -121,7 +121,7 @@ struct ConnectBankSheet: View {
             .listRowBackground(Theme.Colors.row)
             Section { TextField("Setup token", text: $token, prompt: Text("Paste it here"), axis: .vertical).lineLimit(1...3).autocorrectionDisabled() }
                 .listRowBackground(Theme.Colors.row)
-            if let problem { ProblemText(problem) }
+            if let problem { ProblemText(problem).listRowBackground(Theme.Colors.row) }
         }
         // Cancel means nothing is connected, even if the server answers later.
         .onDisappear { work?.cancel() }
