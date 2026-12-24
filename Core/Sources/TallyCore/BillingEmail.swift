@@ -4,6 +4,8 @@ import Foundation
 public struct BillingEvent: Sendable, Identifiable, Equatable, Codable {
     public enum Kind: String, Sendable, Codable {
         case charge, renewalNotice, started, trial, canceled, priceChange, paymentFailed
+        /// A trial that ran out without a word about being charged.
+        case trialEnded
     }
 
     public var id: String
@@ -49,11 +51,12 @@ public struct BillingEmailParser: Sendable {
         let text = ([subject] + lines).joined(separator: "\n").lowercased()
         if Self.domain(domain, belongsTo: "apple.com") { return appleEvents(message, lines: lines, text: text, day: day) }
 
-        guard let kind = kind(subject: subject.lowercased(), text: text, isKnownBiller: isBiller(domain)) else { return [] }
+        guard var kind = kind(subject: subject.lowercased(), text: text, isKnownBiller: isBiller(domain)) else { return [] }
+        if kind == .trial, let next = Self.afterTrial(subject: subject.lowercased(), text: text) { kind = next }
         let words = Self.recurringWords.filter { text.contains($0) }
         let period = Self.billingPeriod(in: lines)
         let money = Self.amount(in: lines, kind: kind)
-        let effective = Self.effectiveDay(in: [subject] + lines, kind: kind, sent: day)
+        let effective = kind == .trialEnded ? nil : Self.effectiveDay(in: [subject] + lines, kind: kind, sent: day)
         guard Self.isAboutReader(kind, subject: subject.lowercased(), text: Self.unwrapped([subject] + lines), hasDay: effective != nil, hasPrice: money != nil) else { return [] }
         let merchant = merchant(message: message, subject: subject, lines: lines, domain: domain)
         guard merchant.name.isEmpty == false else { return [] }
@@ -141,7 +144,8 @@ public struct BillingEmailParser: Sendable {
 
     private func kind(subject: String, text: String, isKnownBiller: Bool) -> BillingEvent.Kind? {
         for (kind, phrases) in Self.subjectRules where phrases.contains(where: subject.contains) {
-            if kind == .canceled, Self.saysPlanEnded(subject) == false { continue }
+            // "Your Premium has ended" leaves it to the body to say of what.
+            if kind == .canceled, Self.saysPlanEnded(subject) == false, subject.contains("cancel") || Self.saysOwnPlanEnded(text.prefix(2500)) == false { continue }
             // "Special offer: your renewal" is an advert wherever it came from.
             if kind != .priceChange, Self.promotional.contains(where: subject.contains) { return nil }
             return kind
@@ -150,7 +154,10 @@ public struct BillingEmailParser: Sendable {
         // A vague subject ("Thanks, Sam!") needs the body to be a real receipt.
         let head = String(text.prefix(1800))
         guard isKnownBiller || head.contains("receipt") || head.contains("invoice") || head.contains("subscription") else { return nil }
-        for (kind, phrases) in Self.bodyRules where phrases.contains(where: head.contains) { return kind }
+        for (kind, phrases) in Self.bodyRules {
+            let found = phrases.compactMap { head.range(of: $0) }
+            if kind == .canceled ? found.contains(where: { Self.saysPlanEnded(at: $0, in: head[...]) }) : found.isEmpty == false { return kind }
+        }
         return nil
     }
 
@@ -162,7 +169,7 @@ public struct BillingEmailParser: Sendable {
         let mentionsOwn = { (text: Substring) in text.firstMatch(of: ownPlan) != nil }
         switch kind {
         case .charge, .paymentFailed: return true
-        case .trial: return subject.firstMatch(of: trialState) != nil || hasDay && body.firstMatch(of: trialState) != nil
+        case .trial, .trialEnded: return subject.firstMatch(of: trialState) != nil || hasDay && body.firstMatch(of: trialState) != nil
         case .renewalNotice:
             let isStated = ["subscription", "membership", "renewal", "to continue your"].contains(where: subject.contains)
             return (hasDay || isStated) && (mentionsOwn(subject[...]) || mentionsOwn(body) || bodyRules.contains { $0.0 == kind && $0.1.contains(where: body.contains) })
@@ -170,24 +177,44 @@ public struct BillingEmailParser: Sendable {
             guard mentionsOwn(subject[...]) || mentionsOwn(body) || subject.contains("subscri") else { return false }
             return hasDay || hasPrice || mentionsOwn(subject[...]) && ["newsletter", "mailing list", "our list"].contains(where: body.contains) == false
         case .priceChange: return mentionsOwn(subject[...]) || body.firstMatch(of: ownPrice) != nil
-        case .canceled:
-            guard mentionsOwn(subject[...]) == false else { return true }
-            return body.matches(of: ownEnding).contains { saysPlanEnded(String(sentence(around: $0.range, in: body))) }
+        case .canceled: return mentionsOwn(subject[...]) || saysOwnPlanEnded(body)
         }
     }
 
-    /// "Your card is expiring", "once your plan is cancelled" and "has not been
+    /// "Your trial has ended" is followed by a paid plan or by nothing.
+    private static func afterTrial(subject: String, text: String) -> BillingEvent.Kind? {
+        guard let stated = subject.firstMatch(of: trialState) ?? text.firstMatch(of: trialState), stated.output.firstMatch(of: /(?:ended|expired|is over)$/) != nil else { return nil }
+        let isPaid = text.firstMatch(of: /\b(?:subscription|membership|plan) (?:has (?:now )?(?:started|begun)|starts|begins|is now|is active)\b|\b(?:been|be|were|we|we've|we have) (?:charged|billed)\b/) != nil
+        return isPaid && text.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}(?:charged|billed)/) == nil ? .started : .trialEnded
+    }
+
+    private static func saysOwnPlanEnded(_ body: Substring) -> Bool {
+        body.matches(of: ownEnding).contains { saysPlanEnded(at: $0.range, in: body) }
+    }
+
+    /// "You will not be charged again if you cancel today" has not happened yet.
+    private static func saysPlanEnded(at range: Range<Substring.Index>, in text: Substring) -> Bool {
+        let rest = text[range.upperBound...].prefix { stops.contains($0) == false }
+        if text[range].contains(" will "), rest.firstMatch(of: /\b(?:if|unless)\b/) != nil { return false }
+        return saysPlanEnded(String(sentence(around: range, in: text)))
+    }
+
+    /// "Your Visa is expiring", "once your plan is cancelled" and "has not been
     /// cancelled" use the words of a cancellation about a plan that goes on.
     /// "After your payment failed, your plan has been cancelled" is a real one.
     private static func saysPlanEnded(_ sentence: String) -> Bool {
         if sentence.contains("cancel") {
             return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|cancell?ation (?:policy|policies|terms|fee)/) == nil
         }
-        return sentence.firstMatch(of: /\b(?:card|payment method|trial|discount|offer|coupon|promo\w*|credits?|voucher|price|rate|domain|session|link|password)\b.*(?:expir|ended)/) == nil
+        guard sentence.firstMatch(of: /expir|\bend(?:s|ed)?\b/) != nil else { return true }
+        // What runs out has to be the plan, not the card for it or its trial.
+        guard sentence.firstMatch(of: /^\W*(?:if|unless|until|before|once|when|after|otherwise|to)\b/) == nil, let ending = sentence.firstMatch(of: planEnding) else { return false }
+        return sentence[..<ending.range.lowerBound].firstMatch(of: /\b(?:for|on|with|to|of|in|behind|or)(?: (?!and\b)[^\s,:;().!?]+){0,4} $/) == nil
     }
 
+    private static let stops: Set<Character> = ["\n", ".", "!", "?"]
+
     private static func sentence(around range: Range<Substring.Index>, in text: Substring) -> Substring {
-        let stops: Set<Character> = ["\n", ".", "!", "?"]
         let start = text[..<range.lowerBound].lastIndex(where: stops.contains).map(text.index(after:)) ?? text.startIndex
         return text[start..<range.upperBound]
     }
@@ -202,7 +229,9 @@ public struct BillingEmailParser: Sendable {
 
     nonisolated(unsafe) private static let ownPlan = /\byour (?:[^\s.!?]+ ){0,7}?(?:subscription|membership|plan|trial|auto-renew\w*)\b/
     nonisolated(unsafe) private static let trialState =
-        /\btrial (?:period )?(?:has started|started|has begun|is active|is now active|is ending|is about to end|is almost over|ends|will end|expires|will expire|will convert|has ended|is over)\b/
+        /\btrial (?:period )?(?:has started|started|has begun|is active|is now active|is ending|is about to end|is almost over|ends|will end|expires|will expire|will convert|has ended|ended|has expired|expired|is over)\b/
+    nonisolated(unsafe) private static let planEnding =
+        /\b(?:subscription|membership|plan|auto-renew\w*)(?: (?:to|for|with) [^\n.!?:,]{1,30}?)?(?: (?:has|is|was|will|now|already|just|officially|not|renew|and|it))* (?:expir\w+|ends?|ended)\b/
     nonisolated(unsafe) private static let ownPrice =
         /\b(?:price (?:of|for) your|your (?:new |current |monthly |yearly |annual |subscription |membership |plan )*(?:price|rate|cost)|your [^\n.!?]{0,60}(?:subscription|membership|plan) (?:price|will (?:increase|change|cost|go up|renew at)|is (?:increasing|changing|going up)))\b/
     nonisolated(unsafe) private static let ownEnding =
