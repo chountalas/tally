@@ -12,10 +12,8 @@ struct PlanListView: View {
     }
 
     @Environment(LibraryStore.self) private var store
-    @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage("planOrder") private var order = Order.nextCharge
     @State private var search = ""
-    @State private var showsDismissed = false
 
     var body: some View {
         let overview = store.overview
@@ -32,8 +30,8 @@ struct PlanListView: View {
             if groups.isEmpty {
                 Text(search.isEmpty ? "Nothing here yet." : "Nothing matches “\(search)”.").foregroundStyle(Theme.Colors.inkSoft)
             }
-            if search.isEmpty { dismissed }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
         .searchable(text: $search, prompt: "Search")
         .toolbar {
             ToolbarItem {
@@ -45,34 +43,6 @@ struct PlanListView: View {
                 }
                 .menuIndicator(.hidden)
                 .help("Sort by \(order.title.lowercased())")
-            }
-        }
-    }
-
-    /// A slip of the finger on "No" has to be easy to take back.
-    @ViewBuilder
-    private var dismissed: some View {
-        let plans = store.library.plans.filter { $0.decision == .dismissed }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        if plans.isEmpty == false {
-            if showsDismissed {
-                PageSection(title: "You said no to") {
-                    Rows(items: plans, inset: PlanRow.inset) { plan in
-                        let isLarge = textSize.isAccessibilitySize
-                        let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
-                        HStack(spacing: 12) {
-                            ServiceIcon(plan).saturation(0).opacity(0.6)
-                            line {
-                                Text(plan.name).foregroundStyle(Theme.Colors.inkSoft).lineLimit(isLarge ? nil : 1)
-                                if isLarge == false { Spacer(minLength: 20) }
-                                Button("Put back") { store.change { $0.update(plan.id) { $0.decision = .kept } } }.buttonStyle(.plain).foregroundStyle(Theme.Colors.coralText)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .padding(.vertical, 9)
-                    }
-                }
-            } else {
-                MoreButton(title: "Show \(plans.count) you said no to") { showsDismissed = true }
             }
         }
     }
@@ -107,6 +77,7 @@ struct PlanRow: View {
     let plan: Plan
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.undoManager) private var undo
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// Where the hairline under a row starts.
@@ -146,7 +117,7 @@ struct PlanRow: View {
         .contextMenu {
             Button("Edit") { navigator.sheet = .editPlan(plan.id) }
             if let url = plan.manageURL { Link("Manage or cancel", destination: url) }
-            Button(plan.isManual ? "Delete" : "Not a subscription", role: .destructive) { store.change { $0.remove(plan.id) } }
+            Button(plan.isManual ? "Delete" : "Not a subscription", role: .destructive) { store.remove(plan.id, undo: undo) }
         }
     }
 

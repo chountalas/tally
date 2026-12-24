@@ -249,6 +249,19 @@ struct LibraryTests {
         #expect(library.plans.count == count)
     }
 
+    @Test func takingBackARemovalKeepsWhatThePersonHadSaid() throws {
+        var library = Library.sample(today: today)
+        let id = library.plans[0].id
+        library.update(id) { $0.edits.notes = "Shared with Sam" }
+        library.add(Plan(name: "Gym", amount: 40, currency: "USD", cadence: .monthly, nextDay: today, category: "Other", isBill: false, added: today))
+        let before = library
+        for plan in [before.plans[0], try #require(before.plans.last)] {
+            library.remove(plan.id)
+            library.restore(plan)
+        }
+        #expect(library == before)
+    }
+
     /// The sample is the first thing many people see, so it has to show the
     /// app at its best.
     @Test(arguments: [Day(2026, 6, 15), Day(2026, 12, 31), Day(2027, 3, 1)])

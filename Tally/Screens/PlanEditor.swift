@@ -2,7 +2,8 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-/// Adds a subscription by hand, or corrects one Tally found.
+/// Adds a subscription by hand, or corrects one Tally found. Adding asks for as
+/// little as it can, and offers what Tally left out.
 struct PlanEditor: View {
     /// The plan as it was when the sheet opened. An update that lands meanwhile
     /// must not make an untouched price look like a correction.
@@ -20,8 +21,8 @@ struct PlanEditor: View {
     @State private var notes: String
     /// -2 follows the app setting, -1 is never.
     @State private var reminder: Int
-    @State private var hasPickedCategory = false
     @State private var isDenied = false
+    @FocusState private var isNaming: Bool
 
     init(plan: Plan?) {
         _plan = State(initialValue: plan)
@@ -38,8 +39,10 @@ struct PlanEditor: View {
 
     private var canSave: Bool {
         // An existing plan may still be missing its price.
-        name.trimmingCharacters(in: .whitespaces).isEmpty == false && (amount.map { $0 > 0 } ?? (plan != nil && plan?.amount == nil))
+        isNamed && (amount.map { $0 > 0 } ?? (plan != nil && plan?.amount == nil))
     }
+
+    private var isNamed: Bool { name.trimmingCharacters(in: .whitespaces).isEmpty == false }
 
     private var isEnding: Bool { plan?.status(on: store.today) == .ending }
 
@@ -50,12 +53,13 @@ struct PlanEditor: View {
                     ServiceIcon(name: name.isEmpty ? "?" : name, serviceID: plan?.serviceID, size: 32)
                     TextField("Name", text: $name, prompt: Text("Netflix, a gym, a newsletter…"))
                         .labelsHidden()
-                        .onChange(of: name) { _, typed in
-                            // Knowing the service saves picking its category.
-                            guard plan == nil, hasPickedCategory == false else { return }
-                            category = ServiceCatalog.standard.service(named: typed)?.category ?? "Other"
-                        }
+                        .focused($isNaming)
                 }
+            }
+            .listRowBackground(Theme.Colors.row)
+            // While typing, matches go right under the name, clear of a phone's keyboard.
+            if plan == nil, isNamed { LeftOut(search: name) }
+            Section {
                 LabeledContent("Price") {
                     HStack(spacing: 8) {
                         TextField("Price", value: $amount, format: .number.precision(.fractionLength(0...2)), prompt: Text("0.00"))
@@ -69,12 +73,25 @@ struct PlanEditor: View {
                 }
                 Picker("Billed", selection: $cadence) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }
                 if hasDay { DatePicker(isEnding ? "Last day" : "Next charge", selection: $nextDate, displayedComponents: .date) }
+                if plan == nil { billToggle }
             }
             .listRowBackground(Theme.Colors.row)
+            if plan != nil { rest } else if isNamed == false { LeftOut(search: "") }
+        }
+        .task { isDenied = await Reminders.isDenied() }
+        .onReturn { Task { isDenied = await Reminders.isDenied() } }
+        .onAppear { isNaming = plan == nil }
+    }
+
+    private var billToggle: some View { Toggle("Bill, like rent or power", isOn: $isBill) }
+
+    /// What only matters once it is on the list.
+    private var rest: some View {
+        Group {
             Section {
-                Picker("Category", selection: Binding { category } set: { category = $0; hasPickedCategory = true }) { ForEach(categories, id: \.self) { Text($0).tag($0) } }
+                Picker("Category", selection: $category) { ForEach(categories, id: \.self) { Text($0).tag($0) } }
                 Picker("Reminder", selection: $reminder) {
-                    Text("As usual").tag(-2)
+                    Text("Same as the others").tag(-2)
                     Text("Never").tag(-1)
                     Text("On the day").tag(0)
                     ForEach([1, 2, 3, 7, 14], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag($0) }
@@ -83,14 +100,11 @@ struct PlanEditor: View {
                     ProblemText(Reminders.deniedText)
                     if let url = Reminders.systemSettings { Button("Allow notifications…") { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
                 }
-                Toggle("Regular bill, like rent or power", isOn: $isBill)
+                billToggle
             }
-            .listRowBackground(Theme.Colors.row)
             Section { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4) }
-                .listRowBackground(Theme.Colors.row)
         }
-        .task { isDenied = await Reminders.isDenied() }
-        .onReturn { Task { isDenied = await Reminders.isDenied() } }
+        .listRowBackground(Theme.Colors.row)
     }
 
     private var hasDay: Bool { plan == nil || plan?.nextDay(on: store.today) != nil }
@@ -128,14 +142,78 @@ struct PlanEditor: View {
             }
         } else {
             store.leaveSample()
-            var new = Plan(name: name, amount: amount ?? 0, currency: currency, cadence: cadence, nextDay: day, category: category, isBill: isBill, added: store.today)
-            new.edits.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-            new.edits.reminderDays = reminder == -2 ? nil : reminder
+            let known = ServiceCatalog.standard.service(named: name)?.category
+            let new = Plan(name: name, amount: amount ?? 0, currency: currency, cadence: cadence, nextDay: day, category: known ?? "Other", isBill: isBill, added: store.today)
             store.changeAndFind { $0.add(new) }
         }
         if reminder >= 0, store.isSample == false {
             Task { if await Reminders.isUndecided(), await Reminders.askPermission() { await store.refreshReminders() } }
         }
         dismiss()
+    }
+}
+
+/// Regular spending Tally didn't think was a subscription, and what the person
+/// said no to. Typing a name narrows it down.
+private struct LeftOut: View {
+    let search: String
+    @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.dismiss) private var dismiss
+    @State private var showsAll = false
+
+    private struct Item: Identifiable {
+        let id: String
+        let name: String
+        let detail: String
+        let add: () async -> UUID?
+    }
+
+    private var items: [Item] {
+        let refused = store.library.plans.filter { $0.decision == .dismissed }.map { plan in
+            Item(id: plan.id.uuidString, name: plan.name, detail: "You said no to this") {
+                store.change { $0.update(plan.id) { $0.decision = .kept } }
+                return plan.id
+            }
+        }
+        let skipped = store.library.leftOut.map { item in
+            Item(id: item.id, name: item.name, detail: "\(item.reason), \(item.chargeCount) charges") { await store.keep(item) }
+        }
+        let typed = search.trimmingCharacters(in: .whitespaces)
+        return (refused + skipped).filter { typed.isEmpty || $0.name.localizedStandardContains(typed) }
+    }
+
+    var body: some View {
+        let items = items
+        let shown = showsAll || items.count <= 5 ? items : Array(items.prefix(4))
+        if items.isEmpty == false {
+            Section {
+                ForEach(shown) { item in
+                    Button { add(item) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.name).foregroundStyle(Theme.Colors.ink)
+                                Text(item.detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
+                            }
+                            Spacer()
+                            Image(systemName: "plus").foregroundStyle(Theme.Colors.coralText).accessibilityHidden(true)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Adds it to your list")
+                }
+                if shown.count < items.count { Button("Show all \(items.count)") { showsAll = true }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
+            } header: {
+                FormTitle("Or pick one Tally left out")
+            }
+            .listRowBackground(Theme.Colors.row)
+        }
+    }
+
+    /// Opens it, because Tally may have had to guess how often it charges.
+    private func add(_ item: Item) {
+        dismiss()
+        Task { if let id = await item.add() { navigator.planID = id } }
     }
 }

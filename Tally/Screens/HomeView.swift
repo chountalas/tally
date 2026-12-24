@@ -31,6 +31,7 @@ struct HomeView: View {
                 if overview.categories.isEmpty == false { Categories(shares: overview.categories, currency: overview.currency) }
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
         .task(id: canOfferReminders) { isPermissionUndecided = await Reminders.isUndecided() }
     }
 }

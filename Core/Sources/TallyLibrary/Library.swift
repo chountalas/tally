@@ -220,6 +220,16 @@ public struct Library: Codable, Sendable, Equatable {
         if plans[index].isManual { plans.remove(at: index) } else { plans[index].decision = .dismissed }
     }
 
+    /// Takes back `remove`. New charges may have come in since, so only what
+    /// the person had said is put back.
+    public mutating func restore(_ plan: Plan) {
+        if let index = plans.firstIndex(where: { $0.id == plan.id }) {
+            (plans[index].decision, plans[index].edits) = (plan.decision, plan.edits)
+        } else {
+            plans.append(plan)
+        }
+    }
+
     /// "This is a subscription" for something Tally had left out. Look for
     /// subscriptions again after this, then call `keep`.
     public mutating func answer(_ item: Skipped) {
@@ -236,13 +246,14 @@ public struct Library: Codable, Sendable, Equatable {
     }
 
     /// Puts it in the list, whether or not a schedule was found for it.
-    public mutating func keep(_ item: Skipped, today: Day = .today()) {
+    /// Returns the plan it became.
+    @discardableResult
+    public mutating func keep(_ item: Skipped, today: Day = .today()) -> UUID? {
         let evidence = Set(item.chargeIDs)
         if let index = plans.firstIndex(where: { $0.evidence.isDisjoint(with: evidence) == false }) {
             plans[index].decision = .kept
-        } else if isInList(item) {
-            return
-        } else if let last = charges.filter({ evidence.contains($0.id) }).max(by: { $0.day < $1.day }) {
+            return plans[index].id
+        } else if isInList(item) == false, let last = charges.filter({ evidence.contains($0.id) }).max(by: { $0.day < $1.day }) {
             // No schedule to find, so start from the latest charge.
             var plan = Plan(
                 name: item.name, amount: last.amount, currency: last.currency, cadence: .monthly,
@@ -250,7 +261,9 @@ public struct Library: Codable, Sendable, Equatable {
             )
             plan.keptFrom = item.id
             plans.append(plan)
+            return plan.id
         }
+        return nil
     }
 
     /// Businesses the catalog doesn't know and nobody has looked up yet.
