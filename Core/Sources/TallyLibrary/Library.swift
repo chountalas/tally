@@ -163,13 +163,23 @@ public struct Library: Codable, Sendable, Equatable {
         var taken: Set<Int> = []
         var updated: Set<Int> = []
         for match in matches.sorted(by: { ($0.score, $1.plan) > ($1.score, $0.plan) }) where !taken.contains(match.detection) && !updated.contains(match.plan) {
-            plans[match.plan].detection = result.detections[match.detection]
+            plans[match.plan].detection = Self.keepingTrial(result.detections[match.detection], of: plans[match.plan], on: today)
             taken.insert(match.detection)
             updated.insert(match.plan)
         }
         // What nobody touched goes when its evidence does.
         plans = plans.enumerated().filter { updated.contains($0.offset) || $0.element.isTouched }.map(\.element)
         plans += result.detections.enumerated().filter { taken.contains($0.offset) == false }.map { Plan(detection: $0.element, added: today) }
+    }
+
+    /// The emails still give a trial's first end date. Without a new payment, one
+    /// the person has moved lasts until the date they gave.
+    private static func keepingTrial(_ new: Detection, of plan: Plan, on today: Day) -> Detection {
+        guard let old = plan.detection, old.status == .trial, new.status == .active, let end = plan.edits.nextDay, end >= today,
+              Set(new.chargeIDs + new.unbilledIDs).isSubset(of: old.chargeIDs + old.unbilledIDs) else { return new }
+        var kept = new
+        kept.status = .trial
+        return kept
     }
 
     /// The same plan read from somewhere else. A bank feed that takes over from
