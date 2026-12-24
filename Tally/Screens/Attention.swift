@@ -31,13 +31,19 @@ struct NeedsAttention: View {
 struct RemovedNote: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.undoManager) private var undo
 
     var body: some View {
         if let plan = store.removed {
             HStack(spacing: Theme.Spacing.row) {
                 Text("\(plan.name) is off your list.").foregroundStyle(Theme.Colors.ink)
                 Spacer(minLength: 0)
-                Button("Undo") { store.putBack(plan) }.buttonStyle(.tally)
+                Button("Undo") {
+                    // Through the Edit menu's own undo when it's next there, so it isn't offered again.
+                    if undo?.undoActionName == LibraryStore.undoName(for: plan) { undo?.undo() }
+                    store.putBack(plan)
+                }
+                .buttonStyle(.tally)
             }
             .frame(maxWidth: Theme.Layout.contentWidth)
             .padding(.horizontal, Theme.Layout.margin)
@@ -47,10 +53,12 @@ struct RemovedNote: View {
             .overlay(alignment: .top) { Theme.Colors.hairline.frame(height: 1) }
             .transition(.opacity)
             .task(id: plan.id) {
+                AccessibilityNotification.Announcement("\(plan.name) is off your list. There’s an Undo button at the bottom.").post()
                 try? await Task.sleep(for: .seconds(10))
                 if Task.isCancelled == false { store.forgetRemoved() }
             }
-            .onChange(of: [navigator.planID?.uuidString, navigator.screen.id]) { store.forgetRemoved() }
+            // Removing the last one goes back to the start by itself. That isn't moving on.
+            .onChange(of: [navigator.planID?.uuidString, navigator.screen.id]) { if store.library.isEmpty == false { store.forgetRemoved() } }
         }
     }
 }

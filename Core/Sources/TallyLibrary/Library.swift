@@ -221,10 +221,17 @@ public struct Library: Codable, Sendable, Equatable {
     }
 
     /// Takes back `remove`. New charges may have come in since, so only what
-    /// the person had said is put back.
+    /// the person had said is put back. Does nothing if it's back already, so
+    /// undoing twice can't lose an edit made in between.
     public mutating func restore(_ plan: Plan) {
         if let index = plans.firstIndex(where: { $0.id == plan.id }) {
+            guard plans[index].decision == .dismissed else { return }
             (plans[index].decision, plans[index].edits) = (plan.decision, plan.edits)
+        } else if let found = plans.firstIndex(where: { $0.isTouched == false && $0.detection.map { Self.isSamePlan(plan, $0) } == true }) {
+            // Typed in, and the bank or mail has turned up the same one since.
+            var plan = plan
+            plan.detection = plans[found].detection
+            plans[found] = plan
         } else {
             plans.append(plan)
         }

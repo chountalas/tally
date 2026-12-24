@@ -165,8 +165,10 @@ final class LibraryStore {
         change { $0.remove(id) }
         // Not into another list: this one may have been erased since.
         undo?.registerUndo(withTarget: self) { [era] store in MainActor.assumeIsolated { if store.era == era { store.putBack(plan) } } }
-        undo?.setActionName("Remove \(plan.name)")
+        undo?.setActionName(Self.undoName(for: plan))
     }
+
+    static func undoName(for plan: Plan) -> String { "Remove \(plan.name)" }
 
     func putBack(_ plan: Plan) {
         if removed?.id == plan.id { removed = nil }

@@ -31,7 +31,6 @@ struct PlanListView: View {
                 Text(search.isEmpty ? "Nothing here yet." : "Nothing matches “\(search)”.").foregroundStyle(Theme.Colors.inkSoft)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
         .searchable(text: $search, prompt: "Search")
         .toolbar {
             ToolbarItem {
