@@ -197,9 +197,9 @@ public struct BillingEmailParser: Sendable {
         guard let stated = subject.firstMatch(of: trialState) ?? text.firstMatch(of: trialState), stated.output.firstMatch(of: /(?:ended|expired|is over)$/) != nil else { return nil }
         let isPaid = text.matches(of: planStart).contains {
             let (upTo, rest) = sentence(around: $0.range, in: text[...])
-            guard upTo.firstMatch(of: /\b(?:if|unless|not|never|would|free(?! trial)|upgrad(?:e|es|ing)|subscribe|reactivate|choose|(?:once|when|until) you)\b|n't\b/) == nil else { return false }
+            guard upTo.firstMatch(of: /\b(?:if|unless|not|never|would|free(?! trial)|upgrad(?:e|es|ing)|subscribe|reactivate|choose|(?:once|when|until) you(?:'\w+)?)\b|n't\b/) == nil else { return false }
             // "You will be charged $11.99 if you upgrade" is an offer.
-            return $0.output.firstMatch(of: /^be |\b(?:starts|begins)\b/) == nil || rest.firstMatch(of: /\b(?:if|unless|upgrade|subscribe|(?:once|when|until|after) you)\b/) == nil
+            return $0.output.firstMatch(of: /^be |\b(?:starts|begins)\b/) == nil || rest.firstMatch(of: /\b(?:if|unless|upgrade|subscribe|(?:once|when|until|after) you(?:'\w+)?)\b/) == nil
         }
         return isPaid ? .started : .trialEnded
     }
