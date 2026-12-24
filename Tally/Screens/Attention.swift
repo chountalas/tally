@@ -271,15 +271,28 @@ private struct Prompt<Buttons: View>: View {
     }
 }
 
-/// Mailboxes and banks Tally can no longer read. Until one is fixed, new charges there go unseen.
+/// Mailboxes and banks Tally can't read, so new charges there go unseen, and what a bank wants the person to know.
 struct Troubles: View {
     let sources: [Source]
+    @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
         ForEach(sources) { source in
-            Prompt(icon: "exclamationmark.triangle", tint: Theme.Colors.destructive, text: "Tally can’t check \(source.name)", detail: source.problem) {
-                if let sheet = Sheet.reconnect(source) { Button("Reconnect") { navigator.sheet = sheet } }
+            let isChecking = store.activity[source.id] != nil
+            let isNotice = source.trouble == .notice
+            Prompt(
+                icon: isNotice ? "info.circle" : "exclamationmark.triangle", tint: isNotice ? Theme.Colors.inkSoft : Theme.Colors.destructive,
+                text: isNotice ? "About \(source.name)" : "Tally can’t check \(source.name)", detail: isChecking ? "Checking…" : source.problem
+            ) {
+                Group {
+                    if let sheet = Sheet.reconnect(source) {
+                        Button("Reconnect") { navigator.sheet = sheet }
+                    } else {
+                        Button("Check again") { store.update([source.id]) }
+                    }
+                }
+                .disabled(isChecking)
             }
         }
     }

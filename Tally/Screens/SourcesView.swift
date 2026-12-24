@@ -88,15 +88,25 @@ private struct SourceRow: View {
         // With large text the menu sits beside the icon, above the words.
         let layout = textSize.isAccessibilitySize ? AnyLayout(ZStackLayout(alignment: .topTrailing)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
-            SourceLabel(title: source.name, icon: icon, tint: source.problem == nil ? Theme.Colors.coralText : Theme.Colors.destructive) {
+            let isBroken = source.problem != nil && source.trouble != .notice
+            SourceLabel(title: source.name, icon: icon, tint: isBroken ? Theme.Colors.destructive : Theme.Colors.coralText) {
                 if let activity {
                     Text(activity.text).monospacedDigit().foregroundStyle(Theme.Colors.inkSoft)
                     ProgressView(value: activity.fraction).progressViewStyle(.linear).tint(Theme.Colors.coral).frame(maxWidth: 320)
                 } else if let problem = source.problem {
-                    Text(problem).foregroundStyle(Theme.Colors.destructive).fixedSize(horizontal: false, vertical: true)
-                    if let reconnect = Sheet.reconnect(source) { Button("Reconnect") { sheet = reconnect }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
+                    Text(problem).foregroundStyle(isBroken ? Theme.Colors.destructive : Theme.Colors.inkSoft).fixedSize(horizontal: false, vertical: true)
+                    Group {
+                        if let reconnect = Sheet.reconnect(source) {
+                            Button("Reconnect") { sheet = reconnect }
+                        } else {
+                            Button("Check again") { store.update([source.id]) }
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.Colors.coralText)
                 } else {
-                    Text(detail).foregroundStyle(Theme.Colors.inkSoft)
+                    // Written again every minute, so "just now" doesn't stay after it stops being true.
+                    TimelineView(.everyMinute) { _ in Text(detail).foregroundStyle(Theme.Colors.inkSoft) }
                 }
             }
             Menu {

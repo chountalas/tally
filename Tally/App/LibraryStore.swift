@@ -55,10 +55,6 @@ final class LibraryStore {
 
     var isUpdating: Bool { activity.isEmpty == false }
 
-    var lastChecked: Date? {
-        library.sources.filter { $0.kind != .file }.compactMap(\.lastChecked).max()
-    }
-
     // MARK: Opening
 
     /// The window and a shortcut can both ask for this. It happens once.
@@ -267,7 +263,7 @@ final class LibraryStore {
     private func addIfNew(_ source: Source) {
         change { library in
             if library.sources.contains(where: { $0.id == source.id }) == false { library.add(source) }
-            library.updateSource(source.id) { $0.problem = nil }
+            library.updateSource(source.id) { ($0.problem, $0.trouble) = (nil, nil) }
         }
         update([source.id])
     }
@@ -329,12 +325,12 @@ final class LibraryStore {
     private func updateIfStale() {
         let limit = Date.now.addingTimeInterval(-12 * 3600)
         let recently = Date.now.addingTimeInterval(-3600)
-        update(library.sources.filter { ($0.lastChecked ?? .distantPast) < limit && (failures[$0.id] ?? .distantPast) < recently }.map(\.id))
+        update(library.sources.filter { ($0.lastChecked ?? .distantPast) < limit && (failures[$0.id] ?? .distantPast) < recently }.map(\.id), isAsked: false)
     }
 
     /// The task is for a pull to refresh, which spins until the check is done.
     @discardableResult
-    func update(_ ids: [UUID]? = nil) -> Task<Void, Never>? {
+    func update(_ ids: [UUID]? = nil, isAsked: Bool = true) -> Task<Void, Never>? {
         guard isSample == false else { return nil }
         let targets = library.sources
             .filter { $0.kind != .file && activity[$0.id] == nil && (ids?.contains($0.id) ?? true) }.map(\.id)
@@ -342,17 +338,19 @@ final class LibraryStore {
         for id in targets { activity[id] = Activity() }
         return Task {
             await withTaskGroup(of: Void.self) { group in
-                for id in targets { group.addTask { await self.check(id) } }
+                for id in targets { group.addTask { await self.check(id, isAsked: isAsked) } }
             }
             await lookUpNames()
         }
     }
 
-    private func check(_ id: UUID) async {
+    private func check(_ id: UUID, isAsked: Bool) async {
         guard let source = library.sources.first(where: { $0.id == id }) else { return }
         let started = Date.now
+        var used: String?
         do {
             guard let secret = try secrets.secret(for: id.uuidString) else { throw MissingSecret() }
+            used = secret
             switch source.kind {
             case let .mail(host, address):
                 let provider = MailProvider.all.first { $0.host == host } ?? .other(host: host)
@@ -391,16 +389,27 @@ final class LibraryStore {
                 if let notice = snapshot.notices.first { throw BankNotice(errorDescription: notice) }
             case .file: break
             }
-            finish(id, at: started, problem: nil)
+            finish(id, at: started)
         } catch let notice as BankNotice {
-            finish(id, at: started, problem: notice.errorDescription)
+            finish(id, at: started, problem: notice.errorDescription, trouble: .notice)
         } catch {
-            // A laptop without a connection for a day is nothing to warn about.
+            // The person signed in again meanwhile, so this is about the old password.
+            if let used, let current = try? secrets.secret(for: id.uuidString), current != used { return await check(id, isAsked: isAsked) }
             let isOffline = error is URLError || error as? MailFailure == .unreachable
             let isRecent = (source.lastChecked ?? .distantPast) > Date.now.addingTimeInterval(-3 * 24 * 3600)
-            finish(id, at: nil, problem: isOffline && isRecent ? source.problem : error.localizedDescription)
+            if isOffline, isRecent {
+                // A laptop without a connection for a day is nothing to warn about, unless the person just asked.
+                if isAsked { message = error.localizedDescription }
+                finish(id, at: nil, problem: source.problem, trouble: source.trouble)
+            } else {
+                finish(id, at: nil, problem: error.localizedDescription, trouble: Self.needsSignIn(error) ? .signIn : .failed)
+            }
         }
         await find()
+    }
+
+    private static func needsSignIn(_ error: any Error) -> Bool {
+        error is MissingSecret || error as? MailFailure == .signInRefused || error as? SimpleFINClient.Failure == .accessRemoved
     }
 
     private struct MissingSecret: LocalizedError {
@@ -416,13 +425,13 @@ final class LibraryStore {
         activity[id] = Activity(text: "Reading \(progress.read) of \(progress.total) billing emails", fraction: Double(progress.read) / Double(progress.total))
     }
 
-    private func finish(_ id: UUID, at date: Date?, problem: String?) {
+    private func finish(_ id: UUID, at date: Date?, problem: String? = nil, trouble: Source.Trouble? = nil) {
         activity[id] = nil
         failures[id] = date == nil ? .now : nil
         change { library in
             library.updateSource(id) { source in
                 if let date { source.lastChecked = date }
-                source.problem = problem
+                (source.problem, source.trouble) = (problem, trouble)
             }
         }
     }

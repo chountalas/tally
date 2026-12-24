@@ -44,9 +44,10 @@ enum Sheet: Identifiable, Equatable {
 
     var id: String { "\(self)" }
 
-    /// Signs in again to a source that stopped working. A file has nothing to sign in to.
+    /// Signs in again, when that is what a source needs.
     static func reconnect(_ source: Source) -> Sheet? {
-        switch source.kind {
+        guard source.trouble == .signIn else { return nil }
+        return switch source.kind {
         case let .mail(host, address): .reconnectMail(host: host, address: address)
         case .bank: .bank
         case .file: nil

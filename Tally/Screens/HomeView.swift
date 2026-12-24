@@ -18,7 +18,7 @@ struct HomeView: View {
     /// Everything was typed in, so nothing is found by itself yet.
     private var canOfferSource: Bool { store.isSample == false && store.library.sources.isEmpty }
 
-    private var troubled: [Source] { store.library.sources.filter { $0.problem != nil && store.activity[$0.id] == nil } }
+    private var troubled: [Source] { store.library.sources.filter { source in source.problem != nil && firstReads.contains { $0.id == source.id } == false } }
 
     /// Reading a source for the first time takes minutes. Later checks take seconds, so those go unannounced.
     private var firstReads: [Source] { store.library.sources.filter { $0.lastChecked == nil && store.activity[$0.id] != nil } }
@@ -40,7 +40,7 @@ struct HomeView: View {
         if store.isSample { SampleNote() }
         if firstReads.isEmpty == false { FirstReads(sources: firstReads) }
         if store.library.plans.contains(where: \.isListed) == false, overview.questions.isEmpty, overview.notices.isEmpty {
-            if store.isUpdating == false {
+            if firstReads.isEmpty {
                 Troubles(sources: troubled)
                 NothingFoundYet()
             }
