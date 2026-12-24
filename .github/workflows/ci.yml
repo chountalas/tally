@@ -65,3 +65,21 @@ jobs:
           ONLY_ACTIVE_ARCH=YES
           ENABLE_HARDENED_RUNTIME=YES
           CODE_SIGNING_ALLOWED=NO
+
+      - name: Check that the app opens and stays open
+        run: |
+          .build/derived-release/Build/Products/Release/Tally.app/Contents/MacOS/Tally &
+          app=$!
+          sleep 15
+          kill "$app"
+
+      - name: Build for iPhone and iPad
+        run: >-
+          xcodebuild build
+          -project Tally.xcodeproj
+          -scheme Tally
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath .build/derived-ios
+          ARCHS=arm64
+          CODE_SIGNING_ALLOWED=NO
+          -quiet

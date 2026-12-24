@@ -60,6 +60,9 @@ extension Page where Trailing == EmptyView {
 }
 
 extension Decimal {
+    /// For drawing only. Money is never added up as a `Double`.
+    var doubleValue: Double { NSDecimalNumber(decimal: self).doubleValue }
+
     /// "$19.99", or "$2,548" for a rounded total.
     func money(_ currency: String, rounded: Bool = false) -> String {
         rounded ? formatted(.currency(code: currency).precision(.fractionLength(0))) : formatted(.currency(code: currency))
