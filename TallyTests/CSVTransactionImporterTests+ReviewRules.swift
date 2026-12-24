@@ -228,7 +228,8 @@ extension CSVTransactionImporterTests {
         let context = container.mainContext
         let appModel = AppModel.testing()
 
-        let cachedAt = ISO8601DateFormatter().date(from: "2026-05-01T00:00:00Z") ?? .distantPast
+        // Recent on any day the tests run: old answers are looked up again.
+        let cachedAt = Calendar.current.startOfDay(for: .now)
         context.insert(
             MerchantClassification(
                 rawMerchant: "Netflix",
