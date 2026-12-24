@@ -156,7 +156,7 @@ public struct BillingEmailParser: Sendable {
     private func kind(subject: String, text: String, isKnownBiller: Bool) -> BillingEvent.Kind? {
         for (kind, phrases) in Self.subjectRules where phrases.contains(where: subject.contains) {
             // "Your Premium has ended" leaves it to the body to say of what.
-            if kind == .canceled, Self.saysPlanEnded(subject) == false, subject.contains("cancel") || Self.saysOwnPlanEnded(text.prefix(2500)) == false { continue }
+            if kind == .canceled, Self.saysPlanEnded(subject) == false, subject.contains("cancel") || Self.saysOwnPlanEnded(text.prefix(2500), already: true) == false { continue }
             // "Special offer: your renewal" is an advert wherever it came from.
             if kind != .priceChange, Self.promotional.contains(where: subject.contains) { return nil }
             return kind
@@ -195,16 +195,19 @@ public struct BillingEmailParser: Sendable {
     /// "Your trial has ended" is followed by a paid plan or by nothing.
     private static func afterTrial(subject: String, text: String) -> BillingEvent.Kind? {
         guard let stated = subject.firstMatch(of: trialState) ?? text.firstMatch(of: trialState), stated.output.firstMatch(of: /(?:ended|expired|is over)$/) != nil else { return nil }
-        // "You will be charged $11.99 if you upgrade" is an offer.
         let isPaid = text.matches(of: planStart).contains {
             let (upTo, rest) = sentence(around: $0.range, in: text[...])
-            return "\(upTo)\(rest)".firstMatch(of: /\b(?:if|unless|not|never|would|upgrade|choose|(?:once|when|until) you)\b|n't\b/) == nil
+            guard upTo.firstMatch(of: /\b(?:if|unless|not|never|would|free(?! trial)|upgrad\w+|subscribe|reactivate|choose|(?:once|when|until) you)\b|n't\b/) == nil else { return false }
+            // "You will be charged $11.99 if you upgrade" is an offer.
+            return $0.output.firstMatch(of: /^be |\b(?:starts|begins)\b/) == nil || rest.firstMatch(of: /\b(?:if|unless|upgrade|subscribe|(?:once|when|until|after) you)\b/) == nil
         }
         return isPaid ? .started : .trialEnded
     }
 
-    private static func saysOwnPlanEnded(_ body: Substring) -> Bool {
-        body.matches(of: ownEnding).contains { saysPlanEnded(at: $0.range, in: body) }
+    private static func saysOwnPlanEnded(_ body: Substring, already isPast: Bool = false) -> Bool {
+        body.matches(of: ownEnding).contains { found in
+            saysPlanEnded(at: found.range, in: body) && (isPast == false || ["ended", "expired"].contains(where: found.output.hasSuffix))
+        }
     }
 
     /// "You will not be charged again if you cancel today" has not happened yet.
@@ -219,12 +222,14 @@ public struct BillingEmailParser: Sendable {
     /// "After your payment failed, your plan has been cancelled" is a real one.
     private static func saysPlanEnded(_ sentence: String) -> Bool {
         if sentence.contains("cancel") {
-            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|cancell?ation (?:policy|policies|terms|fee)/) == nil
+            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|\b(?:if|once|when|after|until) your (?:\w+ ){0,4}(?:subscription|membership|plan)\b[^,]* cancell?ed|cancell?ation (?:policy|policies|terms|fee)/) == nil
         }
         guard sentence.firstMatch(of: /expir|\bend(?:s|ed)?\b/) != nil else { return true }
         // What runs out has to be the plan, not the card for it or its trial.
-        guard sentence.firstMatch(of: /^\W*(?:if|unless|until|before|once|when|after|otherwise|to)\b/) == nil, let ending = sentence.firstMatch(of: planEnding) else { return false }
-        return sentence[..<ending.range.lowerBound].firstMatch(of: /\b(?:for|on|with|to|of|in|behind|or)(?: (?!and\b)[^\s,:;().!?]+){0,4} $/) == nil
+        guard sentence.firstMatch(of: /^\W*(?:if|unless|until|before|otherwise|to|(?:once|when|after)(?![^,]*, .*\bhas (?:now )?(?:ended|expired)))\b|\bunless\b/) == nil,
+              let ending = sentence.firstMatch(of: planEnding) else { return false }
+        let before = sentence[..<ending.range.lowerBound].replacing(/\([^)]*\)/, with: "")
+        return before.firstMatch(of: /(?:\btrial|\b(?:for|on|with|to|of|in|behind|or)(?:\s+(?!(?:and|that|but|so)\b)[^\s,:;.!?]+){0,4})\s+$/) == nil
     }
 
     /// The sentence up to the end of the range, and what is left of it. The dot
@@ -249,11 +254,11 @@ public struct BillingEmailParser: Sendable {
 
     nonisolated(unsafe) private static let ownPlan = /\byour (?:[^\s.!?]+ ){0,7}?(?:subscription|membership|plan|trial|auto-renew\w*)\b/
     nonisolated(unsafe) private static let trialState =
-        /\btrial (?:period )?(?:has started|started|has begun|is active|is now active|is ending|is about to end|is almost over|ends|will end|expires|will expire|will convert|has ended|ended|has expired|expired|is over)\b/
+        /\btrial (?:(?:period|membership|subscription|plan) )?(?:has started|started|has begun|is active|is now active|is ending|is about to end|is almost over|ends|will end|expires|will expire|will convert|has ended|ended|has expired|expired|is over)\b/
     nonisolated(unsafe) private static let planStart =
-        /\b(?:subscription|membership|plan) (?:has (?:now )?(?:started|begun)|starts|begins|is now|is active)\b|\b(?:been|be|were|we|we've|we have) (?:charged|billed)\b/
+        /\b(?:your (?:[^\s.!?]+ ){0,6}?(?:subscription|membership|plan) (?:has (?:now |just )?(?:started|begun)|(?:starts|begins|started) (?:today|now|on)|is (?:now )?active)|(?:been|be|was|were|we|we've|we have) (?:charged|billed))\b/
     nonisolated(unsafe) private static let planEnding =
-        /\b(?:subscription|membership|plan|auto-renew\w*)(?: (?:to|for|with) [^\n.!?:,]{1,30}?)?(?: (?:has|is|was|will|now|already|just|officially|not|renew|and|it))* (?:expir\w+|ends?|ended)\b/
+        /\b(?:subscription|membership|plan|auto-renew\w*)(?: \([^)\n]*\))?(?: period| term)?(?: (?:to|for|with|through|via) (?:(?! (?:not|has|is|was|will|\w+n't)\b)[^\n.!?:,]){1,30})?(?: (?:has|is|was|will|will not renew and|now|already|just|officially|automatically))* (?:expir\w+|ends?|ended)\b/
     nonisolated(unsafe) private static let ownPrice =
         /\b(?:price (?:of|for) your|your (?:new |current |monthly |yearly |annual |subscription |membership |plan )*(?:price|rate|cost)|your [^\n.!?]{0,60}(?:subscription|membership|plan) (?:price|will (?:increase|change|cost|go up|renew at)|is (?:increasing|changing|going up)))\b/
     nonisolated(unsafe) private static let ownEnding =
@@ -266,11 +271,11 @@ public struct BillingEmailParser: Sendable {
     static let subjectRules: [(BillingEvent.Kind, [String])] = [
         (.canceled, [
             "will not renew", "won't renew", "has been cancel", "been canceled", "been cancelled", "subscription cancel", "membership cancel",
-            "cancellation", "is expiring", "has expired", "has ended", "subscription ended", "you've canceled", "you've cancelled", "you canceled", "you cancelled",
+            "cancellation", "is expiring", "has expired", "has ended", "now expired", "now ended", "subscription ended", "you've canceled", "you've cancelled", "you canceled", "you cancelled",
             "sorry to see you go", "auto-renewal turned off", "auto-renew is off"
         ]),
         (.priceChange, ["price increase", "price change", "price is changing", "price is going up", "price update", "plan price", "new price", "changes to your subscription price", "pricing change"]),
-        (.trial, ["trial is ending", "trial ends", "trial will end", "trial has started", "trial started", "trial is about", "free trial", "trial expires", "your trial", "trial period"]),
+        (.trial, ["trial is", "trial has", "trial ends", "trial ended", "trial expired", "trial will end", "trial started", "free trial", "trial expires", "your trial", "trial period"]),
         (.paymentFailed, [
             "payment failed", "failed payment", "payment was unsuccessful", "unsuccessful payment", "couldn't process your payment", "could not process your payment",
             "problem with your subscription payment", "payment declined", "unable to process your payment", "update your payment", "payment is past due", "trouble processing your payment"
