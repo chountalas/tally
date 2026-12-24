@@ -13,7 +13,7 @@ struct HomeView: View {
             if store.isSample { SampleBanner() }
             if store.isUpdating { UpdatingCard() }
 
-            if overview.subscriptionCount + overview.billCount == 0, overview.questions.isEmpty, overview.nextMonth.isEmpty {
+            if overview.subscriptionCount + overview.billCount == 0, overview.questions.isEmpty, overview.notices.isEmpty, overview.nextMonth.isEmpty {
                 if store.isUpdating == false { NothingFoundYet() }
             } else {
                 Hero(overview: overview)
@@ -62,8 +62,8 @@ private struct Hero: View {
             detail.font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
         }
         .accessibilityElement(children: .combine)
-        .onAppear { withAnimation(reduceMotion ? nil : Theme.Animation.tally(0.9)) { shown = overview.subscriptions } }
-        .onChange(of: overview.subscriptions) { _, new in withAnimation(reduceMotion ? nil : Theme.Animation.smooth) { shown = new } }
+        .onAppear { withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { shown = overview.subscriptions } }
+        .onChange(of: overview.subscriptions) { _, new in withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { shown = new } }
     }
 
     /// Big whole number, small cents, whatever order the currency puts them in.

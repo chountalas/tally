@@ -5,6 +5,7 @@ import TallyLibrary
 struct HistoryChart: View {
     let months: [Library.Month]
     let currency: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered: Int?
 
     private var selected: Library.Month? { months.first { $0.id == hovered } ?? months.last }
@@ -14,7 +15,7 @@ struct HistoryChart: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 3) {
                 Text((selected?.total ?? 0).money(currency)).font(Theme.Typography.rounded(26)).foregroundStyle(Theme.Colors.textPrimary)
-                    .contentTransition(.numericText()).animation(Theme.Animation.quickSmooth, value: hovered)
+                    .contentTransition(.numericText()).animation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion), value: hovered)
                 Text(caption).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.Colors.textTertiary)
             }
             HStack(alignment: .bottom, spacing: 6) {

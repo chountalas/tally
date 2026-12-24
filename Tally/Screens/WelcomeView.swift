@@ -56,7 +56,7 @@ struct WelcomeView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .defaultScrollAnchor(.center, for: .alignment)
-        .onAppear { withAnimation(reduceMotion ? nil : Theme.Animation.tally(0.5)) { hasAppeared = true } }
+        .onAppear { withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { hasAppeared = true } }
     }
 }
 
@@ -100,6 +100,6 @@ private struct StartOption: View {
         }
         .buttonStyle(PressableStyle())
         .onHover { isHovered = $0 }
-        .animation(Theme.Animation.feedbackSmooth, value: isHovered)
+        .animation(Theme.Animation.whenAllowed(Theme.Animation.feedbackSmooth, reduceMotion: reduceMotion), value: isHovered)
     }
 }
