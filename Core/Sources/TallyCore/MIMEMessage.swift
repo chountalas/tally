@@ -36,8 +36,10 @@ public struct MIMEMessage: Sendable {
         senderName = String(sender.name.prefix(120))
         senderAddress = sender.address
         subject = String(Self.decodeWords(part.headers["subject"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
-        messageID = (part.headers["message-id"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n"))
         date = receivedAt ?? part.headers["date"].flatMap(Self.date(from:))
+        let id = (part.headers["message-id"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n"))
+        // Some senders leave it out. Two such emails are still two emails.
+        messageID = id.isEmpty ? "\(senderAddress)|\(date?.timeIntervalSince1970 ?? 0)|\(subject)" : id
         isAuthenticated = trustedServer.map { Self.passesAuthentication(part.verdicts, sender: sender.address, trustedServer: $0) } ?? false
 
         let leaves = part.leaves(depth: 0)

@@ -68,6 +68,13 @@ struct BillingEmailTests {
         #expect(try isTrusted("dmarc=pass\theader.from=netflix.com"))
     }
 
+    @Test func emailsWithoutAnIDStayApart() throws {
+        let ids = try ["Netflix", "Spotify"].map { name in
+            try #require(MIMEMessage(data: Data("From: \(name) <info@\(name).example>\r\nSubject: Your receipt\r\n\r\nHi".utf8))).messageID
+        }
+        #expect(Set(ids).count == 2)
+    }
+
     /// The words of a notice, from the real sender, about something else.
     @Test(arguments: [
         ("news@nytimes.com", "Breaking news: The transit strike has ended", "Manage your subscription at any time."),
