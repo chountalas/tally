@@ -40,10 +40,8 @@ struct HomeView: View {
         if store.isSample { SampleNote() }
         if firstReads.isEmpty == false { FirstReads(sources: firstReads) }
         if store.library.plans.contains(where: \.isListed) == false, overview.questions.isEmpty, overview.notices.isEmpty {
-            if firstReads.isEmpty {
-                Troubles(sources: troubled)
-                NothingFoundYet()
-            }
+            Troubles(sources: troubled)
+            if firstReads.isEmpty { NothingFoundYet() }
         } else {
             VStack(alignment: .leading, spacing: 28) {
                 Total(overview: overview)
