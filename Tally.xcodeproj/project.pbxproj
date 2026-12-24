@@ -8,29 +8,40 @@
 
 /* Begin PBXBuildFile section */
 		00FB9E20D3FC3BC328DD63C1 /* Attention.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCB1CF1A166297B1B79AC180 /* Attention.swift */; };
+		01E11D6597B065A3B14C7ADA /* SampleImport.xls in Resources */ = {isa = PBXBuildFile; fileRef = A38BB6C87676F758717CF0F4 /* SampleImport.xls */; };
 		064D7C9FD4F9A6D042C05C68 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AFA25DAC4D303DCE406E123A /* LaunchScreen.storyboard */; platformFilters = (ios, ); };
+		07FFC47CF0EC41E040FD92D6 /* locale.c in Sources */ = {isa = PBXBuildFile; fileRef = D59690DE2C8327A7425E4742 /* locale.c */; };
 		1160EF65C34CB81B9766474A /* PlanListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D9330292BB530C02142016 /* PlanListView.swift */; };
 		16B04B7D05AE15CF21A54F1A /* PlanDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 113021FD8CC20AC5C089221A /* PlanDetailView.swift */; };
 		1A1D77C2CB176796DFCE4A99 /* PlanEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A87A198B2B1C4B4D83AFAA2 /* PlanEditor.swift */; };
 		1BC1F95F206D2984BA0ADF8C /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2C461C2F1E0B4E611E3D8CA /* SettingsScreen.swift */; };
 		22EABE091A135269B40547C4 /* SourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60F8F907D4553D29F4DEC31 /* SourcesView.swift */; };
 		26B197E04D1DCF22BF4CCE37 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1191FE370C013A4E15051CC8 /* Reminders.swift */; };
+		2B0365C198F25A9092788B66 /* ole.c in Sources */ = {isa = PBXBuildFile; fileRef = 9611AB6C3562DBAD8537DE39 /* ole.c */; };
 		2DED9D317F967653B2FF0FBA /* Page.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3524015B59B8E5A503B4D99 /* Page.swift */; };
+		2F180A5522A60659CBB5A068 /* TallyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 803D50E8453971DD701C984F /* TallyCore */; };
 		33FC09757BC69E17B8BC5319 /* ole.c in Sources */ = {isa = PBXBuildFile; fileRef = 9611AB6C3562DBAD8537DE39 /* ole.c */; };
 		34B213445878754C4975BD50 /* SpendingCharts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB08C760AE031B8CD6474ED /* SpendingCharts.swift */; };
 		38DC3A4C45B63792BE8AC682 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC3F732DC5EE9E12CB03336E /* HomeView.swift */; };
+		39F7431271D4456243FF6168 /* LegacyXLSBridge.c in Sources */ = {isa = PBXBuildFile; fileRef = 3C889043F96C76E0C188B1CB /* LegacyXLSBridge.c */; };
 		39F7B566ED96F01DFE1E7EBB /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D03CC5C906D71686667907F3 /* WelcomeView.swift */; };
+		3B30F65A581D9024AE295AE1 /* TallySources in Frameworks */ = {isa = PBXBuildFile; productRef = DE6A27B35893E7CA8D072782 /* TallySources */; };
 		4975D8BBD772609C0DC51704 /* StatementFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E0D9E9E4B7EE516A4F4325C /* StatementFile.swift */; };
 		4EEE425400BE76927A53C17D /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95938F6854632DA6B63B0AC5 /* Shortcuts.swift */; };
 		5016953066743FD483C24181 /* BrandTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8919B3A9CBF0259A2C6211E /* BrandTable.swift */; };
 		60A91CE4551F4E17D4CA833E /* endian.c in Sources */ = {isa = PBXBuildFile; fileRef = 0C84746727CE081604E6A7F4 /* endian.c */; };
 		655154F006668BA1D7FDE73D /* LegacyXLSBridge.c in Sources */ = {isa = PBXBuildFile; fileRef = 3C889043F96C76E0C188B1CB /* LegacyXLSBridge.c */; };
+		68C7A3DE5AC744177AD7BBFB /* xlstool.c in Sources */ = {isa = PBXBuildFile; fileRef = 68B413585F338D073676D85C /* xlstool.c */; };
 		6F641E03A0B73350B13F6AD9 /* locale.c in Sources */ = {isa = PBXBuildFile; fileRef = D59690DE2C8327A7425E4742 /* locale.c */; };
 		6FCD04599E9BABBCA31ECAE2 /* OldVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 831A6DBC2AA80B5664E9C51D /* OldVersion.swift */; };
+		7ACDD79073BACBB8E1A99C69 /* SampleImport.xlsx in Resources */ = {isa = PBXBuildFile; fileRef = 0868F1E8A12BD077792CEC7C /* SampleImport.xlsx */; };
+		7CFDCD304F77C24BEFC56BC1 /* endian.c in Sources */ = {isa = PBXBuildFile; fileRef = 0C84746727CE081604E6A7F4 /* endian.c */; };
 		7EE695B64A5CC257108CDFF2 /* TallyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1D3B71C901401FA249E47F6E /* TallyCore */; };
 		829B70B525C22F8E8DC1F7C1 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DBFE4FB69ADD3AC022B4FFA /* LibraryStore.swift */; };
 		8924D94C42E134FF8E0E36DD /* BrandLogos.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6060E63B4567D02D76BD32AF /* BrandLogos.xcassets */; };
+		8A22A8C86C5F350B041F2595 /* ExcelFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97154F8EE1883757A2C87AF5 /* ExcelFileTests.swift */; };
 		90540F9929344D2D24B1BEAE /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BEBCF33D4901669B897332 /* Theme.swift */; };
+		91514808057C63C2F7156483 /* xls.c in Sources */ = {isa = PBXBuildFile; fileRef = 8F9D37E6EB10A6972954D28D /* xls.c */; };
 		93AF987586F3C958873164ED /* CalendarScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901D2288480C3101C2A95FFC /* CalendarScreen.swift */; };
 		9937F2389FE546084751A795 /* TallyLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 123E9B441020E8E0F13BDD1F /* TallyLibrary */; };
 		9E946A88DB463914D5BC2D58 /* SheetFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9B8EC79D83A0A821810A5E /* SheetFrame.swift */; };
@@ -38,6 +49,7 @@
 		AC659FC7B7FB5559189453A0 /* Navigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFF65D75591B06967DAC5046 /* Navigator.swift */; };
 		B1B82BD55CB5263A724475A2 /* ServiceTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B32C4FE0DA3309DDC5BCF4 /* ServiceTile.swift */; };
 		B44230AAF2CDBEDBEDD265A7 /* TallySources in Frameworks */ = {isa = PBXBuildFile; productRef = 6241C43B3DE2681DD54C1DEE /* TallySources */; };
+		BDBFD90A5314648A944DCCF3 /* StatementFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E0D9E9E4B7EE516A4F4325C /* StatementFile.swift */; };
 		BFE622068A599573642B571B /* TallyKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D6D46B36BEC3BD766D8CEE9 /* TallyKit.swift */; };
 		C84B2D1AF6E3AAF0617BF56B /* AppShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8506B981B6523B45D535DCF /* AppShell.swift */; };
 		D2D47FE492168B5BD5332232 /* TallyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C459C89EA7705BE5561E7FB8 /* TallyApp.swift */; };
@@ -49,6 +61,7 @@
 
 /* Begin PBXFileReference section */
 		074E545CABA4B5D7BA371C10 /* Tally-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Tally-Bridging-Header.h"; sourceTree = "<group>"; };
+		0868F1E8A12BD077792CEC7C /* SampleImport.xlsx */ = {isa = PBXFileReference; path = SampleImport.xlsx; sourceTree = "<group>"; };
 		0C84746727CE081604E6A7F4 /* endian.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = endian.c; sourceTree = "<group>"; };
 		113021FD8CC20AC5C089221A /* PlanDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanDetailView.swift; sourceTree = "<group>"; };
 		1191FE370C013A4E15051CC8 /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
@@ -69,13 +82,16 @@
 		95938F6854632DA6B63B0AC5 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
 		95D9330292BB530C02142016 /* PlanListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanListView.swift; sourceTree = "<group>"; };
 		9611AB6C3562DBAD8537DE39 /* ole.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ole.c; sourceTree = "<group>"; };
+		97154F8EE1883757A2C87AF5 /* ExcelFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelFileTests.swift; sourceTree = "<group>"; };
 		9A9B8EC79D83A0A821810A5E /* SheetFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetFrame.swift; sourceTree = "<group>"; };
+		A38BB6C87676F758717CF0F4 /* SampleImport.xls */ = {isa = PBXFileReference; path = SampleImport.xls; sourceTree = "<group>"; };
 		A4E66B2DBE19E025CB89CA5D /* ConnectSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectSheets.swift; sourceTree = "<group>"; };
 		AB5EAA3FBF4EE093EF2EB880 /* Tally.iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Tally.iOS.entitlements; sourceTree = "<group>"; };
 		AFA25DAC4D303DCE406E123A /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		B8506B981B6523B45D535DCF /* AppShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShell.swift; sourceTree = "<group>"; };
 		BAB39A5D42775BB6041C878C /* config.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = config.h; sourceTree = "<group>"; };
 		BCC6518C63E19F5ACA4DB3FE /* BrandLogos-SOURCES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "BrandLogos-SOURCES.md"; sourceTree = "<group>"; };
+		BD07A89C9EF367D0B3BF4C56 /* TallyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TallyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C3524015B59B8E5A503B4D99 /* Page.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Page.swift; sourceTree = "<group>"; };
 		C459C89EA7705BE5561E7FB8 /* TallyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TallyApp.swift; sourceTree = "<group>"; };
 		C60F8F907D4553D29F4DEC31 /* SourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourcesView.swift; sourceTree = "<group>"; };
@@ -104,6 +120,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F7FAC8DD3627E515BEE04143 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2F180A5522A60659CBB5A068 /* TallyCore in Frameworks */,
+				3B30F65A581D9024AE295AE1 /* TallySources in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -126,6 +151,15 @@
 			name = Packages;
 			sourceTree = "<group>";
 		};
+		34EE4265E10AB09688EA4F1A /* TallyTests */ = {
+			isa = PBXGroup;
+			children = (
+				97154F8EE1883757A2C87AF5 /* ExcelFileTests.swift */,
+				ABD67020B51C57E8C0F8EC2D /* Fixtures */,
+			);
+			path = TallyTests;
+			sourceTree = "<group>";
+		};
 		4F8EC9F444C4FB48A05B004D /* Tally */ = {
 			isa = PBXGroup;
 			children = (
@@ -144,6 +178,7 @@
 				706B3F59DA2A79EDE49BD9C1 /* Config */,
 				16840F470A340F4C4C869F99 /* Packages */,
 				4F8EC9F444C4FB48A05B004D /* Tally */,
+				34EE4265E10AB09688EA4F1A /* TallyTests */,
 				D100561A12B6A542347D2932 /* Vendor */,
 				C75C7E2A36C05412BA7D5036 /* Products */,
 			);
@@ -201,10 +236,20 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		ABD67020B51C57E8C0F8EC2D /* Fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				A38BB6C87676F758717CF0F4 /* SampleImport.xls */,
+				0868F1E8A12BD077792CEC7C /* SampleImport.xlsx */,
+			);
+			path = Fixtures;
+			sourceTree = "<group>";
+		};
 		C75C7E2A36C05412BA7D5036 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				4DCF1A5BC6FA366C4B658D35 /* Tally.app */,
+				BD07A89C9EF367D0B3BF4C56 /* TallyTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -263,6 +308,27 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		18C27FB10FE5BE0283218A33 /* TallyTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F77DE5F0B93410511E619176 /* Build configuration list for PBXNativeTarget "TallyTests" */;
+			buildPhases = (
+				1457CDAC95B864FAC2E93BC5 /* Sources */,
+				BF5AC5DA13FE4CFD2E49F927 /* Resources */,
+				F7FAC8DD3627E515BEE04143 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TallyTests;
+			packageProductDependencies = (
+				803D50E8453971DD701C984F /* TallyCore */,
+				DE6A27B35893E7CA8D072782 /* TallySources */,
+			);
+			productName = TallyTests;
+			productReference = BD07A89C9EF367D0B3BF4C56 /* TallyTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		A9C692CEE4C99A9267A1F79D /* Tally */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 1CE06C52A241371D16CFAE3B /* Build configuration list for PBXNativeTarget "Tally" */;
@@ -318,6 +384,7 @@
 			projectRoot = "";
 			targets = (
 				A9C692CEE4C99A9267A1F79D /* Tally */,
+				18C27FB10FE5BE0283218A33 /* TallyTests */,
 			);
 		};
 /* End PBXProject section */
@@ -334,9 +401,33 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BF5AC5DA13FE4CFD2E49F927 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				01E11D6597B065A3B14C7ADA /* SampleImport.xls in Resources */,
+				7ACDD79073BACBB8E1A99C69 /* SampleImport.xlsx in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1457CDAC95B864FAC2E93BC5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8A22A8C86C5F350B041F2595 /* ExcelFileTests.swift in Sources */,
+				39F7431271D4456243FF6168 /* LegacyXLSBridge.c in Sources */,
+				BDBFD90A5314648A944DCCF3 /* StatementFile.swift in Sources */,
+				7CFDCD304F77C24BEFC56BC1 /* endian.c in Sources */,
+				07FFC47CF0EC41E040FD92D6 /* locale.c in Sources */,
+				2B0365C198F25A9092788B66 /* ole.c in Sources */,
+				91514808057C63C2F7156483 /* xls.c in Sources */,
+				68C7A3DE5AC744177AD7BBFB /* xlstool.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CACE146F76E8632C4560C232 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -436,7 +527,6 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = auto;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
@@ -544,7 +634,6 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = auto;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
@@ -601,6 +690,50 @@
 			};
 			name = Debug;
 		};
+		D472ABDC44CDBF7863F48B90 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Tally/Support/LibXLSConfig",
+					"$(SRCROOT)/Vendor/libxls/include",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.4;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.tally.Tests;
+				SDKROOT = macosx;
+				SWIFT_OBJC_BRIDGING_HEADER = "Tally/Support/Tally-Bridging-Header.h";
+			};
+			name = Debug;
+		};
+		D896EF1B1D88DA9E3E835CD0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Tally/Support/LibXLSConfig",
+					"$(SRCROOT)/Vendor/libxls/include",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.4;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.tally.Tests;
+				SDKROOT = macosx;
+				SWIFT_OBJC_BRIDGING_HEADER = "Tally/Support/Tally-Bridging-Header.h";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -618,6 +751,15 @@
 			buildConfigurations = (
 				12101AA6E08B336BDA2AE4A0 /* Debug */,
 				73CE873162472AEEF0DA4AE8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F77DE5F0B93410511E619176 /* Build configuration list for PBXNativeTarget "TallyTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D472ABDC44CDBF7863F48B90 /* Debug */,
+				D896EF1B1D88DA9E3E835CD0 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -641,6 +783,14 @@
 			productName = TallyCore;
 		};
 		6241C43B3DE2681DD54C1DEE /* TallySources */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TallySources;
+		};
+		803D50E8453971DD701C984F /* TallyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TallyCore;
+		};
+		DE6A27B35893E7CA8D072782 /* TallySources */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TallySources;
 		};

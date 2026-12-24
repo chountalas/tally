@@ -16,6 +16,7 @@ Tally is a native SwiftUI app that finds and tracks subscriptions. Keep it local
 - `Core/Sources/TallySources`: mail, SimpleFIN, statement files, name lookups, Keychain.
 - `Core/Sources/TallyLibrary`: the saved list, the person's answers, totals, notices, exports.
 - `Tally/App`: the store, navigation, reminders, shortcuts. `Tally/Screens`: one file per screen. `Tally/Shared`: theme and shared views.
+- `TallyTests`: opening Excel files, the one reader that lives in the app. Every other test is in `Core/Tests`.
 
 A person's answer always beats detection. Models may tidy names and add evidence, but rules decide what is a subscription.
 
@@ -24,7 +25,7 @@ A person's answer always beats detection. Models may tidy names and add evidence
 ```sh
 swift test --package-path Core
 xcodegen generate
-xcodebuild build -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived
+xcodebuild test -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived
 ```
 
 Launch a debug build with `-sample YES -screen calendar` to see a screen with made-up data. Screens are `home`, `plans`, `calendar`, `sources` and `settings`.
