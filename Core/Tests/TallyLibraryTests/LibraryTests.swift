@@ -134,6 +134,10 @@ struct LibraryTests {
         #expect(plan.status(on: Day(2026, 7, 4)) == .ended)
         plan.detection?.status = .trial
         #expect(plan.status(on: Day(2026, 7, 4)) == .active)
+        // A trial that was extended is still one until the new date.
+        plan.edits.nextDay = Day(2026, 7, 10)
+        #expect(plan.status(on: Day(2026, 7, 10)) == .trial)
+        #expect(plan.status(on: Day(2026, 7, 11)) == .active)
 
         var monthEnd = Library()
         monthEnd.add(Plan(name: "Rent", amount: 900, currency: "USD", cadence: .monthly, nextDay: Day(2026, 1, 31), category: "Home", added: today), today: Day(2026, 2, 1))
