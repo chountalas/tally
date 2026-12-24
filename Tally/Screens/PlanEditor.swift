@@ -9,6 +9,7 @@ struct PlanEditor: View {
     @State private var plan: Plan?
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var name: String
     @State private var amount: Decimal?
     @State private var currency: String
@@ -88,11 +89,15 @@ struct PlanEditor: View {
                 line("Reminder") { reminderPicker }
             }
             #endif
-            if isDenied, reminder >= 0 { ProblemText(Reminders.deniedText) }
+            if isDenied, reminder >= 0 {
+                ProblemText(Reminders.deniedText)
+                if let url = Reminders.systemSettings { LinkButton(title: "Turn them on", systemImage: "arrow.up.right") { openURL(url) } }
+            }
             Toggle("This is a regular bill, like rent or power", isOn: $isBill).font(.system(size: 13.5, weight: .medium)).padding(.trailing, 4)
             Field("Notes") { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4).fieldStyle() }
         }
         .task { isDenied = await Reminders.isDenied() }
+        .onReturn { Task { isDenied = await Reminders.isDenied() } }
     }
 
     #if os(iOS)

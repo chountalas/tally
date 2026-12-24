@@ -17,6 +17,13 @@ enum Reminders {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }
 
+    /// Allowed and due, but none are set: notifications were off until now.
+    static func areMissing(for library: Library, today: Day) async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        guard planned(for: library, today: today).isEmpty == false, await center.notificationSettings().authorizationStatus == .authorized else { return false }
+        return await center.pendingNotificationRequests().isEmpty
+    }
+
     static var deniedText: String {
         #if os(macOS)
         "Notifications for Tally are turned off in System Settings"
@@ -49,6 +56,16 @@ enum Reminders {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
+        for (due, days, date) in planned(for: library, today: today) {
+            let time = Calendar.current.dateComponents([.year, .month, .day, .hour], from: date)
+            try? await center.add(UNNotificationRequest(
+                identifier: due.id, content: content(for: due, days: days, today: today),
+                trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: false)
+            ))
+        }
+    }
+
+    private static func planned(for library: Library, today: Day) -> [(due: Library.Due, days: Int, date: Date)] {
         // More than a year, so a yearly renewal is covered even if nobody opens
         // the app in the weeks before it.
         let planned = library.due(from: today, through: today.adding(days: 400), today: today).compactMap { due -> (due: Library.Due, days: Int, date: Date)? in
@@ -67,13 +84,7 @@ enum Reminders {
         let next = planned.filter { reminded.insert($0.due.plan.id).inserted }
         let first = Set(next.map(\.due.id))
         let later = planned.filter { first.contains($0.due.id) == false }
-        for (due, days, date) in (next + later).prefix(most) {
-            let time = Calendar.current.dateComponents([.year, .month, .day, .hour], from: date)
-            try? await center.add(UNNotificationRequest(
-                identifier: due.id, content: content(for: due, days: days, today: today),
-                trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: false)
-            ))
-        }
+        return Array((next + later).prefix(most))
     }
 
     /// How many days ahead to say something, or `nil` for no reminder.
