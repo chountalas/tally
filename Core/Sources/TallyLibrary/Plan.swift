@@ -85,7 +85,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
             // An announced price counts from the day it is charged. Tax can bring
             // the old price closer to the new one before then.
             guard detection.lastDay >= change.day || detection.amount == change.new else { return edited }
-            return abs(detection.amount - change.new) < abs(detection.amount - change.old) ? change.new : edited
+            return abs(detection.amount - change.new) < abs(detection.amount - change.old) ? detection.amount : edited
         }
         return detection.flatMap { $0.isPriceKnown ? $0.amount : nil }
     }
