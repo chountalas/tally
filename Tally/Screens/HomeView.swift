@@ -54,9 +54,13 @@ private struct Hero: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: Decimal = 0
 
+    /// With only bills on the list, a big zero says nothing.
+    private var isBills: Bool { overview.subscriptionCount == 0 && (overview.billTotals[overview.currency] ?? 0) > 0 }
+    private var total: Decimal { isBills ? overview.billTotals[overview.currency] ?? 0 : overview.subscriptions }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Your subscriptions cost").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.Colors.textSecondary)
+            Text(isBills ? "Your regular bills cost" : "Your subscriptions cost").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.Colors.textSecondary)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(styled(shown))
                     .kerning(-1.5)
@@ -69,8 +73,8 @@ private struct Hero: View {
             detail.font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
         }
         .accessibilityElement(children: .combine)
-        .onAppear { withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { shown = overview.subscriptions } }
-        .onChange(of: overview.subscriptions) { _, new in withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { shown = new } }
+        .onAppear { withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { shown = total } }
+        .onChange(of: total) { _, new in withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { shown = new } }
     }
 
     /// Big whole number, small cents, whatever order the currency puts them in.
@@ -85,7 +89,12 @@ private struct Hero: View {
     }
 
     private var detail: Text {
-        let year = Text((overview.subscriptions * 12).money(overview.currency, rounded: true)).foregroundStyle(Theme.Colors.textPrimary).bold()
+        let year = Text((total * 12).money(overview.currency, rounded: true)).foregroundStyle(Theme.Colors.textPrimary).bold()
+        if isBills {
+            let others = overview.billTotals.filter { [overview] in $0.key != overview.currency && $0.value > 0 }
+            let text = Text("That’s \(year) a year across \(overview.billCount) \(overview.billCount == 1 ? "bill" : "bills"). No paid subscriptions right now.")
+            return others.isEmpty ? text : Text("\(text) Plus \(others.listed) a month in other currencies.")
+        }
         var text = overview.subscriptionCount == 0
             ? Text("No paid subscriptions right now.")
             : Text("That’s \(year) a year across \(overview.subscriptionCount) \(overview.subscriptionCount == 1 ? "subscription" : "subscriptions").")

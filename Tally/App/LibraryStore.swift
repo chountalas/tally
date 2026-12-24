@@ -117,6 +117,8 @@ final class LibraryStore {
             Task { await find() }
         }
         updateIfStale()
+        // Turning notifications back on in the system's settings sets nothing by itself.
+        Task { if isSample == false, await Reminders.areMissing(for: library, today: today) { await refreshReminders() } }
     }
 
     // MARK: Changing and saving
@@ -469,10 +471,10 @@ struct Overview {
         questions = library.questions(on: today)
         notices = library.notices(on: today)
         // As long as the longest month, so one that was charged today still shows
-        // when it comes back. One due today counts once.
+        // when it comes back. A monthly one due today counts once.
         let monthOn = today.adding(months: 1)
         var seen: Set<UUID> = []
-        nextMonth = library.due(from: today, through: today.adding(days: 31), today: today).filter { seen.insert($0.plan.id).inserted || $0.day < monthOn }
+        nextMonth = library.due(from: today, through: today.adding(days: 31), today: today).filter { seen.insert($0.plan.id).inserted || $0.plan.cadence.months == nil || $0.day < monthOn }
         history = library.history(months: 12, today: today)
         categories = library.categories(on: today)
     }

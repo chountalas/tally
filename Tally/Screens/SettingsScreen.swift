@@ -63,15 +63,9 @@ struct SettingsScreen: View {
         .fileExporter(isPresented: Binding { exporting != nil } set: { if $0 == false { exporting = nil } }, document: exporting, contentType: exporting?.type ?? .plainText, defaultFilename: exporting?.name) { result in
             if case let .failure(error) = result { store.message = error.localizedDescription }
         }
-        .task { await checkPermission() }
+        .task { isDenied = await Reminders.isDenied() }
         // Asked again on the way back from the system's own settings.
-        .onReturn { Task { await checkPermission() } }
-    }
-
-    private func checkPermission() async {
-        let wasDenied = isDenied
-        isDenied = await Reminders.isDenied()
-        if wasDenied, isDenied == false { await store.refreshReminders() }
+        .onReturn { Task { isDenied = await Reminders.isDenied() } }
     }
 
     private var reminders: some View {
