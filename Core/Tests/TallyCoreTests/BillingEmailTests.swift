@@ -88,8 +88,9 @@ struct BillingEmailTests {
         #expect(found.map(\.kind) == [.canceled])
     }
 
-    @Test func aPlanThatWasNotCanceledStays() {
-        #expect(events(email(from: "info@account.netflix.com", name: "Netflix", "Cancellation request", on: today, ["Your membership has not been canceled."])).isEmpty)
+    @Test(arguments: ["Your membership has not been canceled.", "Your membership was not successfully canceled.", "Your membership is eligible for cancellation."])
+    func aPlanThatWasNotCanceledStays(line: String) {
+        #expect(events(email(from: "info@account.netflix.com", name: "Netflix", "Cancellation request", on: today, [line])).isEmpty)
     }
 
     /// Shops and writers choose the words that leave from these addresses.
