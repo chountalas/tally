@@ -5,10 +5,13 @@ let package = Package(
     name: "TallyCore",
     platforms: [.macOS("26.0"), .iOS("26.0")],
     products: [
-        .library(name: "TallyCore", targets: ["TallyCore"])
+        .library(name: "TallyCore", targets: ["TallyCore"]),
+        .library(name: "TallySources", targets: ["TallySources"])
     ],
     targets: [
         .target(name: "TallyCore"),
-        .testTarget(name: "TallyCoreTests", dependencies: ["TallyCore"])
+        .target(name: "TallySources", dependencies: ["TallyCore"]),
+        .testTarget(name: "TallyCoreTests", dependencies: ["TallyCore"]),
+        .testTarget(name: "TallySourcesTests", dependencies: ["TallySources", "TallyCore"])
     ]
 )
