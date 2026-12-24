@@ -60,6 +60,9 @@ public struct Detection: Sendable, Identifiable, Equatable {
     public var priceChange: PriceChange?
     public var chargeIDs: [String]
     public var emailIDs: [String]
+    /// Receipts for payments no bank line shows. Any other receipt is about
+    /// money that `chargeIDs` already has.
+    public var unbilledIDs: [String] = []
     public var manageURL: URL?
 
     public var isPriceKnown: Bool { amount > 0 }

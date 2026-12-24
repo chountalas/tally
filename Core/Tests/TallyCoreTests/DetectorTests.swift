@@ -237,6 +237,38 @@ struct DetectorTests {
         #expect(shared.map(\.name).sorted() == ["Halide", "Paprika"])
     }
 
+    /// Two apps that cost the same can't be told apart by price.
+    @Test func twoAppsAtOnePriceAreCountedOnceEach() {
+        let bank = monthly(3, ending: Day(2026, 6, 5), "9.99", "APPLE.COM/BILL 866-712-7753 CA") + monthly(3, ending: Day(2026, 6, 7), "9.99", "APPLE.COM/BILL 866-712-7753 CA")
+        let mail = [4, 5, 6].flatMap { appleReceipt(Day(2026, $0, 5), [("Halide", "$9.99")]) + appleReceipt(Day(2026, $0, 6), [("Paprika", "$9.99")]) }
+        let found = detect(bank, emails: mail).detections
+        #expect(found.map(\.name).sorted() == ["Halide", "Paprika"])
+        #expect(found.map(\.chargeIDs.count) == [3, 3])
+        #expect(found.flatMap(\.unbilledIDs) == [])
+    }
+
+    @Test func aMicrosoftReceiptFindsItsCrypticCharge() {
+        let bank = monthly(6, ending: Day(2026, 6, 5), "9.99", "MSFT * E0600ABCDE MSBILL.INFO WA")
+        let mail = [Day(2026, 5, 5), Day(2026, 6, 5)].flatMap { day in
+            events(email(from: "microsoft-noreply@microsoft.com", name: "Microsoft", "Your Microsoft 365 subscription receipt", on: day, ["Your subscription", "Total", "$9.99"]))
+        }
+        let found = detect(bank, emails: mail).detections
+        #expect(found.map(\.name) == ["Microsoft 365"])
+        #expect(found.map(\.chargeIDs.count) == [6])
+    }
+
+    /// 46 services are named after everyday words.
+    @Test func aShopNamedLikeAServiceLeavesItAlone() {
+        let make = monthly(5, ending: Day(2026, 6, 3), "10.59", "MAKE.COM PRAHA")
+        let shop = events(email(from: "hello@make.example", name: "Make", "Your subscription has been cancelled", on: Day(2026, 6, 6), ["Your subscription has been cancelled."]))
+        #expect(detect(make, emails: shop).detections.filter { $0.serviceID == "make" }.map(\.status) == [.active])
+    }
+
+    @Test(arguments: ["PANDORA #1234 SEATTLE WA", "SQ *CRAVE TV BAKERS"])
+    func aVisitToAShopIsAQuestionAtMost(line: String) {
+        #expect(detect([charge(Day(2026, 6, 3), "12.00", line)]).detections.contains { $0.verdict == .subscription } == false)
+    }
+
     @Test func anAppleChargeCannotBorrowAnotherServicesReceipt() {
         let spotify = monthly(4, ending: Day(2026, 6, 3), "11.99", "SPOTIFY USA")
         let apple = monthly(4, ending: Day(2026, 6, 5), "11.99", "APPLE.COM/BILL 866-712-7753 CA")

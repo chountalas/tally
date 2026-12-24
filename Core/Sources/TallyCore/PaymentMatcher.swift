@@ -32,6 +32,8 @@ struct PaymentMatcher {
         let amount: Decimal
         /// The email without its `#1`, `#2`: one Apple receipt lists many apps.
         let message: Substring
+        /// The subject without receipt numbers and dates.
+        let wording: String
     }
 
     /// Who each line is about, once receipts have had their say.
@@ -45,6 +47,7 @@ struct PaymentMatcher {
     /// `service|USD` to the currency the bank bills that service in.
     private(set) var billedCurrency: [String: String] = [:]
 
+    private let lines: [Line]
     private var free: [Line]
     private var open: [Receipt]
 
@@ -52,9 +55,10 @@ struct PaymentMatcher {
         func receipts(_ isIncluded: (BillingEvent) -> Bool) -> [Receipt] {
             emails.filter(isIncluded).compactMap { email in
                 guard let amount = email.amount, amount > 0 else { return nil }
-                return Receipt(email: email, identity: identify(email), amount: amount, message: email.id.prefix { $0 != "#" })
+                return Receipt(email: email, identity: identify(email), amount: amount, message: email.id.prefix { $0 != "#" }, wording: email.subject.lowercased().filter(\.isLetter))
             }.sorted { ($0.email.day, $0.email.id) < ($1.email.day, $1.email.id) }
         }
+        self.lines = lines
         free = lines.sorted { ($0.charge.day, $0.charge.id) < ($1.charge.day, $1.charge.id) }
         let trusted = receipts { $0.isSenderVerified && ($0.kind == .charge || $0.kind == .started) }
         open = trusted
@@ -63,11 +67,11 @@ struct PaymentMatcher {
 
         pair(naming: &names) { line, receipt in
             guard line.isNamed, Self.isSameMoney(line, receipt) else { return nil }
-            return Self.isSameBusiness(line, receipt) ? 0 : Self.sharesWord(line, receipt) ? 1 : nil
+            return Self.isSameBusiness(line, receipt) ? 0 : Self.sharesWord(line, receipt) || Self.isSameCompany(line, receipt) ? 1 : nil
         }
         // Tax added at the till, or a card billed in another currency.
         pair(naming: &names) { line, receipt in
-            guard line.isNamed, Self.isSameBusiness(line, receipt) else { return nil }
+            guard line.isNamed, Self.isSameBusiness(line, receipt) || Self.isSameCompany(line, receipt) else { return nil }
             guard line.charge.currency == receipt.email.currency ?? line.charge.currency else { return 1 }
             return Self.isWithTax(line.charge.amount, of: receipt.amount) || Self.isWithTax(receipt.amount, of: line.charge.amount) ? 0 : nil
         }
@@ -142,24 +146,36 @@ struct PaymentMatcher {
 
     // MARK: Vague lines
 
-    /// A vague line takes a name only when exactly one receipt explains it.
+    /// Each vague line takes the first receipt that explains it. Two apps at one
+    /// price pair off in date order: at worst their dates are swapped, while a
+    /// receipt left over would count as a second payment.
     private mutating func nameVagueLines() {
-        let messages = Dictionary(grouping: open, by: \.message).values.sorted { $0[0].message < $1[0].message }
-        var used: Set<Substring> = []
-        for line in free where line.isNamed == false {
-            let near = messages.filter { items in
-                used.contains(items[0].message) == false && Self.isNear(line.charge.day, items[0].email.day) && Self.couldPay(line, items[0].email)
-            }
-            let total = { (items: [Receipt]) in items.reduce(Decimal(0)) { $0 + $1.amount } }
-            let exact = near.filter { total($0) == line.charge.amount }
-            let fits = exact.isEmpty ? near.filter { Self.isWithTax(line.charge.amount, of: total($0)) } : exact
-            guard let items = fits.first, Set(fits.map { $0.map(\.identity.key) }).count == 1 else { continue }
-            used.insert(items[0].message)
-            if items.count == 1 {
-                identities[line.charge.id] = items[0].identity
-                paid[items[0].email.id] = line.charge.id
-            } else {
-                itemised.insert(line.charge.id)
+        typealias Message = (items: [Receipt], total: Decimal)
+        let messages: [Message] = Dictionary(grouping: open, by: \.message).values
+            .map { items in (items, items.reduce(Decimal(0)) { $0 + $1.amount }) }
+            .sorted { ($0.items[0].email.day, $0.total, $0.items[0].message) < ($1.items[0].email.day, $1.total, $1.items[0].message) }
+        let vague = free.filter { $0.isNamed == false }.sorted { ($0.charge.day, $0.charge.amount, $0.charge.id) < ($1.charge.day, $1.charge.amount, $1.charge.id) }
+        // Surest first: the name and the price, then the price, then the price with tax.
+        let rules: [(Line, Message) -> Bool] = [
+            { line, message in message.total == line.charge.amount && message.items.contains { Self.isSameBusiness(line, $0) || Self.sharesWord(line, $0) } },
+            { line, message in message.total == line.charge.amount },
+            { line, message in Self.isWithTax(line.charge.amount, of: message.total) }
+        ]
+        var (named, used): (Set<String>, Set<Substring>) = ([], [])
+        for fits in rules {
+            for line in vague where named.contains(line.charge.id) == false {
+                guard let (items, _) = messages.first(where: { message in
+                    used.contains(message.items[0].message) == false && Self.isNear(line.charge.day, message.items[0].email.day)
+                        && Self.couldPay(line, message.items[0].email) && fits(line, message)
+                }) else { continue }
+                named.insert(line.charge.id)
+                used.insert(items[0].message)
+                if items.count == 1 {
+                    identities[line.charge.id] = items[0].identity
+                    paid[items[0].email.id] = line.charge.id
+                } else {
+                    itemised.insert(line.charge.id)
+                }
             }
         }
         // The items of a shared receipt stay open: they are the payments now.
@@ -167,7 +183,7 @@ struct PaymentMatcher {
     }
 
     private mutating func nameVagueLines(fromNotices notices: [Receipt]) {
-        for line in free where isUnnamed(line) {
+        for line in free where line.isNamed == false && isUnnamed(line) {
             let fits = notices.filter { notice in
                 notice.amount == line.charge.amount && Self.isNear(line.charge.day, notice.email.effectiveDay ?? notice.email.day) && Self.couldPay(line, notice.email)
             }
@@ -176,19 +192,21 @@ struct PaymentMatcher {
     }
 
     /// One receipt names the whole run: same price, same day of the month. Two
-    /// apps that both fit leave the line unnamed.
+    /// apps that fit equally well leave the line unnamed.
     private mutating func nameSiblings() {
-        let vague = free.filter { $0.isNamed == false && itemised.contains($0.charge.id) == false }
+        let vague = lines.filter { ($0.isNamed == false || $0.identity.service?.kind == .mixed) && itemised.contains($0.charge.id) == false }
         let price = { (line: Line) in "\(line.identity.key) \(line.charge.amount) \(line.charge.currency)" }
         let named = Dictionary(grouping: vague.filter { isUnnamed($0) == false }, by: price)
         for line in vague where isUnnamed(line) {
-            let fits = (named[price(line)] ?? []).filter { Self.isWholeMonthsApart($0.charge.day, line.charge.day) }.compactMap { identities[$0.charge.id] }
-            if let first = fits.first, Set(fits.map(\.key)).count == 1 { identities[line.charge.id] = first }
+            let fits = (named[price(line)] ?? []).map { (drift: Self.monthlyDrift($0.charge.day, line.charge.day), identity: identities[$0.charge.id]) }
+            guard let nearest = fits.map(\.drift).min(), nearest <= 3 else { continue }
+            let names = fits.filter { $0.drift == nearest }.compactMap(\.identity)
+            if let first = names.first, Set(names.map(\.key)).count == 1 { identities[line.charge.id] = first }
         }
     }
 
     private func isUnnamed(_ line: Line) -> Bool {
-        line.isNamed == false && itemised.contains(line.charge.id) == false && identities[line.charge.id]?.key == line.identity.key
+        itemised.contains(line.charge.id) == false && identities[line.charge.id]?.key == line.identity.key
     }
 
     // MARK: Rules
@@ -221,31 +239,35 @@ struct PaymentMatcher {
         return bank.count >= 4 && bank == email
     }
 
+    /// `MSFT * E0600ABCDE` pays for Microsoft 365, whatever the two call it.
+    private static func isSameCompany(_ line: Line, _ receipt: Receipt) -> Bool {
+        guard line.identity.service?.kind == .mixed, let account = line.identity.service?.manageURL?.host() else { return false }
+        return receipt.identity.service?.manageURL?.host() == account
+    }
+
     private static func letters(_ key: String) -> String {
-        key.split(separator: " ").filter { ["com", "inc", "llc", "ltd", "co", "app", "io", "www"].contains($0) == false }.joined()
+        (key.split(separator: ":").last ?? "").split(separator: " ").filter { ["com", "inc", "llc", "ltd", "co", "app", "io", "www"].contains($0) == false }.joined()
     }
 
     private static func sharesWord(_ line: Line, _ receipt: Receipt) -> Bool {
         guard line.identity.service == nil || line.identity.service?.kind == .mixed else { return false }
         let words = Set(line.descriptor.key.split(separator: " "))
-        return receipt.identity.name.lowercased().split(separator: " ").contains { $0.count > 2 && words.contains($0) }
+        return receipt.identity.name.lowercased().split(separator: " ").contains { $0.count > 2 && fillers.contains($0) == false && words.contains($0) }
     }
+
+    private static let fillers: Set<Substring> = ["the", "and", "for", "com", "inc", "llc", "ltd", "app", "apps", "www", "pro", "plus", "shop", "store", "club", "online"]
 
     /// An invoice and a receipt say it in different words. The same words twice
     /// are two payments, such as two accounts at one price.
     private static func isCopy(_ first: Receipt, _ second: Receipt) -> Bool {
-        first.message != second.message && wording(first) != wording(second) && first.identity.key == second.identity.key && first.amount == second.amount
-            && first.email.currency == second.email.currency && abs(first.email.day - second.email.day) <= 3
+        first.amount == second.amount && abs(first.email.day - second.email.day) <= 3 && first.email.currency == second.email.currency
+            && first.identity.key == second.identity.key && first.message != second.message && first.wording != second.wording
     }
 
-    /// The subject without receipt numbers and dates.
-    private static func wording(_ receipt: Receipt) -> String {
-        receipt.email.subject.lowercased().filter(\.isLetter)
-    }
-
-    private static func isWholeMonthsApart(_ first: Day, _ second: Day) -> Bool {
+    /// How many days two charges are from being whole months apart.
+    private static func monthlyDrift(_ first: Day, _ second: Day) -> Int {
         let months = Int((Double(second - first) / 30.44).rounded())
-        return abs(first.adding(months: months) - second) <= 3
+        return abs(first.adding(months: months) - second)
     }
 }
 

@@ -155,10 +155,14 @@ private struct Grouper {
         return groups.values.sorted { $0.key + $0.currency < $1.key + $1.currency }
     }
 
+    /// A shop called Ring that nobody knows must never become the Ring that
+    /// everybody does.
+    private static func key(for service: Service) -> String { "service:\(service.id)" }
+
     private func identity(of descriptor: Descriptor) -> Identity {
         if let service = catalog.service(matching: descriptor) {
             return Identity(
-                key: service.isGeneric ? "\(service.id):\(descriptor.key)" : service.id,
+                key: service.isGeneric ? "\(service.id):\(descriptor.key)" : Self.key(for: service),
                 name: service.isGeneric ? descriptor.name : service.name,
                 service: service
             )
@@ -173,7 +177,7 @@ private struct Grouper {
 
     private func identity(of email: BillingEvent) -> Identity {
         if let service = email.serviceID.flatMap(catalog.service(id:)) {
-            return Identity(key: service.id, name: service.name, service: service)
+            return Identity(key: Self.key(for: service), name: service.name, service: service)
         }
         let descriptor = Descriptor(email.merchant)
         // A local gym's emails belong with its bank charges.
