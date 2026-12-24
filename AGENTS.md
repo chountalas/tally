@@ -52,7 +52,7 @@ Warm, coral and soft, built like a real Mac and iPhone app. Do not go back to th
 
 ### Details
 
-- Colours, spacing and type come from `Theme`. Words use system text styles so they follow the person's text size. Money uses `Theme.Typography.money`, which is rounded.
+- Colours, spacing and type come from `Theme`. Titles and money are in heavy rounded type (`Theme.Typography`). Everything else uses system text styles. All of it follows the person's text size.
 - No gradients, glows, drop shadows or hover lifts. Small text keeps 4.5 to 1 contrast in light and dark.
 - Red means something went wrong or will be deleted, amber means a trial or a price rise.
 - Motion only shows a change: feedback at or below 0.20s, reveals at or below 0.40s, no bounce, nothing that repeats. Gate it with `Theme.Animation.whenAllowed(_:reduceMotion:)`.
