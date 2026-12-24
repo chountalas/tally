@@ -60,8 +60,10 @@ public struct Detector: Sendable {
         today: Day = .today()
     ) -> DetectionResult {
         let outgoing = charges.filter { $0.amount > 0 }
-        // A date in the future would let one email outrank everything real.
-        let emails = emails.filter { $0.day <= today.adding(days: 1) }
+        // A date in the future would let one email outrank everything real, and
+        // two connected mailboxes can hold the same message.
+        var seen: Set<String> = []
+        let emails = emails.filter { $0.day <= today.adding(days: 1) && seen.insert($0.id).inserted }
         let groups = Grouper(catalog: catalog).groups(charges: outgoing, emails: emails)
         let coverage = Dictionary(charges.map { ($0.account, $0.day) }, uniquingKeysWith: max)
         var result = DetectionResult(detections: [], skipped: [])
