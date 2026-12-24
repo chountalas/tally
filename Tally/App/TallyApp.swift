@@ -8,7 +8,6 @@ struct TallyApp: App {
     #else
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     #endif
-    @Environment(\.scenePhase) private var phase
     @AppStorage("appearance") private var appearance = Appearance.system
     private let store = LibraryStore.shared
     private let navigator = Navigator.shared
@@ -30,7 +29,7 @@ struct TallyApp: App {
             .environment(navigator)
             .preferredColorScheme(appearance.scheme)
             .task { await start() }
-            .onChange(of: phase) { if phase == .active { store.refreshDay() } }
+            .onReturn { store.refreshDay() }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshDay() }
             .onOpenURL { url in
                 if url.isFileURL { Task { await store.openStatements([url]) } }

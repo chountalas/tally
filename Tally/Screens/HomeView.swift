@@ -161,7 +161,7 @@ private struct ComingUp: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHead("Next 30 days") {
+            SectionHead("Over the next month") {
                 Text(total).font(Theme.Typography.rounded(16, .bold)).foregroundStyle(Theme.Colors.textSecondary)
                     .help("Everything due, bills included")
             }

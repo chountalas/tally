@@ -468,7 +468,11 @@ struct Overview {
         billCount = running.count { $0.isBill }
         questions = library.questions(on: today)
         notices = library.notices(on: today)
-        nextMonth = library.due(from: today, through: today.adding(days: 30), today: today)
+        // To the same day next month, so one that was charged today still shows
+        // when it comes back. One due today counts once.
+        let end = today.adding(months: 1)
+        var seen: Set<UUID> = []
+        nextMonth = library.due(from: today, through: end, today: today).filter { seen.insert($0.plan.id).inserted || $0.day < end }
         history = library.history(months: 12, today: today)
         categories = library.categories(on: today)
     }
