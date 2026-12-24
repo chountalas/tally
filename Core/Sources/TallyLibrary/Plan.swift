@@ -38,6 +38,9 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     public var edits: Edits
     public var decision: Decision
     public let added: Day
+    /// The `Skipped.id` it was put in the list from. A new name must not make
+    /// Tally offer it again.
+    var keptFrom: String?
 
     init(detection: Detection, added: Day) {
         id = UUID()
@@ -95,7 +98,8 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         guard let detection else { return .active }
         // A saved trial or last day passes even when nothing new comes in.
         if edits.isStillRunning, [.ending, .ended].contains(detection.status) { return .active }
-        guard let day = detection.nextDay, day < today else { return detection.status }
+        let ends = detection.status == .trial ? edits.nextDay ?? detection.nextDay : detection.nextDay
+        guard let day = ends, day < today else { return detection.status }
         return switch detection.status {
         case .trial: .active
         case .ending: .ended

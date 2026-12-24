@@ -138,6 +138,10 @@ struct LibraryTests {
         #expect(plan.status(on: Day(2026, 7, 4)) == .ended)
         plan.detection?.status = .trial
         #expect(plan.status(on: Day(2026, 7, 4)) == .active)
+        // A trial that was extended is still one until the new date.
+        plan.edits.nextDay = Day(2026, 7, 10)
+        #expect(plan.status(on: Day(2026, 7, 10)) == .trial)
+        #expect(plan.status(on: Day(2026, 7, 11)) == .active)
 
         var monthEnd = Library()
         monthEnd.add(Plan(name: "Rent", amount: 900, currency: "USD", cadence: .monthly, nextDay: Day(2026, 1, 31), category: "Home", added: today))
@@ -198,6 +202,20 @@ struct LibraryTests {
         // Erasing leaves nothing behind, not even the damaged copy set aside above.
         try file.erase()
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
+    /// Adding it twice would count its price twice.
+    @Test func somethingLeftOutIsAddedOnce() throws {
+        var library = Library.sample(today: today)
+        let item = try #require(library.leftOut.first)
+        library.keep(item, today: today)
+        let added = try #require(library.plans.last)
+        #expect(added.name == item.name)
+        library.update(added.id) { $0.edits.name = "Groceries" }
+        #expect(library.leftOut.contains(item) == false)
+        let count = library.plans.count
+        library.keep(item, today: today)
+        #expect(library.plans.count == count)
     }
 
     /// The sample is the first thing many people see, so it has to show the
