@@ -122,11 +122,20 @@ struct Sidebar: View {
                 }
             }
             if groups.subscriptions.isEmpty == false {
-                // Folding would sit on top of the sort menu.
-                Section { rows(groups.subscriptions) } header: { sortable("Subscriptions") }.collapsible(false)
+                Section {
+                    sortable("Subscriptions")
+                    rows(groups.subscriptions)
+                }
             }
             if groups.bills.isEmpty == false {
-                Section { rows(groups.bills) } header: { if groups.subscriptions.isEmpty { sortable("Bills") } else { Text("Bills") } }.collapsible(false)
+                if groups.subscriptions.isEmpty {
+                    Section {
+                        sortable("Bills")
+                        rows(groups.bills)
+                    }
+                } else {
+                    Section("Bills") { rows(groups.bills) }
+                }
             }
             if groups.ended.isEmpty == false {
                 Section("Ended", isExpanded: Binding { showsEnded || search.isEmpty == false } set: { showsEnded = $0 }) { rows(groups.ended) }
@@ -139,10 +148,11 @@ struct Sidebar: View {
         .background { Button("Find") { isSearching = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
     }
 
-    /// The first section's title carries the sort menu for the whole list.
+    /// The first section's title carries the sort menu for the whole list. It is
+    /// a row, because pressing a menu in a real section title folds the section.
     private func sortable(_ title: String) -> some View {
         HStack {
-            Text(title)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
             Spacer()
             Menu("Sort", systemImage: "arrow.up.arrow.down") { SortPicker(order: $order).pickerStyle(.inline) }
                 .labelStyle(.iconOnly)
@@ -151,12 +161,9 @@ struct Sidebar: View {
                 .menuIndicator(.hidden)
                 .tint(.secondary)
                 .fixedSize()
-                // Lines up with the prices under it.
-                .padding(.trailing, 8)
                 .help("Sort by \(order.rawValue.lowercased())")
         }
-        // Read as one, pressing it would fold the list instead of opening the menu.
-        .accessibilityElement(children: .contain)
+        .selectionDisabled()
     }
 
     private func rows(_ plans: [Plan]) -> some View {
