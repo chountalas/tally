@@ -216,6 +216,12 @@ public struct Library: Codable, Sendable, Equatable {
         insights[item.merchantKey] = MerchantInsight(name: item.name, category: "Other", isSubscription: true, confidence: 1)
     }
 
+    /// What was left out and hasn't been put in the list since.
+    public var leftOut: [Skipped] {
+        let added = Set(plans.filter(\.isManual).map { [$0.name, $0.currency] })
+        return skipped.filter { added.contains([$0.name, $0.currency]) == false }
+    }
+
     /// Puts it in the list, whether or not a schedule was found for it.
     public mutating func keep(_ item: Skipped, today: Day = .today()) {
         let evidence = Set(item.chargeIDs)

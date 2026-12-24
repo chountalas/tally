@@ -17,7 +17,7 @@ struct SourcesView: View {
         } content: {
             if store.library.sources.isEmpty == false { connected }
             add
-            if store.library.skipped.isEmpty == false { skipped }
+            if store.library.leftOut.isEmpty == false { skipped }
         }
     }
 
@@ -45,7 +45,7 @@ struct SourcesView: View {
     }
 
     private var skipped: some View {
-        let all = store.library.skipped
+        let all = store.library.leftOut
         let shown = showsAllSkipped ? all : Array(all.prefix(6))
         return VStack(alignment: .leading, spacing: 10) {
             GroupLabel("Regular spending Tally left out")
