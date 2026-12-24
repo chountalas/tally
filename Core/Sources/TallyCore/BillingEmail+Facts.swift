@@ -51,7 +51,7 @@ extension BillingEmailParser {
             return (pair[1].value, pair[0].value, pair[1].currency)
         }
         for label in amountLabels {
-            for (index, line) in lines.enumerated() where line.lowercased().contains(label) {
+            for (index, line) in lines.enumerated() where line.lowercased().replacing(/sub-?\s?total/, with: "").contains(label) {
                 // The figure sits on the label's own line or in the next cell.
                 for candidate in lines[index..<min(lines.count, index + 3)] {
                     if let found = money(in: candidate).last, found.value > 0 { return (found.value, nil, found.currency) }

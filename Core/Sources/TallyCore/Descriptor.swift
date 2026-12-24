@@ -40,10 +40,11 @@ public struct Descriptor: Sendable, Equatable {
     }
 
     public init(_ raw: String, memo: String? = nil) {
-        var text = " " + raw.uppercased()
+        // Banks send a line or two. An email's sender can be any length.
+        var text = " " + raw.prefix(300).uppercased()
             .replacingOccurrences(of: "\u{00A0}", with: " ")
             .replacingOccurrences(of: "’", with: "'") + " "
-        let full = text + (memo.map { $0.uppercased() + " " } ?? "")
+        let full = text + (memo.map { $0.prefix(300).uppercased() + " " } ?? "")
 
         saysRecurring = Self.recurringWords.contains { full.contains($0) }
 
@@ -64,13 +65,13 @@ public struct Descriptor: Sendable, Equatable {
         processor = found
         // `GOOGLE *YouTubePremium` is searched as both `GOOGLE …` and the rest.
         let prefix = found == .google ? " GOOGLE" : ""
-        searchText = Self.squash(prefix + text + " " + (memo?.uppercased() ?? ""))
+        searchText = Self.squash(prefix + text + " " + (memo?.prefix(300).uppercased() ?? ""))
 
         let hasStoreNumber = Self.storeNumber.contains { text.firstMatch(of: $0) != nil }
         looksInPerson = (found?.isPointOfSale ?? false) || hasStoreNumber
 
         let cleaned = Self.clean(text)
-        name = Self.titled(cleaned.isEmpty ? raw.trimmingCharacters(in: .whitespaces) : cleaned)
+        name = Self.titled(cleaned.isEmpty ? String(raw.prefix(300)).trimmingCharacters(in: .whitespaces) : cleaned)
         let tokens = cleaned.split(separator: " ").filter { $0.count > 1 || $0 == "X" }.prefix(3)
         key = tokens.isEmpty ? cleaned.lowercased() : tokens.joined(separator: " ").lowercased()
     }

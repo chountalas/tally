@@ -15,6 +15,9 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     public var name: String
     public let added: Day
     public var lastChecked: Date?
+    /// The last day a bank has answered for in full. The next update starts
+    /// from here, so a day it left out is asked for again.
+    public var completeThrough: Day?
     /// Why the last update failed, or what the bank wants the person to know.
     public var problem: String?
     public var accounts: [String] = []
@@ -183,10 +186,11 @@ public struct Library: Codable, Sendable, Equatable {
     }
 
     /// Businesses worth asking a model about: Tally is unsure, or left them out
-    /// with a regular rhythm, and nobody has answered yet.
+    /// with a regular rhythm, and nobody has answered yet. Only names from bank
+    /// lines, since one from an email could hold anything the sender wrote.
     public func unknownMerchants(on today: Day = .today()) -> [(key: String, name: String)] {
         let questions = plans.filter { $0.isQuestion(on: today) && $0.serviceID == nil }.compactMap { plan in
-            plan.detection.map { (key: $0.merchantKey, name: $0.name) }
+            plan.detection.flatMap { detection in detection.bankName.map { (key: detection.merchantKey, name: $0) } }
         }
         var seen = Set(insights.keys)
         return questions.filter { $0.key.isEmpty == false && seen.insert($0.key).inserted }
