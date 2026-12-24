@@ -32,9 +32,9 @@ public extension Library {
         }
         let status = plan.status(on: today)
 
-        if let ended = plan.edits.endedOn, let last = plan.detection?.lastDay, last > ended.adding(days: 2), today - last <= 60 {
-            add(.chargedAfterCancelling, last, "\(plan.name) charged you after you cancelled",
-                "It took \(money(plan.detection?.amount, plan)) on \(last.label(relativeTo: today)). Ask them for a refund, or check that the cancellation went through.")
+        if let charge = chargeAfterEnd(of: plan, today: today) {
+            add(.chargedAfterCancelling, charge.day, "\(plan.name) charged you after you cancelled",
+                "It took \(charge.price ?? "money") on \(charge.day.label(relativeTo: today)). Ask them for a refund, or check that the cancellation went through.")
         }
         guard status == .active || status == .trial, let next = plan.nextDay(on: today) else { return result }
 
@@ -57,6 +57,20 @@ public extension Library {
                 "\(plan.amount.map { "It will charge \(money($0, plan))." } ?? "It will charge you for the whole year.") Cancel before then if you don’t use it any more.")
         }
         return result
+    }
+
+    /// Cancelled ahead of a charge, that one is already one too many, but anything up to
+    /// the day they said so was fair. Otherwise the last charge was fair too. Either can
+    /// land a day or two off. Whatever the currency, and even if a receipt names no price.
+    private func chargeAfterEnd(of plan: Plan, today: Day) -> (day: Day, price: String?)? {
+        guard let ended = plan.edits.endedOn else { return nil }
+        let first = plan.edits.cancelledOn.map { max(ended.adding(days: -2), $0.adding(days: 1)) } ?? ended.adding(days: 3)
+        let evidence = evidence(for: plan)
+        let charges = evidence.charges.map { ($0.day, $0.amount as Decimal?, $0.currency as String?) }
+            + evidence.mail.filter { $0.kind == .charge }.map { ($0.day, $0.amount, $0.currency) }
+        return charges.filter { $0.0 >= max(first, today.adding(days: -60)) && $0.0 <= today }.max { $0.0 < $1.0 }.map { day, amount, currency in
+            (day, amount.map { $0.formatted(.currency(code: plan.edits.currency ?? currency ?? plan.currency)) })
+        }
     }
 
     private func doubles(in listed: [Plan], today: Day) -> [Notice] {

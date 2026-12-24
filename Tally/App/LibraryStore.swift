@@ -37,6 +37,9 @@ final class LibraryStore {
     /// What was taken off the list last, while it can still be put back.
     private(set) var removed: Plan?
 
+    /// The main window's, so a removal made in a sheet can be undone after it closes.
+    @ObservationIgnored weak var undo: UndoManager?
+
     @ObservationIgnored private var file: LibraryFile?
     /// The person's own list, set aside while the sample is showing.
     @ObservationIgnored private var own = Library()
@@ -157,18 +160,23 @@ final class LibraryStore {
     }
 
     /// "No", "Not a subscription" and "Delete". All three can be taken back.
-    func remove(_ id: UUID, undo: UndoManager?) {
+    func remove(_ id: UUID) {
         guard let plan = library.plans.first(where: { $0.id == id }) else { return }
         removed = plan
         change { $0.remove(id) }
         // Not into another list: this one may have been erased since.
         undo?.registerUndo(withTarget: self) { [era] store in MainActor.assumeIsolated { if store.era == era { store.putBack(plan) } } }
-        undo?.setActionName(Self.undoName(for: plan))
+        undo?.setActionName("Remove \(plan.name)")
     }
 
-    static func undoName(for plan: Plan) -> String { "Remove \(plan.name)" }
+    func undoRemoval() {
+        guard let plan = removed else { return }
+        // Through the Edit menu's own undo when it's next there, so it isn't offered again.
+        if undo?.undoActionName == "Remove \(plan.name)" { undo?.undo() }
+        putBack(plan)
+    }
 
-    func putBack(_ plan: Plan) {
+    private func putBack(_ plan: Plan) {
         if removed?.id == plan.id { removed = nil }
         change { $0.restore(plan) }
     }

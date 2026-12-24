@@ -9,6 +9,7 @@ struct PlanEditor: View {
     /// must not make an untouched price look like a correction.
     @State private var plan: Plan?
     @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var name: String
@@ -91,20 +92,32 @@ struct PlanEditor: View {
             Section {
                 Picker("Category", selection: $category) { ForEach(categories, id: \.self) { Text($0).tag($0) } }
                 Picker("Reminder", selection: $reminder) {
-                    Text("Same as the others").tag(-2)
-                    Text("Never").tag(-1)
-                    Text("On the day").tag(0)
-                    ForEach([1, 2, 3, 7, 14], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag($0) }
+                    Text("Default (\(Reminders.title(usualReminder).lowercased()))").tag(-2)
+                    Text(Reminders.title(nil)).tag(-1)
+                    ForEach([0, 1, 2, 3, 7, 14], id: \.self) { Text(Reminders.title($0)).tag($0) }
                 }
-                if isDenied, reminder >= 0 {
+                if isDenied, reminder >= 0 || (reminder == -2 && usualReminder != nil) {
                     ProblemText(Reminders.deniedText)
                     if let url = Reminders.systemSettings { Button("Allow notifications…") { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
                 }
                 billToggle
             }
             Section { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4) }
+            if let plan {
+                Button(plan.isManual ? "Delete" : "Not a subscription", role: .destructive) {
+                    if navigator.planID == plan.id { navigator.planID = nil }
+                    store.remove(plan.id)
+                    dismiss()
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.Colors.destructive)
+            }
         }
         .listRowBackground(Theme.Colors.row)
+    }
+
+    private var usualReminder: Int? {
+        Reminders.usual(isTrial: plan?.status(on: store.today) == .trial, isBill: isBill, cadence: cadence, settings: store.library.settings)
     }
 
     private var hasDay: Bool { plan == nil || plan?.nextDay(on: store.today) != nil }
@@ -131,7 +144,7 @@ struct PlanEditor: View {
                     if currency != plan.currency { saved.edits.currency = currency }
                     if cadence != plan.cadence { saved.edits.cadence = cadence }
                     if day != plan.nextDay(on: store.today), plan.nextDay(on: store.today) != nil {
-                        if isEnding { saved.edits.endedOn = day } else { saved.edits.nextDay = day }
+                        if isEnding { saved.end(on: day) } else { saved.edits.nextDay = day }
                     }
                     if category != plan.category { saved.edits.category = category }
                     if isBill != plan.isBill { saved.edits.isBill = isBill }

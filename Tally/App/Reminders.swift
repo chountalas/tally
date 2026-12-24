@@ -9,6 +9,15 @@ enum Reminders {
     /// The system keeps 64 at most.
     private static let most = 60
 
+    static func title(_ days: Int?) -> String {
+        switch days {
+        case nil: "Never"
+        case 0: "On the day"
+        case 1: "1 day before"
+        case let days?: "\(days) days before"
+        }
+    }
+
     static func isUndecided() async -> Bool {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
     }
@@ -91,11 +100,16 @@ enum Reminders {
     private static func lead(for due: Library.Due, settings: Library.Settings) -> Int? {
         let plan = due.plan
         if let own = plan.edits.reminderDays { return own < 0 ? nil : own }
+        return usual(isTrial: isTrialEnd(due), isBill: plan.isBill, cadence: plan.cadence, settings: settings)
+    }
+
+    /// The same for a plan without a setting of its own.
+    static func usual(isTrial: Bool, isBill: Bool, cadence: Cadence, settings: Library.Settings) -> Int? {
         guard let days = settings.reminderDays else { return nil }
         // A trial is the one charge that is still easy to avoid.
-        if isTrialEnd(due) { return max(days, 1) }
-        if plan.isBill, settings.remindsAboutBills == false { return nil }
-        return plan.cadence == .weekly || plan.cadence == .biweekly ? nil : days
+        if isTrial { return max(days, 1) }
+        if isBill, settings.remindsAboutBills == false { return nil }
+        return cadence == .weekly || cadence == .biweekly ? nil : days
     }
 
     /// A trial ends once. The charges after it are ordinary renewals.

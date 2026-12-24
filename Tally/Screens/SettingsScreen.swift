@@ -86,9 +86,7 @@ struct SettingsScreen: View {
     private var reminders: some View {
         Section {
             Picker("Remind me", selection: setting(\.reminderDays)) {
-                Text("Never").tag(Int?.none)
-                Text("On the day").tag(Int?.some(0))
-                ForEach([1, 2, 3, 7], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag(Int?.some($0)) }
+                ForEach([nil, 0, 1, 2, 3, 7], id: \.self) { Text(Reminders.title($0)).tag($0) }
             }
             Toggle("Bills too", isOn: setting(\.remindsAboutBills)).disabled(store.library.settings.reminderDays == nil)
             if isDenied, let url = Reminders.systemSettings {

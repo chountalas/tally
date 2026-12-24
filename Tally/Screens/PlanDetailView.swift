@@ -2,17 +2,20 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-/// One subscription: what it costs, when it charges, why Tally thinks so, and
-/// every charge and email behind it.
+/// One subscription: what it costs, when it charges, a way out of it, and every
+/// charge and email behind it.
 struct PlanDetailView: View {
     let plan: Plan
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.openURL) private var openURL
-    @Environment(\.undoManager) private var undo
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var showsAllCharges = false
-    @State private var isCancelling = false
+    /// They went to the service's own site from here, maybe to cancel.
+    @State private var isAway = false
+    @State private var question: CancelQuestion?
+
+    private enum CancelQuestion { case whether, when }
 
     private var today: Day { store.today }
     private var status: Detection.Status { plan.status(on: today) }
@@ -22,28 +25,20 @@ struct PlanDetailView: View {
             VStack(alignment: .leading, spacing: 20) {
                 identity
                 price
-                if plan.isQuestion(on: today) {
-                    question
-                } else if let url = plan.manageURL, status != .ended {
-                    Button(status == .ending ? "Manage" : "Manage or cancel") { openURL(url) }.buttonStyle(.tallyMain).help("Opens \(url.host() ?? "their site")")
-                }
+                if plan.isQuestion(on: today) { isItOne } else { actions }
             }
             // The sentence above already says when it renews or a trial ends.
             let notices = store.overview.notices.filter { $0.planID == plan.id && $0.kind != .trialEnding && $0.kind != .yearlyRenewal }
             if notices.isEmpty == false { Rows(items: notices, inset: NoticeRow.inset) { NoticeRow(notice: $0) } }
-            paid
             if plan.edits.notes.isEmpty == false {
                 PageSection(title: "Notes") { Text(plan.edits.notes).foregroundStyle(Theme.Colors.ink).textSelection(.enabled) }
             }
             history
-            if let detection = plan.detection, detection.reasons.isEmpty == false {
-                PageSection(title: plan.isQuestion(on: today) ? "What Tally noticed" : "How Tally knows") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(detection.reasons, id: \.self) { Text($0) }
-                    }
-                    .foregroundStyle(Theme.Colors.inkSoft)
-                }
-            }
+        }
+        .onReturn {
+            guard isAway else { return }
+            isAway = false
+            if status == .active || status == .trial { question = .whether }
         }
         #if os(macOS)
         // Escape goes back.
@@ -65,7 +60,6 @@ struct PlanDetailView: View {
             ToolbarSpacer(.flexible)
             #endif
             ToolbarItem { Button("Edit") { navigator.sheet = .editPlan(plan.id) } }
-            ToolbarItem { more }
         }
     }
 
@@ -114,18 +108,25 @@ struct PlanDetailView: View {
         }
     }
 
-    private var question: some View {
-        let title = Text("Is this a subscription?").font(.headline).foregroundStyle(Theme.Colors.ink)
+    // MARK: Answers and actions
+
+    private var isItOne: some View {
+        let title = VStack(alignment: .leading, spacing: 2) {
+            Text("Is this a subscription?").font(.headline).foregroundStyle(Theme.Colors.ink)
+            if let reasons = plan.detection?.reasons, reasons.isEmpty == false {
+                Text(reasons.map { "\($0)." }.joined(separator: " ")).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
+            }
+        }
         let answers = ButtonRow {
             Button("Yes") { store.change { $0.update(plan.id) { $0.decision = .kept } } }.buttonStyle(.tallyMain)
             Button("No") {
                 navigator.planID = nil
-                store.remove(plan.id, undo: undo)
+                store.remove(plan.id)
             }
             .buttonStyle(.tally)
         }
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: 16) {
                 title
                 Spacer(minLength: 8)
                 answers.fixedSize()
@@ -140,53 +141,46 @@ struct PlanDetailView: View {
         .background(Theme.Colors.panel, in: .rect(cornerRadius: Theme.Radius.panel, style: .continuous))
     }
 
-    private var more: some View {
-        Menu("More", systemImage: "ellipsis") {
-            if plan.isQuestion(on: today), let url = plan.manageURL { Button("Manage or cancel", systemImage: "arrow.up.right") { openURL(url) } }
-            if status == .active || status == .trial {
-                Button("I cancelled this", systemImage: "checkmark.circle") { isCancelling = true }
+    private var actions: some View {
+        let isRunning = status == .active || status == .trial
+        return ButtonRow {
+            if status != .ended, let url = plan.manageURL {
+                Button(isRunning ? "Manage or cancel" : "Manage") {
+                    isAway = true
+                    openURL(url)
+                }
+                .buttonStyle(isRunning ? .tallyMain : .tally)
+                .help("Opens \(url.host() ?? "their site")")
+            }
+            if isRunning {
+                Button("I cancelled it") { question = .when }.buttonStyle(.tally)
             } else {
-                Button("I still have this", systemImage: "arrow.uturn.backward") { store.change { $0.update(plan.id) { $0.resume() } } }
-            }
-            Button(plan.isBill ? "Move to subscriptions" : "Move to regular bills", systemImage: "arrow.left.arrow.right") {
-                store.change { $0.update(plan.id) { $0.edits.isBill = $0.isBill == false } }
-            }
-            Divider()
-            Button(plan.isManual ? "Delete" : "Not a subscription", systemImage: plan.isManual ? "trash" : "xmark.circle", role: .destructive) {
-                navigator.planID = nil
-                store.remove(plan.id, undo: undo)
+                Button("I still have it") { store.change { $0.update(plan.id) { $0.resume() } } }.buttonStyle(.tally)
             }
         }
-        .menuIndicator(.hidden)
-        .confirmationDialog("When does \(plan.name) stop?", isPresented: $isCancelling, titleVisibility: .visible) {
-            if let next = plan.nextDay(on: today) { Button("At the end of this period, \(next.label(relativeTo: today))") { end(on: next) } }
-            Button("It has stopped already") { end(on: today.adding(days: -1)) }
-            Button("Never mind", role: .cancel) {}
-        } message: {
+        .confirmationDialog(
+            question == .whether ? "Did you cancel \(plan.name)?" : "When does \(plan.name) stop?",
+            isPresented: Binding { question != nil } set: { if $0 == false { question = nil } }, titleVisibility: .visible, presenting: question
+        ) { question in
+            if let next = plan.nextDay(on: today) { Button("\(question == .whether ? "Yes, it stops" : "On") \(next.label(relativeTo: today))") { end(on: next, insteadOfChargeAsOf: today) } }
+            Button(question == .whether ? "Yes, it has stopped already" : "It has stopped already") { end(on: today.adding(days: -1)) }
+            if question == .whether {
+                // An iPhone leaves out a cancel button, and a question needs its no.
+                #if os(macOS)
+                Button("Not yet", role: .cancel) {}
+                #else
+                Button("Not yet") {}
+                #endif
+            } else {
+                Button("Never mind", role: .cancel) {}
+            }
+        } message: { _ in
             Text("Tally keeps watching and warns you if it charges you again.")
         }
     }
 
-    private func end(on day: Day) {
-        store.change { $0.update(plan.id) { $0.end(on: day) } }
-    }
-
-    // MARK: Paid so far
-
-    @ViewBuilder
-    private var paid: some View {
-        let charges = store.library.evidence(for: plan).charges
-        if charges.count > 1, let first = charges.last?.day {
-            let total = charges.reduce(0) { $0 + $1.amount }
-            PageSection(title: "Paid \(charges.count) times") {
-                Text(total.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(Theme.Colors.ink)
-            } content: {
-                VStack(alignment: .leading, spacing: 10) {
-                    if charges.count <= TallyMarks.most { TallyMarks(count: charges.count, height: 26).padding(.vertical, 4) }
-                    Text("Since \(first.date().formatted(.dateTime.month(.wide).year()))").foregroundStyle(Theme.Colors.inkSoft)
-                }
-            }
-        }
+    private func end(on day: Day, insteadOfChargeAsOf today: Day? = nil) {
+        store.change { $0.update(plan.id) { $0.end(on: day, insteadOfChargeAsOf: today) } }
     }
 
     // MARK: Evidence
@@ -194,44 +188,54 @@ struct PlanDetailView: View {
     private struct Entry: Identifiable {
         let id: String
         let day: Day
-        let title: String
+        let title: String?
         let amount: Decimal?
-        let isEmail: Bool
+        /// Money that left. Other emails only mention an amount.
+        let isPayment: Bool
     }
 
-    private var entries: [Entry] {
-        let evidence = store.library.evidence(for: plan)
-        let charges = evidence.charges.map { Entry(id: $0.id, day: $0.day, title: $0.descriptor, amount: $0.amount, isEmail: false) }
-        let mail = evidence.mail.map { Entry(id: $0.id, day: $0.day, title: "Email: \($0.kind.title)", amount: $0.amount, isEmail: true) }
-        return (charges + mail).sorted { $0.day > $1.day }
-    }
-
+    /// Every charge and email, newest first. The bank's name for it is said once,
+    /// above, unless a charge came in under another one.
     @ViewBuilder
     private var history: some View {
-        let entries = entries
+        let evidence = store.library.evidence(for: plan)
+        let unbilled = Set(plan.detection?.unbilledIDs ?? [])
+        let lines = Dictionary(grouping: evidence.charges, by: \.descriptor).mapValues(\.count)
+        let usual = lines.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+        let entries = (evidence.charges.map { Entry(id: $0.id, day: $0.day, title: $0.descriptor == usual ? nil : $0.descriptor, amount: $0.amount, isPayment: true) }
+            + evidence.mail.map { Entry(id: $0.id, day: $0.day, title: "Email: \($0.kind.title)", amount: $0.amount, isPayment: unbilled.contains($0.id)) })
+            .sorted { $0.day > $1.day }
+        let payments = entries.filter(\.isPayment)
+        let count = payments.count
         if entries.isEmpty == false {
-            PageSection(title: "Charges and emails") {
-                let shown = showsAllCharges || entries.count <= 9 ? entries : Array(entries.prefix(8))
-                let isLarge = textSize.isAccessibilitySize
-                let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+            PageSection(title: count == 0 ? "From your email" : count == 1 ? "Paid once" : "Paid \(count) times") {
+                if count > 1 { Text(payments.reduce(0) { $0 + ($1.amount ?? 0) }.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(Theme.Colors.ink) }
+            } content: {
+                if (2...TallyMarks.most).contains(count) { TallyMarks(count: count, height: 26).padding(.vertical, 6) }
+                if let usual { Text("On your statement as \(usual)").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).textSelection(.enabled) }
+                let shown = showsAllCharges || entries.count <= 7 ? entries : Array(entries.prefix(6))
                 VStack(alignment: .leading, spacing: 6) {
-                    Rows(items: shown) { entry in
-                        line {
-                            Text(entry.day.label(relativeTo: today)).monospacedDigit().foregroundStyle(Theme.Colors.ink).frame(minWidth: 66, alignment: .leading)
-                            Text(entry.title).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).truncationMode(.middle).textSelection(.enabled)
-                            if isLarge == false { Spacer(minLength: 8) }
-                            if let amount = entry.amount {
-                                Text(amount.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(entry.isEmail ? Theme.Colors.inkSoft : Theme.Colors.ink)
-                            }
-                        }
-                        .lineLimit(isLarge ? nil : 1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 9)
-                    }
+                    Rows(items: shown) { row($0) }
                     if shown.count < entries.count { MoreButton(title: "Show all \(entries.count)") { showsAllCharges = true } }
                 }
             }
         }
+    }
+
+    private func row(_ entry: Entry) -> some View {
+        let isLarge = textSize.isAccessibilitySize
+        let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+        return line {
+            Text(entry.day.label(relativeTo: today)).monospacedDigit().foregroundStyle(Theme.Colors.ink).frame(minWidth: 66, alignment: .leading)
+            if let title = entry.title { Text(title).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).truncationMode(.middle).textSelection(.enabled) }
+            if isLarge == false { Spacer(minLength: 8) }
+            if let amount = entry.amount {
+                Text(amount.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(entry.isPayment ? Theme.Colors.ink : Theme.Colors.inkSoft)
+            }
+        }
+        .lineLimit(isLarge ? nil : 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 9)
     }
 }
 
