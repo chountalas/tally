@@ -112,8 +112,9 @@ struct PlanDetailView: View {
             .menuIndicator(.hidden)
             .accessibilityLabel("More")
             .confirmationDialog("When does \(plan.name) stop?", isPresented: $isCancelling, titleVisibility: .visible) {
-                Button("It has stopped already") { end(on: today.adding(days: -1)) }
                 if let next = plan.nextDay(on: today) { Button("At the end of this period, \(next.label(relativeTo: today))") { end(on: next) } }
+                Button("It has stopped already") { end(on: today.adding(days: -1)) }
+                Button("Never mind", role: .cancel) {}
             } message: {
                 Text("Tally keeps watching and warns you if it charges you again.")
             }
@@ -147,7 +148,7 @@ struct PlanDetailView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
             Fact(label: status == .trial ? "After the trial" : status == .ended ? "Used to cost" : "Price", value: plan.amount?.money(plan.currency) ?? "Unknown", detail: priceDetail)
             if status != .ended {
-                Fact(label: "Cost per year", value: plan.amount == nil ? "Unknown" : plan.yearlyAmount.money(plan.currency, rounded: true),
+                Fact(label: status == .ending ? "Saved per year" : "Cost per year", value: plan.amount == nil ? "Unknown" : plan.yearlyAmount.money(plan.currency, rounded: true),
                      detail: plan.cadence == .monthly || plan.amount == nil ? nil : "\(plan.monthlyAmount.money(plan.currency)) a month")
             }
             if let next = plan.nextDay(on: today) {
