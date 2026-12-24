@@ -63,12 +63,7 @@ public extension Library {
         var totals: [Int: Decimal] = [:]
         for plan in plans where plan.isListed && plan.isBill == false && plan.currency == currency {
             guard let detection = plan.detection else { continue }
-            let paid = detection.chargeIDs.compactMap { days[$0] }
-            // A receipt for a charge the bank already shows is the same money.
-            let receipts = detection.emailIDs.compactMap { days[$0] }.filter { receipt in
-                paid.contains { $0.1 == receipt.1 && abs($0.0 - receipt.0) <= 6 } == false
-            }
-            for (day, amount) in paid + receipts {
+            for (day, amount) in (detection.chargeIDs + detection.unbilledIDs).compactMap({ days[$0] }) {
                 let parts = day.components
                 totals[Day(parts.year, parts.month, 1).number, default: 0] += amount
             }

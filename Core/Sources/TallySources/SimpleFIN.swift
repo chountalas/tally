@@ -133,13 +133,17 @@ public struct SimpleFINClient: Sendable {
         let problems = set.errlist?.map(\.msg) ?? set.errors ?? []
         result.notices = problems.map(clean).filter { $0.isEmpty == false }
         result.isComplete = problems.isEmpty
+        var unreadable = 0
         for account in set.accounts {
             let bank = account.connID.flatMap { banks[$0] } ?? account.connName ?? account.org?.name ?? ""
             result.accounts.append(Account(id: account.id, name: clean(account.name), bank: clean(bank)))
             // Anything longer than an ISO code is points or miles, not money.
             guard account.currency.count == 3 else { continue }
-            result.charges += (account.transactions ?? []).compactMap { charge($0, in: account) }
+            let transactions = account.transactions ?? []
+            result.charges += transactions.compactMap(\.value).compactMap { charge($0, in: account) }
+            unreadable += transactions.count { $0.value == nil }
         }
+        if unreadable > 0 { result.notices.append("\(unreadable) \(unreadable == 1 ? "transaction" : "transactions") arrived in a form Tally can’t read.") }
         return result
     }
 
@@ -196,6 +200,12 @@ public struct SimpleFINClient: Sendable {
 
         struct Organization: Decodable { let name: String? }
 
+        /// One odd item costs itself, not everything sent along with it.
+        struct Readable<Value: Decodable>: Decodable {
+            let value: Value?
+            init(from decoder: any Decoder) { value = try? Value(from: decoder) }
+        }
+
         struct Transaction: Decodable {
             let id: String
             let posted: Double?
@@ -216,7 +226,7 @@ public struct SimpleFINClient: Sendable {
             let connName: String?
             let org: Organization?
             let currency: String
-            let transactions: [Transaction]?
+            let transactions: [Readable<Transaction>]?
             enum CodingKeys: String, CodingKey { case id, name, org, currency, transactions, connID = "conn_id", connName = "conn_name" }
         }
 
