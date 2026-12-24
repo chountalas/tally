@@ -26,7 +26,7 @@ struct SettingsScreen: View {
     @State private var exporting: ExportFile?
 
     var body: some View {
-        Page(title: "Settings") {
+        OldPage(title: "Settings") {
             reminders
             Section("Appearance") {
                 Row("Theme") {

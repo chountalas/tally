@@ -15,7 +15,7 @@ struct HomeView: View {
 
     var body: some View {
         let overview = store.overview
-        Page(title: nil) {
+        OldPage(title: nil) {
             if store.isSample { SampleBanner() }
             if store.isUpdating { UpdatingCard() }
 

@@ -10,7 +10,7 @@ struct SourcesView: View {
     @State private var showsAllSkipped = false
 
     var body: some View {
-        Page(title: "Sources", detail: Text("Where Tally looks for subscriptions")) {
+        OldPage(title: "Sources", detail: Text("Where Tally looks for subscriptions")) {
             if store.library.sources.contains(where: { $0.kind != .file }) {
                 TallyActionButton(title: "Update now", systemImage: "arrow.clockwise") { store.update() }.disabled(store.isUpdating).opacity(store.isUpdating ? 0.5 : 1)
             }
