@@ -121,9 +121,18 @@ struct DetectorTests {
 
     @Test func aBiggerPlansTrialLeavesAPaidPlanAlone() {
         let yearly = [charge(Day(2026, 1, 20), "119.88", "DROPBOX*2K4 DROPBOX.COM CA")]
-        for (subject, line) in [("Your Dropbox Professional trial has started", "Your trial ends on July 10, 2026. Then $19.99/month."), ("Your Dropbox Professional trial has ended", "Upgrade for $19.99/month."), ("Your Dropbox Professional trial has been canceled", "You won't be charged. Your Dropbox Plus plan stays the same.")] {
-            let trial = events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: Day(2026, 6, 10), [line]))
+        let mail = { (subject: String, day: Day, line: String) in events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: day, [line])) }
+        // The paid plan had a trial of its own once, over before the other began.
+        let own = mail("Your free trial ends in 3 days", Day(2026, 1, 17), "Your Dropbox trial ends on January 20, 2026. Then $119.88/year.")
+        #expect(own.map(\.kind) == [.trial])
+        for (subject, line) in [
+            ("Your Dropbox Professional trial has started", "Your trial ends on July 10, 2026. Then $19.99/month."),
+            ("Your Dropbox Professional trial has ended", "Upgrade for $19.99/month."),
+            ("Your Dropbox Professional trial has been canceled", "You won't be charged. Your Dropbox Plus plan stays the same.")
+        ] {
+            let trial = mail(subject, Day(2026, 6, 10), line)
             #expect(trial.count == 1)
+            #expect(detect(yearly, emails: own + trial).detections.map(\.status) == [.active])
             let found = detect(yearly, emails: trial).detections
             #expect(found.map(\.status) == [.active])
             #expect(found.map(\.cadence) == [.annual])
