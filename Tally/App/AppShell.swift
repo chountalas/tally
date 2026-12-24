@@ -30,6 +30,8 @@ struct AppShell: View {
             open(urls)
             return true
         } isTargeted: { isDropTarget = $0 && store.phase == .ready }
+        // Starting over starts at Home, not on the screen that was open.
+        .onChange(of: store.library.isEmpty) { _, isEmpty in if isEmpty { navigator.go(to: .home) } }
         .sheet(item: $navigator.sheet) { sheet in
             switch sheet {
             case .newPlan: PlanEditor(plan: nil)

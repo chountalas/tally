@@ -34,7 +34,7 @@ struct SourcesView: View {
     private var add: some View {
         VStack(alignment: .leading, spacing: 10) {
             GroupLabel(store.library.sources.isEmpty ? "Connect a source" : "Add another")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
                 AddCard(icon: "envelope.fill", title: "Email", detail: "Receipts, trials, price rises and cancellations") { navigator.sheet = .mail }
                 if store.library.sources.contains(where: { $0.kind == .bank }) == false {
                     AddCard(icon: "building.columns.fill", title: "Bank", detail: "Every charge as it lands, read-only") { navigator.sheet = .bank }

@@ -37,7 +37,7 @@ struct ConnectMailSheet: View {
             Text("Tally opens receipts, renewals and cancellations, and leaves everything else alone. It keeps the price, date and subject line on this device, never the email itself.")
                 .explanation()
             Field("Email address") {
-                TextField("Email address", text: $address, prompt: Text("you@gmail.com")).fieldStyle().textContentType(.emailAddress).autocorrectionDisabled()
+                TextField("Email address", text: $address, prompt: Text(verbatim: "you@gmail.com")).fieldStyle().textContentType(.emailAddress).autocorrectionDisabled()
                 #if os(iOS)
                     .textInputAutocapitalization(.never).keyboardType(.emailAddress)
                 #endif
@@ -50,7 +50,7 @@ struct ConnectMailSheet: View {
                     }
                 }
                 if picked == nil {
-                    Field("Mail server (IMAP)") { TextField("Mail server", text: $server, prompt: Text("imap.example.com")).fieldStyle().autocorrectionDisabled() }
+                    Field("Mail server (IMAP)") { TextField("Mail server", text: $server, prompt: Text(verbatim: "imap.example.com")).fieldStyle().autocorrectionDisabled() }
                 }
             }
             if let provider {
