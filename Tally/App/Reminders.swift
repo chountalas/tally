@@ -32,18 +32,18 @@ enum Reminders {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
-        let planned = library.due(from: today, through: today.adding(days: 60), today: today).compactMap { due -> (Library.Due, Int)? in
+        let planned = library.due(from: today, through: today.adding(days: 60), today: today).compactMap { due -> (due: Library.Due, days: Int, date: Date)? in
             guard var days = lead(for: due, settings: library.settings) else { return nil }
             // Found too late for its usual day, like a week's trial with a
             // week's notice: say so the morning after instead.
             if due.day.adding(days: -days) <= due.plan.added { days = due.day - due.plan.added - 1 }
-            return days >= 0 ? (due, days) : nil
-        }
-        for (due, days) in planned.prefix(most) {
             let day = due.day.adding(days: -days).components
-            var time = DateComponents(year: day.year, month: day.month, day: day.day)
-            time.hour = 9
-            guard let date = Calendar.current.date(from: time), date > .now else { continue }
+            let date = Calendar.current.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 9))
+            guard days >= 0, let date, date > .now else { return nil }
+            return (due, days, date)
+        }
+        for (due, days, date) in planned.sorted(by: { $0.date < $1.date }).prefix(most) {
+            let time = Calendar.current.dateComponents([.year, .month, .day, .hour], from: date)
             try? await center.add(UNNotificationRequest(
                 identifier: due.id, content: content(for: due, days: days, today: today),
                 trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: false)
