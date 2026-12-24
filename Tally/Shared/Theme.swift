@@ -110,9 +110,12 @@ enum Theme {
         }
 
         #if os(macOS)
+        /// The second line of a row. The Mac's own subheadline is tiny.
+        static let detail = Font.callout
         static let total = Font.system(size: 34, weight: .semibold, design: .rounded)
         static let pageTitle = Font.system(size: 26, weight: .bold)
         #else
+        static let detail = Font.subheadline
         static let total = Font.system(.largeTitle, design: .rounded, weight: .semibold)
         static let pageTitle = Font.system(.title, weight: .bold)
         #endif

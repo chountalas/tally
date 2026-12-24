@@ -28,7 +28,7 @@ xcodegen generate
 xcodebuild test -project Tally.xcodeproj -scheme Tally -destination 'platform=macOS' -derivedDataPath .build/derived
 ```
 
-Launch a debug build with `-sample YES -screen calendar` to see a screen with made-up data. Screens are `home`, `plans`, `calendar`, `sources` and `settings`.
+Launch a debug build with `-sample YES -screen calendar` to see a screen with made-up data. Screens are `home`, `plans`, `calendar`, `sources` and `settings`. `-plan Netflix` opens one subscription.
 
 ## Design Context - Tally
 
