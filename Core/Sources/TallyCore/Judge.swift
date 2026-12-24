@@ -18,7 +18,7 @@ struct Judge {
     func detections() -> [Detection] {
         if isEverydaySpending { return [] }
         let source = timeline()
-        var patterns = PatternFinder.patterns(in: source, isKnownPlan: kind == .subscription)
+        var patterns = PatternFinder.patterns(in: source, isKnownPlan: kind == .subscription, isBill: kind == .bill)
         if kind == .subscription || kind == .bill { patterns = joinRestarts(patterns) }
 
         var found = patterns.compactMap(detection(from:))
@@ -43,9 +43,11 @@ struct Judge {
             return isCharged || amount == plan.amount
         }
         guard let day = email.effectiveDay else { return false }
+        // A plan that stopped long ago isn't billing on any later day.
+        if plan.status == .ended, email.day - plan.cadence.next(after: plan.lastDay, anchor: plan.billingDay) > Self.grace(for: plan.cadence) { return false }
         // Checked against the whole schedule: once a cancelled plan's last day
         // passes, its next due day has moved on to a month it won't reach.
-        let due = plan.cadence.upcoming(after: plan.lastDay, onOrAfter: day.adding(days: -3), anchor: plan.lastDay.components.day)
+        let due = plan.cadence.upcoming(after: plan.lastDay, onOrAfter: day.adding(days: -3), anchor: plan.billingDay)
         return abs(day - due) <= 3
     }
 
@@ -54,10 +56,12 @@ struct Judge {
     private func planID(_ cadence: Cadence, on day: Day, anchor: Int? = nil) -> String {
         let phase: String
         if let months = cadence.months {
-            let parts = day.components
+            let billingDay = anchor ?? day.components.day
+            // The month it was due, since what is due on the 31st can post on the 1st.
+            let due = [-1, 0, 1].map { day.adding(months: $0, anchor: billingDay) }.min { abs($0 - day) < abs($1 - day) } ?? day
             // Two yearly plans can share a day of the month but not the month.
-            let month = months == 1 ? "" : "\((parts.year * 12 + parts.month - 1) % months + 1)."
-            phase = month + "\(anchor ?? parts.day)"
+            let month = months == 1 ? "" : "\((due.components.year * 12 + due.components.month - 1) % months + 1)."
+            phase = month + "\(billingDay)"
         } else {
             let length = cadence.approximateDays
             phase = "\((day.number % length + length) % length)"
@@ -132,6 +136,7 @@ struct Judge {
             isVariable: isVariable(pattern),
             currency: group.currency,
             cadence: pattern.cadence,
+            billingDay: pattern.anchor,
             firstDay: pattern.charges[0].day,
             lastDay: last.day,
             nextDay: state.next,
@@ -360,7 +365,7 @@ struct Judge {
                 // The renewal it was heading for on the day it was cancelled.
                 // The next one counted from today would move with every scan.
                 let stated = events.filter { $0.kind != .canceled && $0.kind != .priceChange }.compactMap(\.effectiveDay).last { $0 >= canceled.day }
-                let until = canceled.effectiveDay ?? stated ?? detection.cadence.upcoming(after: detection.lastDay, onOrAfter: canceled.day)
+                let until = canceled.effectiveDay ?? stated ?? detection.cadence.upcoming(after: detection.lastDay, onOrAfter: canceled.day, anchor: detection.billingDay)
                 detection.status = until >= today ? .ending : .ended
                 detection.nextDay = until >= today ? until : nil
                 detection.reasons.append("Cancelled \(canceled.day.short)")
