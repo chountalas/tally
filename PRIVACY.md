@@ -9,9 +9,9 @@ Tally has no server, no account, no analytics and no ads. Your list lives on you
 | Subscriptions, your answers and edits, charges from your bank or files, and facts read from billing emails (service, price, dates, subject line) | `library.json` in the app's own container, with one previous version beside it |
 | Mail app passwords, the SimpleFIN access link and a Claude API key | Your Keychain |
 
-Email bodies are read in memory and thrown away. Account numbers in bank files are cut to their last four digits before anything is saved.
+Email bodies are read in memory and thrown away. The account number a bank file gives for each line is cut to its last four digits before anything is saved. The description on each line is kept as the bank wrote it.
 
-"Erase everything" in Settings deletes all of it. Removing one source deletes that source's data and password.
+"Erase everything" in Settings deletes all of it, takes back every reminder, and removes the list a version before 0.2 may have left. Removing one source deletes that source's data and password.
 
 ## Connections the app can make
 
@@ -21,7 +21,7 @@ Each one happens only after you set it up.
 |---|---|---|
 | Your mail server, over encrypted IMAP | Your address, the app password, and searches for billing emails | The senders and subjects of matching emails, then the bodies of the ones that look like billing |
 | SimpleFIN | The access link you gave Tally | Account names and transactions. The link can't move money |
-| Claude, from Anthropic | Names of businesses Tally doesn't know, with your own API key. Never amounts, dates, accounts or emails | Whether each is likely a subscription, and its category |
+| Claude, from Anthropic | Names of businesses Tally doesn't know, taken only from bank lines, with your own API key. Never amounts, dates, accounts or anything from an email | Whether each is likely a subscription, and its category |
 
 Anthropic's own terms cover what it does with those names, including how long it keeps them.
 
