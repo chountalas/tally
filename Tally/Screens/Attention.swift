@@ -14,7 +14,7 @@ struct QuestionDeck: View {
     var body: some View {
         if let plan = questions.first {
             QuestionCard(plan: plan, remaining: questions.count) { decision in
-                withAnimation(reduceMotion ? nil : Theme.Animation.tally(0.35)) {
+                withAnimation(Theme.Animation.whenAllowed(Theme.Animation.tally(0.35), reduceMotion: reduceMotion)) {
                     store.change { $0.update(plan.id) { $0.decision = decision } }
                 }
             }
@@ -152,7 +152,7 @@ struct NoticeRow: View {
             }
             .buttonStyle(.plain)
             Button {
-                withAnimation(reduceMotion ? nil : Theme.Animation.quickSmooth) { store.change { _ = $0.hiddenNotices.insert(notice.id) } }
+                withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) { store.change { _ = $0.hiddenNotices.insert(notice.id) } }
             } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.Colors.textTertiary)
                     .frame(width: 26, height: 26).contentShape(.rect)
