@@ -15,9 +15,9 @@ struct TallyApp: App {
     var body: some Scene {
         #if os(macOS)
         Window("Tally", id: "main") { root.frame(minWidth: 860, minHeight: 600) }
-            .windowStyle(.hiddenTitleBar)
-            .defaultSize(width: 1140, height: 800)
+            .defaultSize(width: 1080, height: 780)
             .commands { TallyCommands(store: store, navigator: navigator) }
+        Settings { SettingsWindow().environment(store).preferredColorScheme(appearance.scheme) }
         #else
         WindowGroup { root }
         #endif
@@ -38,12 +38,14 @@ struct TallyApp: App {
 
     private func start() async {
         #if DEBUG
-        // `-sample YES -screen calendar` opens one screen with invented data.
+        // `-sample YES -screen calendar` opens one screen with invented data,
+        // and `-plan Netflix` one subscription.
         let options = UserDefaults.standard
         if options.bool(forKey: "sample") {
             await store.open()
             store.showSample()
             if let screen = options.string(forKey: "screen").flatMap(Screen.init) { navigator.go(to: screen) }
+            navigator.planID = options.string(forKey: "plan").flatMap { name in store.library.plans.first { $0.name == name }?.id }
             return
         }
         #endif
@@ -52,6 +54,26 @@ struct TallyApp: App {
 }
 
 #if os(macOS)
+/// Settings belong to the list, so there are none until it is open.
+private struct SettingsWindow: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.appearsActive) private var isActive
+
+    var body: some View {
+        Group {
+            if store.phase == .ready {
+                SettingsScreen().frame(width: 480, height: 620)
+            } else {
+                Text("Open your list first.").foregroundStyle(Theme.Colors.inkSoft).frame(width: 480, height: 200)
+            }
+        }
+        .tint(Theme.Colors.coralText)
+        .modifier(ProblemAlert(isInSettings: true))
+        .onChange(of: isActive, initial: true) { Navigator.shared.isUsingSettings = isActive }
+        .onDisappear { Navigator.shared.isUsingSettings = false }
+    }
+}
+
 private struct TallyCommands: Commands {
     let store: LibraryStore
     let navigator: Navigator
@@ -63,9 +85,6 @@ private struct TallyCommands: Commands {
                 Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
             }
             .disabled(store.phase != .ready)
-        }
-        CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { navigator.go(to: .settings) }.keyboardShortcut(",").disabled(store.library.isEmpty)
         }
         CommandGroup(before: .sidebar) {
             ForEach(Array(Screen.main.enumerated()), id: \.element) { index, screen in

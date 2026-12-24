@@ -49,6 +49,8 @@ final class Navigator {
     var planID: UUID?
     var sheet: Sheet?
     var isPickingFile = false
+    /// The Mac's Settings window is the one in front.
+    var isUsingSettings = false
 
     func go(to screen: Screen) {
         planID = nil

@@ -61,9 +61,14 @@ struct Rows<Item: Identifiable, Row: View>: View {
 }
 
 extension View {
-    /// The look of a grouped list or form: white rows on blush.
+    /// The look of a grouped list or form: white rows on blush. A Mac tints the
+    /// rows itself, whatever they ask for, so there the page is plain.
     func grouped() -> some View {
+        #if os(macOS)
+        scrollContentBackground(.hidden).background(Theme.Colors.ground)
+        #else
         scrollContentBackground(.hidden).background(Theme.Colors.blush)
+        #endif
     }
 
     /// Runs when the person comes back from another app. On the Mac `scenePhase`

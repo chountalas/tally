@@ -26,40 +26,42 @@ struct SettingsScreen: View {
     @State private var exporting: ExportFile?
 
     var body: some View {
-        OldPage(title: "Settings") {
+        Form {
             reminders
-            Section("Appearance") {
-                Row("Theme") {
-                    Picker("Theme", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented).fixedSize()
-                }
+            Section {
+                Picker("Appearance", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.title).tag($0) } }
             }
+            .listRowBackground(Theme.Colors.row)
             ClaudeSettings()
-            Section("Take it with you") {
-                Row("Calendar", detail: "Every renewal as a repeating event, for any calendar app") {
-                    TallyActionButton(title: "Export") { exporting = ExportFile(name: "Subscriptions.ics", type: .calendarEvent, text: store.library.calendarFile(on: store.today)) }
+            Section("Export") {
+                Group {
+                    Button("Renewals as a calendar…") { exporting = ExportFile(name: "Subscriptions.ics", type: .calendarEvent, text: store.library.calendarFile(on: store.today)) }
+                    Button("List as a spreadsheet…") { exporting = ExportFile(name: "Subscriptions.csv", type: .commaSeparatedText, text: store.library.spreadsheet(on: store.today)) }
                 }
-                RowDivider()
-                Row("Spreadsheet", detail: "Your whole list as CSV") {
-                    TallyActionButton(title: "Export") { exporting = ExportFile(name: "Subscriptions.csv", type: .commaSeparatedText, text: store.library.spreadsheet(on: store.today)) }
-                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.Colors.coralText)
             }
-            Section("Privacy") {
-                Row("Your list stays on this device", detail: "No account, no server, no tracking. Passwords are kept in your keychain.") { EmptyView() }
-                RowDivider()
-                Row(store.isSample ? "Leave the sample" : "Erase everything", detail: store.isSample ? "Go back and add your own" : "Your list, your answers and every connected source") {
-                    if store.isSample {
-                        TallyActionButton(title: "Leave") { store.leaveSample() }
-                    } else {
-                        TallyActionButton(title: "Erase…", kind: .danger) { isErasing = true }
-                            .confirmationDialog("Erase everything?", isPresented: $isErasing, titleVisibility: .visible) {
-                                Button("Erase everything", role: .destructive) { Task { await store.eraseEverything() } }
-                            } message: {
-                                Text("This can’t be undone.")
-                            }
-                    }
+            .listRowBackground(Theme.Colors.row)
+            Section {
+                if store.isSample {
+                    Button("Leave the sample") { store.leaveSample() }.foregroundStyle(Theme.Colors.coralText)
+                } else {
+                    Button("Erase everything…", role: .destructive) { isErasing = true }
+                        .foregroundStyle(Theme.Colors.destructive)
+                        .confirmationDialog("Erase everything?", isPresented: $isErasing, titleVisibility: .visible) {
+                            Button("Erase everything", role: .destructive) { Task { await store.eraseEverything() } }
+                        } message: {
+                            Text("Your list, your answers and every connected source. This can’t be undone.")
+                        }
                 }
+            } footer: {
+                note("Your list stays on this device. No account, no server, no tracking. Passwords are kept in your keychain.")
             }
+            .buttonStyle(.borderless)
+            .listRowBackground(Theme.Colors.row)
         }
+        .formStyle(.grouped)
+        .grouped()
         .fileExporter(isPresented: Binding { exporting != nil } set: { if $0 == false { exporting = nil } }, document: exporting, contentType: exporting?.type ?? .plainText, defaultFilename: exporting?.name) { result in
             if case let .failure(error) = result { store.message = error.localizedDescription }
         }
@@ -69,28 +71,22 @@ struct SettingsScreen: View {
     }
 
     private var reminders: some View {
-        Section("Reminders") {
-            Row("Before a charge", detail: reminderDetail) {
-                Picker("Before a charge", selection: setting(\.reminderDays)) {
-                    Text("Off").tag(Int?.none)
-                    Text("On the day").tag(Int?.some(0))
-                    ForEach([1, 2, 3, 7], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag(Int?.some($0)) }
-                }
-                .fixedSize()
+        Section {
+            Picker("Remind me", selection: setting(\.reminderDays)) {
+                Text("Never").tag(Int?.none)
+                Text("On the day").tag(Int?.some(0))
+                ForEach([1, 2, 3, 7], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag(Int?.some($0)) }
             }
+            Toggle("Regular bills too", isOn: setting(\.remindsAboutBills)).disabled(store.library.settings.reminderDays == nil)
             if isDenied, let url = Reminders.systemSettings {
-                LinkButton(title: "Turn them on", systemImage: "arrow.up.right") { openURL(url) }.padding([.horizontal, .bottom], 18)
+                Button("Allow notifications…") { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText)
             }
-            RowDivider()
-            Row("Regular bills too", detail: "Rent, power, phone and the like") {
-                Toggle("Regular bills too", isOn: setting(\.remindsAboutBills)).toggleStyle(.switch).disabled(store.library.settings.reminderDays == nil)
-            }
+        } header: {
+            Text("Before a charge")
+        } footer: {
+            if isDenied { ProblemText(Reminders.deniedText) } else { note(store.library.settings.reminderDays == nil ? "None, unless a subscription has its own." : "Trials always get a day’s warning.") }
         }
-    }
-
-    private var reminderDetail: String {
-        if isDenied { return Reminders.deniedText }
-        return store.library.settings.reminderDays == nil ? "None, unless a subscription has its own" : "Trials always get a day’s warning"
+        .listRowBackground(Theme.Colors.row)
     }
 
     private func setting<Value>(_ path: WritableKeyPath<Library.Settings, Value> & Sendable) -> Binding<Value> {
@@ -106,6 +102,11 @@ struct SettingsScreen: View {
     }
 }
 
+/// The small print under a section.
+private func note(_ text: String) -> some View {
+    Text(text).font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
+}
+
 /// An optional second opinion on names nobody has heard of.
 private struct ClaudeSettings: View {
     @Environment(LibraryStore.self) private var store
@@ -114,34 +115,33 @@ private struct ClaudeSettings: View {
     @State private var problem: String?
 
     var body: some View {
-        Section("Names Tally doesn’t know") {
-            Row("Ask Claude", detail: "Tally knows hundreds of services by heart. For the rest it can ask Claude, with your own API key. Only business names are sent, never amounts, dates or emails.") {
-                if store.library.settings.asksClaude { TallyActionButton(title: "Turn off") { store.stopUsingClaude() } }
-            }
+        Section {
             if store.library.settings.asksClaude {
-                HStack(spacing: 8) {
-                    if let problem = store.lookupProblem {
-                        ProblemText(problem)
-                    } else if store.isLookingUpNames {
-                        ProgressView().controlSize(.small)
-                        Text("Looking up names…").explanation()
-                    } else {
-                        Label("On", systemImage: "checkmark.circle.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.Colors.positive)
+                LabeledContent("Ask Claude") {
+                    HStack(spacing: 10) {
+                        if store.isLookingUpNames { ProgressView().controlSize(.small) }
+                        Text(store.isLookingUpNames ? "Looking up names…" : store.lookupProblem == nil ? "On" : "Not working").foregroundStyle(Theme.Colors.inkSoft)
                     }
                 }
-                .padding([.horizontal, .bottom], 18)
+                if let problem = store.lookupProblem { ProblemText(problem) }
+                Button("Turn off") { store.stopUsingClaude() }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText)
             } else {
-                HStack(spacing: 10) {
-                    SecureField("API key", text: $key, prompt: Text("Paste an API key")).fieldStyle().onSubmit(turnOn)
-                    TallyActionButton(title: "Turn on", action: turnOn).disabled(key.isEmpty).opacity(key.isEmpty ? 0.5 : 1)
+                SecureField("Claude API key", text: $key, prompt: Text("Paste a key")).onSubmit(turnOn)
+                if let problem { ProblemText(problem) }
+                HStack {
+                    Button("Turn on", action: turnOn).disabled(key.isEmpty)
+                    Spacer()
+                    if let url = ClaudeLookup.keyPageURL { Button("Get a key…") { openURL(url) } }
                 }
-                .padding(.horizontal, 18)
-                if let url = ClaudeLookup.keyPageURL {
-                    LinkButton(title: "Get a key", systemImage: "arrow.up.right") { openURL(url) }.padding(.horizontal, 18).padding(.vertical, 14)
-                }
-                if let problem { ProblemText(problem).padding([.horizontal, .bottom], 18) }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.Colors.coralText)
             }
+        } header: {
+            Text("Names Tally doesn’t know")
+        } footer: {
+            note("Tally knows hundreds of services by heart. For the rest it can ask Claude with your own key. Only business names are sent, never amounts, dates or emails.")
         }
+        .listRowBackground(Theme.Colors.row)
     }
 
     private func turnOn() {
@@ -152,46 +152,6 @@ private struct ClaudeSettings: View {
         } catch {
             problem = error.localizedDescription
         }
-    }
-}
-
-private struct Section<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-
-    init(_ title: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GroupLabel(title)
-            VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: .infinity, alignment: .leading).listCard()
-        }
-    }
-}
-
-private struct Row<Control: View>: View {
-    let title: String
-    let detail: String?
-    @ViewBuilder let control: Control
-
-    init(_ title: String, detail: String? = nil, @ViewBuilder control: () -> Control) {
-        (self.title, self.detail) = (title, detail)
-        self.control = control()
-    }
-
-    var body: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.Colors.textPrimary)
-                if let detail { Text(detail).explanation() }
-            }
-            Spacer(minLength: 8)
-            control.labelsHidden()
-        }
-        .padding(18)
     }
 }
 

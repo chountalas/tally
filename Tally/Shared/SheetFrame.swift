@@ -39,7 +39,7 @@ struct ProblemText: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Theme.Colors.destructive).fixedSize(horizontal: false, vertical: true)
+        Label(text, systemImage: "exclamationmark.circle").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.destructive).fixedSize(horizontal: false, vertical: true)
     }
 }
 

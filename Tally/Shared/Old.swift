@@ -497,15 +497,18 @@ struct OldPage<Content: View, Trailing: View>: View {
 
     private func heading(_ title: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(Theme.Typography.rounded(32)).kerning(-0.6).foregroundStyle(Theme.Colors.textPrimary)
-                .accessibilityAddTraits(.isHeader)
+            // The window already shows a screen's name.
+            if Screen.allCases.allSatisfy({ $0.title != title }) {
+                Text(title).font(Theme.Typography.rounded(32)).kerning(-0.6).foregroundStyle(Theme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+            }
             detail?.font(.system(size: 14.5, weight: .medium)).foregroundStyle(Theme.Colors.textSecondary)
         }
     }
 
     #if os(macOS)
     private static var margin: CGFloat { 32 }
-    private static var top: CGFloat { 44 }
+    private static var top: CGFloat { 12 }
     #else
     private static var margin: CGFloat { 18 }
     private static var top: CGFloat { 8 }
