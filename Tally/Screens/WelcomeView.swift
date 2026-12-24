@@ -7,6 +7,7 @@ struct WelcomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
     @State private var hasOldList = OldVersion.hasList
+    @State private var isErasing = false
 
     var body: some View {
         ScrollView {
@@ -28,7 +29,7 @@ struct WelcomeView: View {
                     StartOption(
                         icon: "envelope.fill", title: "Connect your email", badge: "Best place to start",
                         detail: "Finds receipts, trials, price rises and cancellations. Names what’s behind Apple and PayPal charges."
-                    ) { navigator.sheet = .mail(nil) }
+                    ) { navigator.sheet = .mail }
                     StartOption(
                         icon: "building.columns.fill", title: "Connect your bank",
                         detail: "Sees every charge as it lands. Read-only, through SimpleFIN, which charges about $1.50 a month."
@@ -49,6 +50,7 @@ struct WelcomeView: View {
                     if hasOldList {
                         Label("This version of Tally starts fresh. It doesn’t bring over the list from your old one.", systemImage: "info.circle.fill")
                             .foregroundStyle(Theme.Colors.textSecondary)
+                        LinkButton(title: "Delete the old list", systemImage: "trash") { isErasing = true }.padding(.bottom, 6)
                     }
                     Label("Everything stays on this device. Tally has no server and no account.", systemImage: "lock.fill")
                         .foregroundStyle(Theme.Colors.textTertiary)
@@ -64,7 +66,21 @@ struct WelcomeView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .defaultScrollAnchor(.center, for: .alignment)
+        .confirmationDialog("Delete the list from your old version of Tally?", isPresented: $isErasing, titleVisibility: .visible) {
+            Button("Delete", role: .destructive, action: eraseOldList)
+        } message: {
+            Text("This can’t be undone.")
+        }
         .onAppear { withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { hasAppeared = true } }
+    }
+
+    private func eraseOldList() {
+        do {
+            try OldVersion.eraseList()
+            hasOldList = false
+        } catch {
+            store.message = "Tally couldn’t delete the old list. \(error.localizedDescription)"
+        }
     }
 }
 

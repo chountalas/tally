@@ -96,16 +96,18 @@ private struct ReminderNudge: View {
     var body: some View {
         Group {
             if isShown {
-                HStack(spacing: 14) {
-                    Image(systemName: "bell.badge").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.Colors.accent)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Want a reminder before each charge?").font(.system(size: 14.5, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-                        Text("Tally tells you two days ahead, while there’s still time to cancel.").font(.system(size: 13)).foregroundStyle(Theme.Colors.textSecondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) {
+                        offer
+                        Spacer(minLength: 8)
+                        buttons
                     }
-                    Spacer(minLength: 8)
-                    TallyActionButton(title: "Not now") { answer(false) }
-                    TallyActionButton(title: "Remind me", kind: .primary) { answer(true) }
+                    VStack(alignment: .leading, spacing: 14) {
+                        offer
+                        buttons
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
                 .background(Theme.Colors.accentSoft.opacity(0.6), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -115,6 +117,24 @@ private struct ReminderNudge: View {
             guard store.isSample == false, store.overview.nextMonth.isEmpty == false, store.library.settings.reminderDays != nil else { return }
             isShown = await Reminders.isUndecided()
         }
+    }
+
+    private var offer: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "bell.badge").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.Colors.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Want a reminder before each charge?").font(.system(size: 14.5, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
+                Text("Tally tells you two days ahead, while there’s still time to cancel.").font(.system(size: 13)).foregroundStyle(Theme.Colors.textSecondary)
+            }
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            TallyActionButton(title: "Not now") { answer(false) }
+            TallyActionButton(title: "Remind me", kind: .primary) { answer(true) }
+        }
+        .fixedSize()
     }
 
     private func answer(_ wantsReminders: Bool) {
@@ -162,7 +182,7 @@ private struct DueCard: View {
     let action: () -> Void
 
     var body: some View {
-        let isTrial = due.plan.status(on: today) == .trial
+        let isTrial = due.plan.status(on: due.day) == .trial
         let isSoon = due.day - today <= 3
         Button(action: action) {
             HStack(spacing: 12) {
