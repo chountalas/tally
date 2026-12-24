@@ -81,6 +81,32 @@ struct DetectorTests {
         #expect(netflix.nextDay == Day(2026, 7, 3))
     }
 
+    /// Without this the last day slides forward with every scan of an old file.
+    @Test func aCancelledPlansLastDayStaysPut() {
+        let charges = monthly(4, ending: Day(2026, 3, 10), "17.99", "HULU 877-8244858 CA")
+        let canceled = events(email(from: "no-reply@hulumail.com", name: "Hulu", "Your subscription has been canceled", on: Day(2026, 3, 20), ["We've canceled your subscription."]))
+        #expect(canceled.count == 1)
+        let status = { (today: Day) in Detector().detect(charges: charges, emails: canceled, today: today).detections.map(\.status) }
+        #expect(status(Day(2026, 4, 1)) == [.ending])
+        #expect(status(Day(2026, 6, 15)) == [.ended])
+    }
+
+    @Test func aCancellationNeverGuessesBetweenCurrencies() {
+        let home = monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM")
+        let away = home.map { Charge(id: $0.id + "-cad", day: $0.day, amount: 20, currency: "CAD", descriptor: $0.descriptor, account: "away") }
+        let canceled = events(email(from: "info@account.netflix.com", name: "Netflix", "Your membership has been canceled", on: Day(2026, 6, 10), ["We've canceled your membership."]))
+        #expect(canceled.count == 1)
+        #expect(detect(home + away, emails: canceled).detections.map(\.status) == [.active, .active])
+    }
+
+    /// The catalog knows the word "yoga", not this studio.
+    @Test func aLocalStudiosEmailsJoinItsCharges() {
+        let charges = monthly(4, ending: Day(2026, 6, 3), "85.00", "HARLOW YOGA STUDIO")
+        let canceled = events(email(from: "hello@harlow.example", name: "Harlow Yoga Studio", "Your membership has been canceled", on: Day(2026, 6, 10), ["We've canceled your membership."]))
+        #expect(canceled.count == 1)
+        #expect(detect(charges, emails: canceled).detections.map(\.status) == [.ending])
+    }
+
     /// A scam notice must not add a service, or touch a real one.
     @Test func aFakeNoticeChangesNothing() throws {
         let fake = events(email(from: "billing@renewals.example", name: "Netflix", "Your Netflix membership has been canceled", on: Day(2026, 6, 10), [
