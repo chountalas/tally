@@ -115,6 +115,16 @@ struct DetectorTests {
         #expect(detect(home + away, emails: canceled).detections.map(\.status) == [.active, .active])
     }
 
+    @Test func aTrialNobodyPaidForIsNoSubscription() {
+        let mail = { (subject: String, day: Day, line: String) in events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: day, [line])) }
+        let start = mail("Your free trial has started", Day(2026, 5, 10), "Your Dropbox trial ends on June 9, 2026. Then $11.99/month.")
+        let end = mail("Your trial has ended", Day(2026, 6, 9), "Upgrade for $11.99/month to keep your extra space.")
+        #expect(start.map(\.kind) + end.map(\.kind) == [.trial, .trialEnded])
+        #expect(detect([], emails: end).detections.isEmpty)
+        #expect(detect([], emails: start + end).detections.map(\.status) == [.ended])
+        #expect(detect([charge(Day(2026, 6, 9), "11.99", "DROPBOX*XK29 DROPBOX.COM")], emails: start + end).detections.map(\.status) == [.active])
+    }
+
     /// The catalog knows the word "yoga", not this studio.
     @Test func aLocalStudiosEmailsJoinItsCharges() {
         let charges = monthly(4, ending: Day(2026, 6, 3), "85.00", "HARLOW YOGA STUDIO")
