@@ -33,12 +33,6 @@ struct PlanDetailView: View {
             history
             if let detection = plan.detection, detection.reasons.isEmpty == false { reasons(detection) }
         }
-        .confirmationDialog("When does \(plan.name) stop?", isPresented: $isCancelling, titleVisibility: .visible) {
-            Button("It has stopped already") { end(on: today.adding(days: -1)) }
-            if let next = plan.nextDay(on: today) { Button("At the end of this period, \(next.label(relativeTo: today))") { end(on: next) } }
-        } message: {
-            Text("Tally keeps watching and warns you if it charges you again.")
-        }
     }
 
     // MARK: Heading
@@ -117,6 +111,12 @@ struct PlanDetailView: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .accessibilityLabel("More")
+            .confirmationDialog("When does \(plan.name) stop?", isPresented: $isCancelling, titleVisibility: .visible) {
+                Button("It has stopped already") { end(on: today.adding(days: -1)) }
+                if let next = plan.nextDay(on: today) { Button("At the end of this period, \(next.label(relativeTo: today))") { end(on: next) } }
+            } message: {
+                Text("Tally keeps watching and warns you if it charges you again.")
+            }
         }
         .fixedSize()
     }
@@ -273,6 +273,7 @@ private extension BillingEvent.Kind {
         case .charge: "Receipt"
         case .started: "Sign-up confirmation"
         case .trial: "Free trial"
+        case .trialEnded: "Trial over"
         case .renewalNotice: "Renewal notice"
         case .priceChange: "Price change"
         case .paymentFailed: "Failed payment"
