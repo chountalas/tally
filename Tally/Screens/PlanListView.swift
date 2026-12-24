@@ -118,30 +118,35 @@ struct Sidebar: View {
                 }
             }
             if groups.subscriptions.isEmpty == false {
-                Section { rows(groups.subscriptions) } header: {
-                    HStack {
-                        Text("Subscriptions")
-                        Spacer()
-                        Menu("Sort", systemImage: "arrow.up.arrow.down") { SortPicker(order: $order).pickerStyle(.inline) }
-                            .labelStyle(.iconOnly)
-                            .menuStyle(.button)
-                            .buttonStyle(.borderless)
-                            .menuIndicator(.hidden)
-                            .tint(.secondary)
-                            .fixedSize()
-                            // Lines up with the prices under it.
-                            .padding(.trailing, 8)
-                            .help("Sort by \(order.rawValue.lowercased())")
-                    }
-                }
+                Section { rows(groups.subscriptions) } header: { sortable("Subscriptions") }
             }
-            if groups.bills.isEmpty == false { Section("Bills") { rows(groups.bills) } }
+            if groups.bills.isEmpty == false {
+                Section { rows(groups.bills) } header: { if groups.subscriptions.isEmpty { sortable("Bills") } else { Text("Bills") } }
+            }
             if groups.ended.isEmpty == false {
                 Section("Ended", isExpanded: Binding { showsEnded || search.isEmpty == false } set: { showsEnded = $0 }) { rows(groups.ended) }
             }
             if groups.isEmpty, search.isEmpty == false { NoMatch(search: search).selectionDisabled() }
         }
         .searchable(text: $search, placement: .sidebar, prompt: "Search")
+    }
+
+    /// The first section's title carries the sort menu for the whole list.
+    private func sortable(_ title: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Menu("Sort", systemImage: "arrow.up.arrow.down") { SortPicker(order: $order).pickerStyle(.inline) }
+                .labelStyle(.iconOnly)
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
+                .tint(.secondary)
+                .fixedSize()
+                // Lines up with the prices under it.
+                .padding(.trailing, 8)
+                .help("Sort by \(order.rawValue.lowercased())")
+        }
     }
 
     private func rows(_ plans: [Plan]) -> some View {
