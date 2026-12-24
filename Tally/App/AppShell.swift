@@ -26,9 +26,10 @@ struct AppShell: View {
         .tint(Theme.Colors.accent)
         .overlay { if isDropTarget { DropHint() } }
         .dropDestination(for: URL.self) { urls, _ in
+            guard store.phase == .ready else { return false }
             open(urls)
             return true
-        } isTargeted: { isDropTarget = $0 }
+        } isTargeted: { isDropTarget = $0 && store.phase == .ready }
         .sheet(item: $navigator.sheet) { sheet in
             switch sheet {
             case .newPlan: PlanEditor(plan: nil)

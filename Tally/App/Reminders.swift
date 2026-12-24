@@ -21,6 +21,13 @@ enum Reminders {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
+    /// Takes back every reminder, the ones already on screen included.
+    static func clear() async {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+    }
+
     static func refresh(for library: Library, today: Day) async {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()

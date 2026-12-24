@@ -13,9 +13,10 @@ struct MonthlyCostIntent: AppIntent {
     func perform() async throws -> some ReturnsValue<Double> & ProvidesDialog {
         let overview = try await LibraryStore.shared.overviewForShortcuts()
         let count = overview.subscriptionCount
+        let others = overview.otherCurrencies.isEmpty ? "" : " Add \(overview.otherCurrencies.listed) in other currencies."
         return .result(
             value: NSDecimalNumber(decimal: overview.subscriptions).doubleValue,
-            dialog: "You pay \(overview.subscriptions.money(overview.currency)) a month for \(count) \(count == 1 ? "subscription" : "subscriptions")."
+            dialog: "You pay \(overview.subscriptions.money(overview.currency)) a month for \(count) \(count == 1 ? "subscription" : "subscriptions").\(others)"
         )
     }
 }
@@ -47,6 +48,8 @@ private extension LibraryStore {
     /// Shortcuts can run before the window has opened the saved list.
     func overviewForShortcuts() async throws -> Overview {
         await open()
+        // The app may have been in the background since yesterday.
+        refreshDay()
         if case let .failed(reason) = phase { throw ShortcutProblem(errorDescription: reason) }
         guard isSample == false else { throw ShortcutProblem(errorDescription: "Tally is showing sample data. Leave the sample first.") }
         return overview

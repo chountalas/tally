@@ -64,7 +64,7 @@ struct SourcesView: View {
                         }
                         .lineLimit(1)
                         Spacer(minLength: 8)
-                        LinkButton(title: "It’s a subscription", systemImage: "plus") { store.change { [today = store.today] in $0.keepSkipped(item, today: today) } }
+                        LinkButton(title: "It’s a subscription", systemImage: "plus") { Task { await store.keep(item) } }
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 11)

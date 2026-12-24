@@ -15,6 +15,9 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     public var name: String
     public let added: Day
     public var lastChecked: Date?
+    /// The last day a bank has answered for in full. The next update starts
+    /// from here, so a day it left out is asked for again.
+    public var completeThrough: Day?
     /// Why the last update failed, or what the bank wants the person to know.
     public var problem: String?
     public var accounts: [String] = []
@@ -181,13 +184,19 @@ public struct Library: Codable, Sendable, Equatable {
         if plans[index].isManual { plans.remove(at: index) } else { plans[index].decision = .dismissed }
     }
 
-    /// "This is a subscription" for something Tally had left out.
-    public mutating func keepSkipped(_ item: Skipped, today: Day = .today()) {
+    /// "This is a subscription" for something Tally had left out. Look for
+    /// subscriptions again after this, then call `keep`.
+    public mutating func answer(_ item: Skipped) {
         insights[item.merchantKey] = MerchantInsight(name: item.name, category: "Other", isSubscription: true, confidence: 1)
-        refresh(today: today)
+    }
+
+    /// Puts it in the list, whether or not a schedule was found for it.
+    public mutating func keep(_ item: Skipped, today: Day = .today()) {
         let evidence = Set(item.chargeIDs)
         if let index = plans.firstIndex(where: { $0.evidence.isDisjoint(with: evidence) == false }) {
             plans[index].decision = .kept
+        } else if plans.contains(where: { $0.isManual && $0.name == item.name }) {
+            return
         } else if let last = charges.filter({ evidence.contains($0.id) }).max(by: { $0.day < $1.day }) {
             // No schedule to find, so start from the latest charge.
             plans.append(Plan(
@@ -199,10 +208,12 @@ public struct Library: Codable, Sendable, Equatable {
 
     /// Businesses the catalog doesn't know and nobody has looked up yet.
     /// `includingGuesses` adds the ones only the small on-device model has seen.
+    /// Only names from bank lines, since one from an email could hold anything
+    /// the sender wrote.
     public func unknownMerchants(on today: Day = .today(), includingGuesses: Bool = false) -> [(key: String, name: String)] {
         let candidates = plans.filter { $0.decision != .dismissed && $0.serviceID == nil && $0.status(on: today) != .ended }
             .sorted { $0.isQuestion(on: today) && $1.isQuestion(on: today) == false }
-            .compactMap { plan in plan.detection.map { (key: $0.merchantKey, name: $0.name) } }
+            .compactMap { plan in plan.detection.flatMap { found in found.bankName.map { (key: found.merchantKey, name: $0) } } }
         var seen = Set(insights.filter { includingGuesses == false || $0.value.confidence > 0 }.keys)
         return candidates.filter { $0.key.isEmpty == false && seen.insert($0.key).inserted }
     }

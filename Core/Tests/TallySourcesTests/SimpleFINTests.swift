@@ -17,6 +17,7 @@ import Testing
     """.utf8))
 
     #expect(snapshot.notices == ["Sign in to Example Bank again"])
+    #expect(snapshot.isComplete == false)
     #expect(snapshot.accounts.map(\.bank) == ["Example Bank", "Example Bank"])
     #expect(snapshot.charges.map(\.amount) == [Decimal(string: "15.49"), -20])
     #expect(snapshot.charges.first?.day == Day(2026, 6, 15))
