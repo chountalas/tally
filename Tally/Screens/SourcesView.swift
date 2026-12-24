@@ -6,7 +6,7 @@ import TallyLibrary
 struct SourcesView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
-    @State private var removing: Source?
+    @Environment(\.horizontalSizeClass) private var width
     @State private var showsAllSkipped = false
 
     var body: some View {
@@ -19,17 +19,12 @@ struct SourcesView: View {
             add
             if store.library.skipped.isEmpty == false { skipped }
         }
-        .confirmationDialog("Remove \(removing?.name ?? "this")?", isPresented: Binding { removing != nil } set: { if $0 == false { removing = nil } }, titleVisibility: .visible, presenting: removing) { source in
-            Button("Remove", role: .destructive) { store.removeSource(source.id) }
-        } message: { _ in
-            Text("Subscriptions found only here go too, unless you confirmed or edited them.")
-        }
     }
 
     private var connected: some View {
         VStack(spacing: 0) {
             ForEach(store.library.sources) { source in
-                SourceRow(source: source, remove: { removing = source })
+                SourceRow(source: source)
                 if source.id != store.library.sources.last?.id { RowDivider(inset: 74) }
             }
         }
@@ -64,7 +59,9 @@ struct SourcesView: View {
                         }
                         .lineLimit(1)
                         Spacer(minLength: 8)
-                        LinkButton(title: "It’s a subscription", systemImage: "plus") { Task { await store.keep(item) } }
+                        LinkButton(title: width == .compact ? "Add" : "It’s a subscription", systemImage: "plus") { Task { await store.keep(item) } }
+                            .fixedSize()
+                            .accessibilityLabel("\(item.name) is a subscription")
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 11)
@@ -81,9 +78,9 @@ struct SourcesView: View {
 
 private struct SourceRow: View {
     let source: Source
-    let remove: () -> Void
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @State private var isRemoving = false
 
     var body: some View {
         let activity = store.activity[source.id]
@@ -108,7 +105,7 @@ private struct SourceRow: View {
             if source.problem != nil, activity == nil { TallyActionButton(title: "Reconnect") { reconnect() } }
             Menu {
                 if source.kind != .file { Button("Update now", systemImage: "arrow.clockwise") { store.update([source.id]) } }
-                Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+                Button("Remove", systemImage: "trash", role: .destructive) { isRemoving = true }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.Colors.textTertiary).frame(width: 32, height: 32).contentShape(.rect)
             }
@@ -117,6 +114,11 @@ private struct SourceRow: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Options for \(source.name)")
+            .confirmationDialog("Remove \(source.name)?", isPresented: $isRemoving, titleVisibility: .visible) {
+                Button("Remove", role: .destructive) { store.removeSource(source.id) }
+            } message: {
+                Text("Subscriptions found only here go too, unless you confirmed or edited them.")
+            }
         }
         .padding(18)
     }
@@ -157,13 +159,14 @@ private struct AddCard: View {
     let title: String
     let detail: String
     let action: () -> Void
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 9) {
                 Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.Colors.accent).frame(height: 22)
                 Text(title).font(.system(size: 14.5, weight: .bold)).foregroundStyle(Theme.Colors.textPrimary)
-                Text(detail).font(.system(size: 12.5)).foregroundStyle(Theme.Colors.textSecondary).multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true)
+                Text(detail).font(.system(size: 12.5)).foregroundStyle(Theme.Colors.textSecondary).multilineTextAlignment(.leading).lineLimit(2, reservesSpace: width != .compact)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
