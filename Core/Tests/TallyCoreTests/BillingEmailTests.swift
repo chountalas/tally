@@ -81,6 +81,12 @@ struct BillingEmailTests {
         #expect(events(email(from: sender, name: "Harlow", subject, on: today, [subject, line])).isEmpty)
     }
 
+    /// Plain text emails break lines in the middle of a sentence.
+    @Test func aWrappedSentenceStillCancels() {
+        let found = events(email(from: "info@account.netflix.com", name: "Netflix", "Cancellation confirmation", on: today, ["Your Netflix subscription", "has been canceled."]))
+        #expect(found.map(\.kind) == [.canceled])
+    }
+
     /// Shops and writers choose the words that leave from these addresses.
     @Test(arguments: ["store+1@g.shopifyemail.com", "harlow@substack.com", "x@customers.gumroad.com", "notices@stripe.com"])
     func aSharedAddressCannotSpeakForAService(sender: String) {
