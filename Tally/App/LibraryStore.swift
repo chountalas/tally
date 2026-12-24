@@ -42,6 +42,9 @@ final class LibraryStore {
     @ObservationIgnored private var needsSave = false
     @ObservationIgnored private var finding: Task<Void, Never>?
     @ObservationIgnored private var needsFinding = false
+    /// Goes up when the whole library is swapped or erased, so work that began
+    /// before can't bring the old one back.
+    @ObservationIgnored private var era = 0
 
     var isUpdating: Bool { activity.isEmpty == false }
 
@@ -79,14 +82,19 @@ final class LibraryStore {
 
     func showSample() {
         isSample = true
-        library = .sample(today: today)
+        replace(with: .sample(today: today))
         phase = .ready
     }
 
     func leaveSample() {
         guard isSample else { return }
         isSample = false
-        library = Library()
+        replace(with: Library())
+    }
+
+    private func replace(with new: Library) {
+        era += 1
+        library = new
     }
 
     /// Call when the app comes to the front, since days pass while it is open.
@@ -100,6 +108,12 @@ final class LibraryStore {
     }
 
     // MARK: Changing and saving
+
+    /// Call after the person allows notifications, which nothing else notices.
+    func refreshReminders() async {
+        guard isSample == false else { return }
+        await Reminders.refresh(for: library, today: today)
+    }
 
     func change(_ body: (inout Library) -> Void) {
         body(&library)
@@ -145,9 +159,10 @@ final class LibraryStore {
             finding = Task {
                 while needsFinding {
                     needsFinding = false
+                    let era = era
                     let result = await Self.findings(in: library, today: today)
-                    // Something changed meanwhile, so look again with the new facts.
-                    if needsFinding == false { change { $0.apply(result, today: today) } }
+                    // If something changed meanwhile, look again with the new facts.
+                    if needsFinding == false, era == self.era { change { $0.apply(result, today: today) } }
                 }
                 finding = nil
             }
@@ -191,6 +206,10 @@ final class LibraryStore {
     }
 
     func openStatements(_ urls: [URL]) async {
+        // A file can be what launched the app. Adding it before the saved list
+        // is read would replace that list.
+        await open()
+        guard phase == .ready else { return }
         for url in urls {
             do {
                 let statement = try await StatementFile.read(url)
@@ -216,13 +235,13 @@ final class LibraryStore {
 
     /// Forgets everything, passwords and keys included.
     func eraseEverything() async {
-        await finishSaving()
+        while saving != nil { await finishSaving() }
         do {
             // Not only for the sources listed: a list that can't be read lists none.
             try secrets.removeAll()
             try file?.erase()
             isSample = false
-            library = Library()
+            replace(with: Library())
             phase = .ready
             await Reminders.refresh(for: library, today: today)
         } catch {
@@ -332,6 +351,7 @@ final class LibraryStore {
         guard isSample == false, isLookingUpNames == false else { return }
         isLookingUpNames = true
         defer { isLookingUpNames = false }
+        let era = era
 
         if library.settings.asksClaude {
             let names = library.unknownMerchants(on: today, includingGuesses: true)
@@ -339,6 +359,7 @@ final class LibraryStore {
                 guard let key = try secrets.secret(for: Self.claudeKey) else { throw ClaudeLookup.Failure.badKey }
                 if names.isEmpty == false {
                     let answers = try await ClaudeLookup(key: key).identify(names)
+                    guard era == self.era else { return }
                     change { $0.file(answers) }
                     await find()
                 }
@@ -350,7 +371,7 @@ final class LibraryStore {
         let names = library.unknownMerchants(on: today).prefix(40)
         guard names.isEmpty == false else { return }
         let answers = await DeviceLookup().identify(Array(names))
-        guard answers.isEmpty == false else { return }
+        guard answers.isEmpty == false, era == self.era else { return }
         change { $0.file(answers) }
         await find()
     }
