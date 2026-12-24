@@ -145,7 +145,8 @@ struct Sidebar: View {
                     HStack {
                         Text(category.name)
                         Spacer()
-                        if let monthly = category.monthly { Text("\(monthly)/mo").monospacedDigit() }
+                        // In line with the prices: a header reaches further right than a row.
+                        if let monthly = category.monthly { Text("\(monthly)/mo").monospacedDigit().padding(.trailing, 14) }
                     }
                 }
             }
