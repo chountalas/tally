@@ -109,13 +109,21 @@ public struct Library: Codable, Sendable, Equatable {
             let new = file.charges.filter { charge in
                 guard seen.insert(charge.id).inserted else { return false }
                 let key = Descriptor(charge.descriptor).key
-                return known[charge.amount]?.contains { $0.charge.currency == charge.currency && abs($0.charge.day - charge.day) <= $0.slack && Self.isSameShop($0.charge, key) } != true
+                return known[charge.amount]?.contains {
+                    $0.charge.currency == charge.currency && abs($0.charge.day - charge.day) <= $0.slack && Self.isSameShop($0.charge, key) && Self.areTwoCards($0.charge, charge) == false
+                } != true
             }
             result += new
             // The same account saved twice, as CSV and as OFX, agrees on the day.
             for charge in new { known[charge.amount, default: []].append((charge, 0)) }
         }
         return result
+    }
+
+    /// Two files that each name the end of a card number, and not the same one.
+    private static func areTwoCards(_ one: Charge, _ other: Charge) -> Bool {
+        let ends = [one, other].map(\.account).filter { $0.contains("•••• ") }.map { $0.suffix(4) }
+        return ends.count == 2 && ends[0] != ends[1]
     }
 
     private static func isSameShop(_ charge: Charge, _ key: String) -> Bool {

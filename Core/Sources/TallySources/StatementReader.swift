@@ -441,7 +441,7 @@ struct AmountStyle {
 
 /// Comma, semicolon, tab or pipe separated text with quoted cells.
 enum DelimitedText {
-    /// Longer than any real cell, so a quote was opened and never closed. It
+    /// Longer than any real cell. A quote that is opened and never closed
     /// would hide every line after it.
     private static let longestCell = 20_000
 
@@ -493,6 +493,7 @@ enum DelimitedText {
             }
             index += 1
         }
+        guard isQuoted == false else { throw StatementReader.Failure.unreadable }
         endRow()
         return rows
     }

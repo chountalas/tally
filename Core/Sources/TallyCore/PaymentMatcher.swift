@@ -192,12 +192,15 @@ struct PaymentMatcher {
     }
 
     /// One receipt names the whole run: same price, same day of the month. Two
-    /// apps that fit equally well leave the line unnamed.
+    /// apps that fit equally well leave the line unnamed. A line with a receipt
+    /// of its own keeps the name on it, even one as plain as "Microsoft".
     private mutating func nameSiblings() {
+        let receipted = Set(paid.values)
+        let isOpen = { [self] (line: Line) in isUnnamed(line) && receipted.contains(line.charge.id) == false }
         let vague = lines.filter { ($0.isNamed == false || $0.identity.service?.kind == .mixed) && itemised.contains($0.charge.id) == false }
         let price = { (line: Line) in "\(line.identity.key) \(line.charge.amount) \(line.charge.currency)" }
-        let named = Dictionary(grouping: vague.filter { isUnnamed($0) == false }, by: price)
-        for line in vague where isUnnamed(line) {
+        let named = Dictionary(grouping: vague.filter { isOpen($0) == false }, by: price)
+        for line in vague where isOpen(line) {
             let fits = (named[price(line)] ?? []).map { (drift: Self.monthlyDrift($0.charge.day, line.charge.day), identity: identities[$0.charge.id]) }
             guard let nearest = fits.map(\.drift).min(), nearest <= 3 else { continue }
             let names = fits.filter { $0.drift == nearest }.compactMap(\.identity)
