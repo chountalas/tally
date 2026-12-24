@@ -18,6 +18,9 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     /// The last day a bank has answered for in full. The next update starts
     /// from here, so a day it left out is asked for again.
     public var completeThrough: Day?
+    /// Accounts whose whole history has been read. A card the person adds at
+    /// the bank feed later is missing here, so its past gets read too.
+    public var readAccounts: Set<String> = []
     /// Why the last update failed, or what the bank wants the person to know.
     public var problem: String?
     public var accounts: [String] = []
