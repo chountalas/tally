@@ -68,6 +68,26 @@ struct BillingEmailTests {
         #expect(try isTrusted("dmarc=pass\theader.from=netflix.com"))
     }
 
+    /// The words of a notice, from the real sender, about something else.
+    @Test(arguments: [
+        ("news@nytimes.com", "Breaking news: The transit strike has ended", "Manage your subscription at any time."),
+        ("news@wsj.com", "A rival announces a price increase", "The standard plan goes to $19.99 from $17.99."),
+        ("hello@hulumail.com", "Start your free trial today", "Then $11.99/month. Cancel before your trial ends."),
+        ("shop@harlow.example", "Free shipping on your next order", "Spend over $50 by June 30, 2026."),
+        ("shop@harlow.example", "Your order has been cancelled", "We refunded $42.00."),
+        ("shop@harlow.example", "Thanks for subscribing", "You'll hear from us every week.")
+    ])
+    func headlinesAndAdvertsSayNothing(sender: String, subject: String, line: String) {
+        #expect(events(email(from: sender, name: "Harlow", subject, on: today, [subject, line])).isEmpty)
+    }
+
+    /// Shops and writers choose the words that leave from these addresses.
+    @Test(arguments: ["store+1@g.shopifyemail.com", "harlow@substack.com", "x@customers.gumroad.com", "notices@stripe.com"])
+    func aSharedAddressCannotSpeakForAService(sender: String) {
+        let found = events(email(from: sender, name: "Netflix", "Your Netflix membership has been canceled", on: today, ["Your Netflix membership has been canceled."]))
+        #expect(found.map(\.isSenderVerified) == [false])
+    }
+
     /// PayPal will deliver an invoice in anybody's name.
     @Test func anInvoiceSentThroughAPlatformIsNotProof() {
         let found = events(email(from: "service@paypal.com", "Invoice from Norton Renewals (0042)", on: today, ["Amount due", "$399.99", "Your subscription renews today"]))
@@ -81,6 +101,18 @@ struct BillingEmailTests {
         #expect(event.merchant.hasPrefix("Paprika"))
         #expect(event.effectiveDay == Day(2026, 6, 10))
         #expect(event.amount == Decimal(string: "4.99"))
+    }
+
+    @Test func eachAppleItemKeepsItsOwnPrice() {
+        let found = events(email(from: "no_reply@email.apple.com", "Your receipt from Apple", on: Day(2026, 6, 4), [
+            "Halide Mark II", "Pro (Yearly)", "Renews June 4, 2027", "$19.99", "Paprika Recipes", "Plus (Monthly)", "Renews July 4, 2026", "$4.99", "Subtotal", "$24.98"
+        ]))
+        #expect(found.map(\.amount) == [Decimal(string: "19.99"), Decimal(string: "4.99")])
+    }
+
+    @Test func taxCountsTowardsThePrice() {
+        let found = events(email(from: "billing@harlow.example", name: "Harlow", "Your receipt from Harlow", on: today, ["Subtotal", "$11.99", "Tax", "$0.96", "Total", "$12.95"]))
+        #expect(found.map(\.amount) == [Decimal(string: "12.95")])
     }
 
     @Test func readsAnApplePriceIncrease() throws {

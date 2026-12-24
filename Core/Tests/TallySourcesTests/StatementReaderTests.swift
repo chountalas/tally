@@ -109,6 +109,9 @@ struct StatementReaderTests {
     @Test func refusesFilesThatAreNotStatements() {
         #expect(throws: StatementReader.Failure.empty) { try read("") }
         #expect(throws: StatementReader.Failure.notAStatement) { try read("Name,Email\nA,b@example.com\n") }
+        // A quote that never closes would quietly hide every line after it.
+        let unclosed = "Date,Description,Amount\n2026-01-03,NETFLIX,-1.00\n2026-01-04,\"HULU,-1.00\n" + String(repeating: "2026-01-05,HULU,-1.00\n", count: 2000)
+        #expect(throws: StatementReader.Failure.unreadable) { try read(unclosed) }
         #expect(throws: StatementReader.Failure.unreadable) { try StatementReader.read(Data([0x50, 0x4B, 0x03, 0x04, 1, 2, 3])) }
     }
 }

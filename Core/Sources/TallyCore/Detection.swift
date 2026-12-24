@@ -31,7 +31,9 @@ public struct Detection: Sendable, Identifiable, Equatable, Codable {
         }
     }
 
-    /// Stable across scans, so a person's decisions stick to the right plan.
+    /// Unique within one scan. It is built from billing dates, which move a day
+    /// or two, so a saved plan is recognised by the charges and emails it shares
+    /// with a detection before this.
     public var id: String
     public var name: String
     public var plan: String?
@@ -59,6 +61,9 @@ public struct Detection: Sendable, Identifiable, Equatable, Codable {
     public var chargeIDs: [String]
     public var emailIDs: [String]
     public var manageURL: URL?
+    /// The name on the bank line, for looking the business up elsewhere. `name`
+    /// can come from an email, which may say more than a business name.
+    public var bankName: String?
 
     public var isPriceKnown: Bool { amount > 0 }
 

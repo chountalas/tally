@@ -24,6 +24,9 @@ public struct BillingEvent: Sendable, Identifiable, Equatable, Codable {
     /// write "your subscription renews for $399", so an event without this may
     /// raise a question but never adds or changes a subscription by itself.
     public var isSenderVerified: Bool
+    /// The app store or wallet that sent it, since only that store's bank lines
+    /// can belong to it.
+    public var store: Descriptor.Processor?
     public var subject: String
 }
 
@@ -60,12 +63,13 @@ public struct BillingEmailParser: Sendable {
         let period = Self.billingPeriod(in: lines)
         let money = Self.amount(in: lines, kind: kind)
         let effective = Self.effectiveDay(in: [subject] + lines, kind: kind, sent: day)
+        guard Self.isAboutReader(kind, subject: subject.lowercased(), text: text, hasDay: effective != nil, hasPrice: money != nil) else { return [] }
         let merchant = merchant(message: message, subject: subject, lines: lines, domain: domain)
         guard merchant.name.isEmpty == false else { return [] }
 
         var cadence = Self.cadence(in: text, subject: subject.lowercased()) ?? period
         if cadence == nil, kind == .charge, let effective { cadence = Cadence.nearest(toDays: effective - day) }
-        let proves = kind != .charge || period != nil || words.isEmpty == false && (effective != nil || words.count >= 2 || subject.lowercased().contains("subscri"))
+        let proves = [.charge, .paymentFailed].contains(kind) == false || period != nil || words.isEmpty == false && (effective != nil || words.count >= 2 || subject.lowercased().contains("subscri"))
 
         return [BillingEvent(
             id: message.messageID,
@@ -80,7 +84,8 @@ public struct BillingEmailParser: Sendable {
             cadence: cadence,
             effectiveDay: effective,
             provesRecurring: proves,
-            isSenderVerified: message.isAuthenticated && isVerified(message.senderAddress, domain: domain, merchant: merchant.name, service: merchant.service, subject: subject),
+            isSenderVerified: message.isAuthenticated && isVerified(kind, from: message.senderAddress, domain: domain, merchant: merchant.name, service: merchant.service, subject: subject),
+            store: Self.domain(domain, belongsTo: "google.com") ? .google : Self.domain(domain, belongsTo: "paypal.com") ? .paypal : nil,
             subject: subject
         )]
     }
@@ -100,16 +105,20 @@ public struct BillingEmailParser: Sendable {
         multiProductDomains.contains { Self.domain(domain, belongsTo: $0) }
     }
 
-    private func isVerified(_ address: String, domain: String, merchant: String, service: Service?, subject: String) -> Bool {
+    private func isVerified(_ kind: BillingEvent.Kind, from address: String, domain: String, merchant: String, service: Service?, subject: String) -> Bool {
+        let mailbox = address.prefix { $0 != "@" }
+        // Writers there choose their own subject lines, and mail from the site.
+        if Self.publishers.contains(where: { Self.domain(domain, belongsTo: $0) }), Self.publisherMailboxes.contains(String(mailbox)) == false { return false }
         if let service, service.domains.contains(where: { Self.domain(domain, belongsTo: $0) }), Self.isMultiProduct(domain) == false { return true }
         // Anyone can have PayPal or Stripe send an invoice in any name. A
-        // receipt means money really moved.
+        // receipt means money really moved. News about a well-known service has
+        // to come from that service.
         if Self.isPlatform(domain) {
-            return Self.openInvoicing.contains { Self.domain(domain, belongsTo: $0) } == false && subject.lowercased().contains("invoice") == false
+            guard Self.anyoneCanWrite.contains(where: { Self.domain(domain, belongsTo: $0) }) == false, subject.lowercased().contains("invoice") == false else { return false }
+            return kind == .charge || service.map(\.domains.isEmpty) ?? true
         }
         // Google and Microsoft also mail out forms and shared reports.
         if Self.isMultiProduct(domain) {
-            let mailbox = address.prefix { $0 != "@" }
             return Self.billingMailboxes.contains(where: mailbox.contains)
         }
         guard service == nil else { return false }
@@ -125,7 +134,12 @@ public struct BillingEmailParser: Sendable {
         text.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
-    private static let openInvoicing = ["paypal.com", "square.com", "squareup.com", "mercurypay.com"]
+    /// Open invoicing, and stores that write their own mail from a shared address.
+    private static let anyoneCanWrite = [
+        "paypal.com", "square.com", "squareup.com", "mercurypay.com", "shopifyemail.com", "gumroad.com", "lemonsqueezy-mail.com", "sealsubscriptions-email.com"
+    ]
+    private static let publishers = ["substack.com", "patreon.com", "medium.com", "beehiiv.com", "ghost.io", "buttondown.com", "kickstarter.com"]
+    private static let publisherMailboxes: Set<String> = ["no-reply", "noreply", "billing", "receipts", "payments"]
     private static let billingMailboxes = [
         "payments", "googleplay", "googleone", "workspace", "billing", "microsoft-noreply", "auto-confirm", "digital-no-reply", "prime"
     ]
@@ -145,6 +159,34 @@ public struct BillingEmailParser: Sendable {
         for (kind, phrases) in Self.bodyRules where phrases.contains(where: head.contains) { return kind }
         return nil
     }
+
+    /// A headline ("the shutdown has ended") or an advert ("start your free
+    /// trial") can use the same words as a notice. Only a receipt speaks for
+    /// itself; anything that would change a plan has to be about the reader's own.
+    private static func isAboutReader(_ kind: BillingEvent.Kind, subject: String, text: String, hasDay: Bool, hasPrice: Bool) -> Bool {
+        let body = text.prefix(2500)
+        let mentionsOwn = { (text: Substring) in text.firstMatch(of: ownPlan) != nil }
+        switch kind {
+        case .charge, .paymentFailed: return true
+        case .trial: return subject.firstMatch(of: trialState) != nil || hasDay && body.firstMatch(of: trialState) != nil
+        case .renewalNotice:
+            let isStated = ["subscription", "membership", "renewal", "to continue your"].contains(where: subject.contains)
+            return (hasDay || isStated) && (mentionsOwn(subject[...]) || mentionsOwn(body) || bodyRules.contains { $0.0 == kind && $0.1.contains(where: body.contains) })
+        case .started:
+            guard mentionsOwn(subject[...]) || mentionsOwn(body) || subject.contains("subscri") else { return false }
+            return hasDay || hasPrice || mentionsOwn(subject[...]) && ["newsletter", "mailing list", "our list"].contains(where: body.contains) == false
+        case .priceChange: return mentionsOwn(subject[...]) || body.firstMatch(of: ownPrice) != nil
+        case .canceled: return mentionsOwn(subject[...]) || body.firstMatch(of: ownEnding) != nil
+        }
+    }
+
+    nonisolated(unsafe) private static let ownPlan = /\byour (?:[^\s.!?]+ ){0,7}?(?:subscription|membership|plan|trial|auto-renew\w*)\b/
+    nonisolated(unsafe) private static let trialState =
+        /\btrial (?:period )?(?:has started|started|has begun|is active|is now active|is ending|is about to end|is almost over|ends|will end|expires|will expire|will convert|has ended|is over)\b/
+    nonisolated(unsafe) private static let ownPrice =
+        /\b(?:price (?:of|for) your|your (?:new |current |monthly |yearly |annual |subscription |membership |plan )*(?:price|rate|cost)|your [^\n.!?]{0,60}(?:subscription|membership|plan) (?:price|will (?:increase|change|cost|go up|renew at)|is (?:increasing|changing|going up)))\b/
+    nonisolated(unsafe) private static let ownEnding =
+        /\b(?:your [^\n.!?]{0,60}(?:subscription|membership|plan|trial|auto-renew\w*)[^\n.!?]{0,40}(?:(?:has|have|was|is|been|now) cancel|ended|has expired|is expiring|expires on|will end|will expire|will not (?:auto-)?renew|won't (?:auto-)?renew|turned off|is off)|(?:cancell?ed|ended) your [^\n.!?]{0,60}(?:subscription|membership|plan|trial|auto-renew\w*)|you will not be charged again)/
 
     private func isBiller(_ domain: String) -> Bool {
         Self.isPlatform(domain) || catalog.service(domain: domain) != nil
@@ -274,7 +316,8 @@ public struct BillingEmailParser: Sendable {
     ]
 
     static func tidy(_ raw: String) -> String {
-        var name = raw.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'“”.,:;!-–—[]"))
+        // No name is longer, and these patterns slow down sharply on padding.
+        var name = String(raw.prefix(120)).trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'“”.,:;!-–—[]"))
         if let match = name.firstMatch(of: /\((?:dba|formerly)\s+([^)]+)\)/.ignoresCase()) { name = String(match.1) }
         name = name.replacing(/\s*\(.*?\)/, with: "")
         name = name.replacing(/[,]?\s+(inc|llc|ltd|pbc|gmbh|b\.?v|corp|co|limited|s\.a|ab|oy|pty ltd)\.?$/.ignoresCase(), with: "")
@@ -334,7 +377,9 @@ public struct BillingEmailParser: Sendable {
             guard isDateLine, index > blockStart else { continue }
             let block = lines[blockStart..<index].filter { Self.money(in: $0).isEmpty && Self.day(in: $0) == nil }
             guard let title = block.first else { continue }
-            let nearby = lines[blockStart..<min(lines.count, index + 5)].joined(separator: "\n")
+            // The price can follow the date, but never past the next item's date.
+            let end = kind == .priceChange ? min(lines.count, index + 5) : Self.appleItemEnd(lines, start: blockStart, dateLine: index)
+            let nearby = lines[blockStart..<end].joined(separator: "\n")
             let amounts = Self.money(in: nearby)
             let app = Self.tidy(String(title.split(separator: /\s[-–—:|]\s|:\s|-(?=[A-Z])/, maxSplits: 1).first ?? title[...]))
             let detail = block.dropFirst().last
@@ -364,11 +409,22 @@ public struct BillingEmailParser: Sendable {
                 effectiveDay: effective,
                 provesRecurring: true,
                 isSenderVerified: message.isAuthenticated,
+                store: .apple,
                 subject: subject
             ))
-            blockStart = index + 1
+            blockStart = kind == .priceChange ? index + 1 : end
         }
         return events
+    }
+
+    /// Where one item's lines stop: at its price, before the next item's title.
+    private static func appleItemEnd(_ lines: [String], start: Int, dateLine: Int) -> Int {
+        guard lines[start...dateLine].allSatisfy({ money(in: $0).isEmpty }) else { return dateLine + 1 }
+        for next in (dateLine + 1)..<max(dateLine + 1, min(lines.count, dateLine + 5)) {
+            if appleDateLabels.contains(where: lines[next].lowercased().hasPrefix) { break }
+            if money(in: lines[next]).isEmpty == false { return next + 1 }
+        }
+        return dateLine + 1
     }
 
     private static let appleDateLabels = ["renews", "renewal date", "expires", "starting", "se renouvelle"]

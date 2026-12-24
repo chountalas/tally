@@ -32,6 +32,7 @@ public enum StatementReader {
     }
 
     public static let mostBytes = 60_000_000
+    static let mostCells = 5_000_000
 
     /// CSV, TSV, OFX, QFX, QBO and XLSX. Old `.xls` files are turned into CSV by the app first.
     public static func read(_ data: Data) throws -> Statement {
@@ -42,7 +43,7 @@ public enum StatementReader {
         }
         let text = decode(data)
         if text.range(of: "<OFX>", options: .caseInsensitive) != nil { return try readOFX(text) }
-        return try read(rows: DelimitedText.rows(in: text))
+        return try read(rows: try DelimitedText.rows(in: text))
     }
 
     private static func decode(_ data: Data) -> String {
@@ -440,19 +441,32 @@ struct AmountStyle {
 
 /// Comma, semicolon, tab or pipe separated text with quoted cells.
 enum DelimitedText {
-    static func rows(in text: String) -> [[String]] {
+    /// Longer than any real cell, so a quote was opened and never closed. It
+    /// would hide every line after it.
+    private static let longestCell = 20_000
+
+    static func rows(in text: String) throws -> [[String]] {
         let separator = separator(in: text)
         var rows: [[String]] = []
         var (row, cell): ([String], [UInt8]) = ([], [])
-        var isQuoted = false
+        var (isQuoted, isBlank) = (false, true)
+        var cells = 0
         let bytes = Array(text.utf8)
         var index = 0
-        func endRow() {
+        func endCell() {
             row.append(String(decoding: cell, as: UTF8.self))
+            (cell, isBlank) = ([], true)
+            cells += 1
+        }
+        func endRow() {
+            if row.isEmpty, cell.isEmpty { return }
+            endCell()
             rows.append(row)
-            (row, cell) = ([], [])
+            row = []
         }
         while index < bytes.count {
+            guard cells <= StatementReader.mostCells else { throw StatementReader.Failure.tooLarge }
+            guard cell.count <= longestCell else { throw StatementReader.Failure.unreadable }
             let byte = bytes[index]
             if isQuoted {
                 if byte != UInt8(ascii: "\"") {
@@ -463,21 +477,20 @@ enum DelimitedText {
                 } else {
                     isQuoted = false
                 }
-            } else if byte == UInt8(ascii: "\""), cell.allSatisfy({ $0 == 0x20 }) {
-                cell = []
-                isQuoted = true
+            } else if byte == UInt8(ascii: "\""), isBlank {
+                (cell, isQuoted, isBlank) = ([], true, false)
             } else if byte == separator {
-                row.append(String(decoding: cell, as: UTF8.self))
-                cell = []
+                endCell()
             } else if byte == 0x0A || byte == 0x0D {
                 if byte == 0x0D, index + 1 < bytes.count, bytes[index + 1] == 0x0A { index += 1 }
                 endRow()
             } else {
                 cell.append(byte)
+                if byte != 0x20 { isBlank = false }
             }
             index += 1
         }
-        if cell.isEmpty == false || row.isEmpty == false { endRow() }
+        endRow()
         return rows
     }
 

@@ -8,25 +8,40 @@ struct Judge {
     let today: Day
 
     private var kind: ServiceKind? { group.service?.kind }
-    private var saysRecurring: Bool { group.descriptors.contains(where: \.saysRecurring) }
+    private var saysRecurring: Bool { group.recurringIDs.isEmpty == false }
+
+    /// One recurring line at a shop that also sells one-off things says nothing
+    /// about the rest of them.
+    private func saysRecurring(_ pattern: Pattern) -> Bool {
+        kind == .mixed ? pattern.charges.contains { group.recurringIDs.contains($0.id) } : saysRecurring
+    }
+
     private var looksInPerson: Bool { group.descriptors.filter(\.looksInPerson).count * 2 > max(1, group.descriptors.count) }
     private var proof: [BillingEvent] { group.emails.filter(\.provesRecurring) }
 
     /// A named shop or restaurant, unless something explicitly says membership.
-    private var isEverydaySpending: Bool { kind == .spending && saysRecurring == false && proof.isEmpty }
+    /// A standing transfer calls itself recurring too, but buys nothing.
+    private var isEverydaySpending: Bool {
+        guard kind == .spending else { return false }
+        if group.service?.id == "transfers" { return group.descriptors.contains { $0.searchText.contains("MEMBER") } == false }
+        return saysRecurring == false && proof.isEmpty
+    }
 
     func detections() -> [Detection] {
         if isEverydaySpending { return [] }
         let source = timeline()
         var patterns = PatternFinder.patterns(in: source, isKnownPlan: kind == .subscription, isBill: kind == .bill)
         if kind == .subscription || kind == .bill { patterns = joinRestarts(patterns) }
+        patterns = patterns.map(withoutYearlySwitch)
 
         var found = patterns.compactMap(detection(from:))
+        if let newer = newerPlan(than: &found, in: source, patterns: patterns) { found.append(newer) }
         if found.isEmpty, let single = singleCharge(in: source) { found = [single] }
         if found.isEmpty, let fromEmail = emailOnly() { found = [fromEmail] }
         // Two plans billed the same day differ only by price.
         let shared = Dictionary(grouping: found, by: \.id).filter { $0.value.count > 1 }.keys
         for index in found.indices where shared.contains(found[index].id) { found[index].id += "-\(found[index].amount)" }
+        for index in found.indices where found[..<index].contains(where: { $0.id == found[index].id }) { found[index].id += "-\(index)" }
         return found.map { detection in applyEmailState(detection, from: emails(about: detection, among: found)) }
     }
 
@@ -34,17 +49,22 @@ struct Judge {
     /// email that can't be pinned to exactly one changes none of them.
     private func emails(about plan: Detection, among plans: [Detection]) -> [BillingEvent] {
         guard plans.count > 1 else { return group.emails }
-        return group.emails.filter { email in plans.filter { concerns(email, $0) }.map(\.id) == [plan.id] }
+        return group.emails.filter { email in
+            if let charge = group.paid[email.id] { return plan.chargeIDs.contains(charge) }
+            let running = plans.filter { wasRunning($0, on: email.day) }
+            return (running.count == 1 ? running : running.filter { concerns(email, $0) }).map(\.id) == [plan.id]
+        }
+    }
+
+    /// A plan that stopped long before an email arrived has no part in it.
+    private func wasRunning(_ plan: Detection, on day: Day) -> Bool {
+        guard day >= plan.firstDay.adding(days: -31) else { return false }
+        return plan.status != .ended || day - plan.cadence.next(after: plan.lastDay, anchor: plan.billingDay) <= Self.grace(for: plan.cadence)
     }
 
     private func concerns(_ email: BillingEvent, _ plan: Detection) -> Bool {
-        if let amount = email.kind == .priceChange ? email.oldAmount ?? email.amount : email.amount {
-            let isCharged = group.charges.contains { plan.chargeIDs.contains($0.id) && $0.amount == amount && abs($0.day - email.day) <= 6 }
-            return isCharged || amount == plan.amount
-        }
+        if let amount = email.kind == .priceChange ? email.oldAmount ?? email.amount : email.amount { return amount == plan.amount }
         guard let day = email.effectiveDay else { return false }
-        // A plan that stopped long ago isn't billing on any later day.
-        if plan.status == .ended, email.day - plan.cadence.next(after: plan.lastDay, anchor: plan.billingDay) > Self.grace(for: plan.cadence) { return false }
         // Checked against the whole schedule: once a cancelled plan's last day
         // passes, its next due day has moved on to a month it won't reach.
         let due = plan.cadence.upcoming(after: plan.lastDay, onOrAfter: day.adding(days: -3), anchor: plan.billingDay)
@@ -81,12 +101,43 @@ struct Judge {
 
     /// Bank charges, plus receipts for charges no bank line covers.
     private func timeline() -> [Charge] {
-        let receipts = group.emails.filter { $0.kind == .charge && $0.amount != nil }.compactMap { email -> Charge? in
-            let isCovered = group.charges.contains { abs($0.day - email.day) <= 6 && $0.amount == email.amount }
-            guard isCovered == false, let amount = email.amount else { return nil }
-            return Charge(id: Self.emailPrefix + email.id, day: email.day, amount: amount, currency: group.currency, descriptor: email.merchant, account: "email")
+        group.charges + group.unbilled.map { email in
+            Charge(id: Self.emailPrefix + email.id, day: email.day, amount: email.amount ?? 0, currency: group.currency, descriptor: email.merchant, account: "email")
         }
-        return group.charges + receipts
+    }
+
+    /// Moving to a yearly plan on the billing day looks like one more monthly
+    /// charge at many times the price.
+    private func withoutYearlySwitch(_ pattern: Pattern) -> Pattern {
+        guard kind == .subscription, pattern.cadence == .monthly, pattern.charges.count >= 3, isYearlyPrice(pattern.last.amount, of: pattern.charges[pattern.charges.count - 2].amount) else { return pattern }
+        return Pattern(
+            charges: pattern.charges.dropLast(), cadence: pattern.cadence, anchor: pattern.anchor, purity: pattern.purity, regularity: pattern.regularity, skipped: pattern.skipped
+        )
+    }
+
+    private func isYearlyPrice(_ price: Decimal, of monthly: Decimal) -> Bool { price >= monthly * 5 && price <= monthly * 14 }
+
+    /// The latest charge, when no schedule explains it yet: a switch to yearly
+    /// billing, or a fresh start after everything before it had ended.
+    private func newerPlan(than found: inout [Detection], in source: [Charge], patterns: [Pattern]) -> Detection? {
+        let used = Set(patterns.flatMap { $0.charges.map(\.id) })
+        guard kind == .subscription, found.isEmpty == false, let newest = source.max(by: { ($0.day, $0.id) < ($1.day, $1.id) }), used.contains(newest.id) == false,
+              found.allSatisfy({ $0.lastDay < newest.day }), var plan = singleCharge(in: [newest]) else { return nil }
+        let monthly = found.indices.filter { found[$0].cadence == .monthly && found[$0].status != .ended }
+        if monthly.isEmpty {
+            // Back on the same schedule after a gap is the same subscription.
+            guard found.allSatisfy({ $0.status == .ended }) else { return plan }
+            if let old = found.indices.filter({ found[$0].cadence == plan.cadence }).max(by: { found[$0].lastDay < found[$1].lastDay }) {
+                let earlier = found.remove(at: old)
+                plan.firstDay = earlier.firstDay
+                plan.chargeIDs = earlier.chargeIDs + source.filter { $0.day > earlier.lastDay && $0.id.hasPrefix(Self.emailPrefix) == false }.map(\.id)
+            }
+            return plan
+        }
+        guard monthly.count == 1, isYearlyPrice(newest.amount, of: found[monthly[0]].amount) else { return nil }
+        found[monthly[0]].status = .ended
+        found[monthly[0]].nextDay = nil
+        return plan
     }
 
     static let emailPrefix = "email:"
@@ -119,6 +170,10 @@ struct Judge {
         // Rent to a private landlord looks exactly like a small online service.
         // Without one hint of what the business is, ask.
         if verdict == .subscription, hasIdentity == false { verdict = .unsure }
+        // A catalog row for "gyms" can't tell a membership from drop-in classes.
+        let isMembership = saysRecurring(pattern) || proof.isEmpty == false || pattern.cadence.months != nil && pattern.charges.count >= 3 && max(pattern.purity, pattern.regularity) >= 0.95
+        if verdict == .subscription, group.service?.isGeneric == true, isMembership == false { verdict = .unsure }
+        if verdict == .subscription, isHearsay { verdict = .unsure }
 
         let last = pattern.last
         let state = status(last: last, cadence: pattern.cadence, anchor: pattern.anchor)
@@ -147,6 +202,12 @@ struct Judge {
         )
     }
 
+    /// Known only from its own emails. A stranger can send those, so ask. Apple
+    /// and Google only send receipts for things that were bought.
+    private var isHearsay: Bool {
+        group.service == nil && group.charges.isEmpty && group.emails.contains { $0.store == .apple || $0.store == .google } == false
+    }
+
     /// Anything that says what this business is, beyond the charges' rhythm.
     private var hasIdentity: Bool {
         (kind != nil && kind != .spending) || saysRecurring || proof.isEmpty == false || group.isOpaque
@@ -167,7 +228,7 @@ struct Judge {
             score += 0.7
             if priceChange(in: pattern) == nil { reasons.append(pattern.priceVariation == 0 ? "Same price every time" : "Steady price") }
         }
-        if saysRecurring {
+        if saysRecurring(pattern) {
             score += 1.6
             reasons.append("The bank line calls it recurring")
         }
@@ -262,7 +323,7 @@ struct Judge {
         if state.status == .ended, proof.isEmpty { return nil }
         return make(
             from: last, all: charges, cadence: cadence, state: state,
-            verdict: proof.isEmpty ? .unsure : .subscription,
+            verdict: proof.isEmpty || isHearsay ? .unsure : .subscription,
             confidence: proof.isEmpty ? 0.5 : 0.85,
             reasons: [proof.isEmpty ? "The bank line calls it recurring" : "Confirmed by \(proof.count == 1 ? "an email" : "\(proof.count) emails")"]
         )
@@ -314,7 +375,7 @@ struct Judge {
         return Detection(
             id: planID(cadence, on: due),
             name: group.name, plan: nil, serviceID: group.service?.id, category: category,
-            verdict: amount > 0 && isFresh && latest.isSenderVerified ? .subscription : .unsure,
+            verdict: amount > 0 && isFresh && latest.isSenderVerified && isHearsay == false ? .subscription : .unsure,
             status: isStale ? .ended : .active,
             confidence: amount > 0 ? 0.9 : 0.55,
             reasons: [latest.isSenderVerified
