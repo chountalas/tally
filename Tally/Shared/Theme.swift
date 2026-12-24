@@ -83,7 +83,7 @@ enum Theme {
         static let ink = Color(lightHex: 0x2A1816, darkHex: 0xF8ECE9)
         static let inkSoft = Color(lightHex: 0x735E5B, darkHex: 0xBFAAA6)
         /// The quietest text, still at least 4.5 to 1 on every ground.
-        static let inkFaint = Color(lightHex: 0x826C69, darkHex: 0x9E8986)
+        static let inkFaint = Color(lightHex: 0x806A67, darkHex: 0x9E8986)
         static let hairline = Color(light: Color(hex: 0x2A1816).opacity(0.10), dark: Color(hex: 0xF8ECE9).opacity(0.11))
 
         /// Coral. For strokes and fills, never for small text.
