@@ -161,9 +161,23 @@ struct LibraryTests {
         for day in [Day(2026, 6, 12), Day(2026, 6, 13)] {
             library.refresh(today: day)
             #expect(library.plans.map { $0.status(on: day) } == [.trial])
+            #expect(library.plans.map { $0.nextDay(on: day) } == [Day(2026, 6, 20)])
         }
+        #expect(library.plans.map { $0.status(on: Day(2026, 6, 21)) } == [.active])
         library.record(charges: [charge(Day(2026, 6, 14), "17.99", "NETFLIX.COM")], from: source, today: Day(2026, 6, 15))
         #expect(library.plans.map { $0.status(on: Day(2026, 6, 15)) } == [.active])
+    }
+
+    @Test func anOldDateDoesNotHideANewTrial() throws {
+        var (library, _) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+        let id = try #require(library.plans.first?.id)
+        library.update(id) {
+            $0.edits.nextDay = Day(2026, 1, 15)
+            $0.detection?.status = .trial
+            $0.detection?.nextDay = Day(2026, 7, 1)
+        }
+        #expect(library.plans.map { $0.status(on: Day(2026, 6, 20)) } == [.trial])
+        #expect(library.plans.map { $0.nextDay(on: Day(2026, 6, 20)) } == [Day(2026, 7, 1)])
     }
 
     @Test func warnsWhenACancelledPlanChargesAgain() throws {
