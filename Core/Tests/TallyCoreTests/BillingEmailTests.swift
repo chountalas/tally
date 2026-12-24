@@ -119,16 +119,18 @@ struct BillingEmailTests {
 
     @Test(arguments: [
         ("Your subscription to Dropbox Plus has expired", "Come back any time."),
-        ("Your Plus has ended", "Your Dropbox Plus plan has ended."),
+        ("Your Plus has ended", "Your Dropbox Plus plan\nhas ended."),
         ("Your card was declined and your subscription has ended", "Update it to start again.")
     ])
-    func aPlanThatRanOutIsOver(subject: String, line: String) {
-        #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, [line])).map(\.kind) == [.canceled])
+    func aPlanThatRanOutIsOver(subject: String, text: String) {
+        #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, text.components(separatedBy: "\n"))).map(\.kind) == [.canceled])
     }
 
     @Test(arguments: [
         ("Your trial has ended", "Upgrade for $11.99/month to keep your extra space.", BillingEvent.Kind.trialEnded),
         ("Your free trial has expired", "You have not been charged.", .trialEnded),
+        ("Your free trial has ended", "You will be charged $11.99 a month if you upgrade.", .trialEnded),
+        ("Your trial has ended", "Your subscription has started at $11.99/month. You have not been charged yet.", .started),
         ("Your free trial has ended", "Your Dropbox subscription has started.", .started),
         ("Your trial is over", "You've been charged $11.99 for your first month.", .started)
     ])
