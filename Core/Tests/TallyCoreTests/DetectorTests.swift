@@ -125,6 +125,18 @@ struct DetectorTests {
         let unpriced = mail("Your free trial has started", Day(2026, 5, 10), "Your Dropbox trial ends on June 9, 2026.")
         #expect(detect([], emails: unpriced + end).detections.map(\.status) == [.ended])
         #expect(detect([charge(Day(2026, 6, 9), "11.99", "DROPBOX*XK29 DROPBOX.COM")], emails: start + end).detections.map(\.status) == [.active])
+        // Sounds paid, but only a charge or a receipt would prove it.
+        let paid = mail("Your trial has ended", Day(2026, 6, 9), "Your Dropbox subscription has started at $11.99/month.")
+        #expect(detect([], emails: paid).detections.map(\.verdict) == [.unsure])
+    }
+
+    @Test func aBiggerPlansTrialLeavesAPaidPlanAlone() {
+        let yearly = [charge(Day(2026, 1, 20), "119.88", "DROPBOX*2K4 DROPBOX.COM CA")]
+        let trial = events(email(from: "no-reply@dropbox.com", name: "Dropbox", "Your Dropbox Professional trial has ended", on: Day(2026, 6, 10), ["Upgrade for $19.99/month."]))
+        #expect(trial.map(\.kind) == [.trialEnded])
+        let found = detect(yearly, emails: trial).detections
+        #expect(found.map(\.status) == [.active])
+        #expect(found.map(\.cadence) == [.annual])
     }
 
     /// The catalog knows the word "yoga", not this studio.
