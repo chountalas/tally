@@ -80,7 +80,7 @@ struct WelcomeView: View {
     private func headline(isTight: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             if isTight { Text("Find every subscription you’re paying for").lineLimit(1) }
-            Text("Find every subscription\nyou’re paying for").minimumScaleFactor(0.7)
+            Text("Find every subscription\nyou’re paying for").lineLimit(2).minimumScaleFactor(0.7)
         }
         .font(Theme.Typography.rounded(isTight ? 36 : 40)).kerning(-1)
         .foregroundStyle(Theme.Colors.textPrimary)
