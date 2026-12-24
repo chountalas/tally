@@ -116,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        Theme.Typography.applyToBars()
         return true
     }
 }

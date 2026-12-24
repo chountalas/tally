@@ -100,23 +100,40 @@ enum Theme {
 
     // MARK: Typography
 
-    /// Words use the system's text styles, so they follow the person's text
-    /// size. Money is rounded, so an amount is never mistaken for a word.
+    /// Titles and money are in heavy rounded type, Tally's own voice.
+    /// Everything else is the system font in its own text styles.
     enum Typography {
-        static func money(_ style: Font.TextStyle = .body, _ weight: Font.Weight = .medium) -> Font {
+        static func money(_ style: Font.TextStyle = .body, _ weight: Font.Weight = .bold) -> Font {
             .system(style, design: .rounded, weight: weight).monospacedDigit()
         }
 
         #if os(macOS)
         /// The second line of a row. The Mac's own subheadline is tiny.
         static let detail = Font.callout
-        static let total = Font.system(size: 34, weight: .semibold, design: .rounded)
-        static let pageTitle = Font.system(size: 26, weight: .bold)
+        static let total = Font.system(size: 44, weight: .heavy, design: .rounded)
+        static let pageTitle = Font.system(size: 28, weight: .heavy, design: .rounded)
         #else
         static let detail = Font.subheadline
-        static let total = Font.system(.largeTitle, design: .rounded, weight: .semibold)
-        static let pageTitle = Font.system(.title, weight: .bold)
+        static let total = Font.system(.largeTitle, design: .rounded, weight: .heavy)
+        static let pageTitle = Font.system(.title, design: .rounded, weight: .heavy)
         #endif
-        static let sectionTitle = Font.system(.title3, weight: .semibold)
+        static let welcome = Font.system(.largeTitle, design: .rounded, weight: .heavy)
+        static let sectionTitle = Font.system(.title3, design: .rounded, weight: .bold)
+
+        #if os(iOS)
+        /// Titles in the system bars, which SwiftUI can't set a font on.
+        @MainActor static func applyToBars() {
+            let bar = UINavigationBar.appearance()
+            // Any larger and "Subscriptions" is cut off at the biggest text sizes.
+            bar.largeTitleTextAttributes = [.font: barFont(.largeTitle, size: 34, .heavy, upTo: 50)]
+            bar.titleTextAttributes = [.font: barFont(.headline, size: 17, .bold, upTo: 24)]
+        }
+
+        private static func barFont(_ style: UIFont.TextStyle, size: CGFloat, _ weight: UIFont.Weight, upTo limit: CGFloat) -> UIFont {
+            let plain = UIFont.systemFont(ofSize: size, weight: weight)
+            let rounded = plain.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? plain
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: rounded, maximumPointSize: limit)
+        }
+        #endif
     }
 }

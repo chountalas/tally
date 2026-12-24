@@ -29,7 +29,7 @@ struct WelcomeView: View {
     private var ways: some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Find every subscription you’re paying for").font(.largeTitle.bold()).foregroundStyle(Theme.Colors.ink).accessibilityAddTraits(.isHeader)
+                Text("Find every subscription you’re paying for").font(Theme.Typography.welcome).foregroundStyle(Theme.Colors.ink).accessibilityAddTraits(.isHeader)
                 Text("Tally reads your receipts and bank charges, works out what renews, and warns you before it does.").foregroundStyle(Theme.Colors.inkSoft)
             }
             .fixedSize(horizontal: false, vertical: true)
