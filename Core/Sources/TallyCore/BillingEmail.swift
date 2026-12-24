@@ -223,7 +223,7 @@ public struct BillingEmailParser: Sendable {
     /// "You will not be charged again if you cancel today" has not happened yet.
     private static func saysPlanEnded(at range: Range<Substring.Index>, in text: Substring) -> Bool {
         let (upTo, rest) = sentence(around: range, in: text)
-        if text[range].firstMatch(of: / will | (?:ends|expires) on/) != nil, rest.firstMatch(of: /\b(?:if|unless)\b/) != nil { return false }
+        if text[range].firstMatch(of: /\b(?:will|(?:ends|expires) on)\b/) != nil, rest.firstMatch(of: /\b(?:if|unless)\b/) != nil { return false }
         return saysPlanEnded(String(upTo))
     }
 
