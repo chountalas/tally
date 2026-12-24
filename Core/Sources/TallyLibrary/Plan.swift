@@ -38,6 +38,9 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     public var edits: Edits
     public var decision: Decision
     public let added: Day
+    /// The `Skipped.id` it was put in the list from. A new name must not make
+    /// Tally offer it again.
+    var keptFrom: String?
 
     init(detection: Detection, added: Day) {
         id = UUID()

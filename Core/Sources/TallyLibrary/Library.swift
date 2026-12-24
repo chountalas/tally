@@ -220,19 +220,36 @@ public struct Library: Codable, Sendable, Equatable {
         if plans[index].isManual { plans.remove(at: index) } else { plans[index].decision = .dismissed }
     }
 
-    /// "This is a subscription" for something Tally had left out.
-    public mutating func keepSkipped(_ item: Skipped, today: Day = .today()) {
+    /// "This is a subscription" for something Tally had left out. Look for
+    /// subscriptions again after this, then call `keep`.
+    public mutating func answer(_ item: Skipped) {
         insights[item.merchantKey] = MerchantInsight(name: item.name, category: "Other", isSubscription: true, confidence: 1)
-        refresh(today: today)
+    }
+
+    /// What was left out and hasn't been put in the list since.
+    public var leftOut: [Skipped] {
+        skipped.filter { isInList($0) == false }
+    }
+
+    private func isInList(_ item: Skipped) -> Bool {
+        plans.contains { $0.isManual && ($0.keptFrom == item.id || $0.name == item.name && $0.currency == item.currency) }
+    }
+
+    /// Puts it in the list, whether or not a schedule was found for it.
+    public mutating func keep(_ item: Skipped, today: Day = .today()) {
         let evidence = Set(item.chargeIDs)
         if let index = plans.firstIndex(where: { $0.evidence.isDisjoint(with: evidence) == false }) {
             plans[index].decision = .kept
+        } else if isInList(item) {
+            return
         } else if let last = charges.filter({ evidence.contains($0.id) }).max(by: { $0.day < $1.day }) {
             // No schedule to find, so start from the latest charge.
-            plans.append(Plan(
+            var plan = Plan(
                 name: item.name, amount: last.amount, currency: last.currency, cadence: .monthly,
                 nextDay: Cadence.monthly.upcoming(after: last.day, onOrAfter: today), category: "Other", added: today
-            ))
+            )
+            plan.keptFrom = item.id
+            plans.append(plan)
         }
     }
 

@@ -142,6 +142,15 @@ final class LibraryStore {
         Task { await find() }
     }
 
+    /// "It’s a subscription" for something Tally had left out.
+    func keep(_ item: Skipped) async {
+        let era = era
+        change { $0.answer(item) }
+        await find()
+        guard era == self.era else { return }
+        change { $0.keep(item, today: today) }
+    }
+
     private func save() {
         guard let file, isSample == false, phase == .ready else { return }
         needsSave = true
