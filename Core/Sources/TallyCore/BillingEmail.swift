@@ -26,6 +26,9 @@ public struct BillingEvent: Sendable, Identifiable, Equatable, Codable {
     /// write "your subscription renews for $399", so an event without this may
     /// raise a question but never adds or changes a subscription by itself.
     public var isSenderVerified: Bool
+    /// The app store or wallet that sent it, since only that store's bank lines
+    /// can belong to it.
+    public var store: Descriptor.Processor?
     public var subject: String
 }
 
@@ -84,6 +87,7 @@ public struct BillingEmailParser: Sendable {
             effectiveDay: effective,
             provesRecurring: proves,
             isSenderVerified: message.isAuthenticated && isVerified(kind, from: message.senderAddress, domain: domain, merchant: merchant.name, service: merchant.service, subject: subject),
+            store: Self.domain(domain, belongsTo: "google.com") ? .google : Self.domain(domain, belongsTo: "paypal.com") ? .paypal : nil,
             subject: subject
         )]
     }
@@ -357,7 +361,8 @@ public struct BillingEmailParser: Sendable {
 
     private func merchant(message: MIMEMessage, subject: String, lines: [String], domain: String) -> (name: String, service: Service?) {
         let isPlatform = Self.isPlatform(domain)
-        let sender = isPlatform ? nil : catalog.service(domain: domain)
+        // "Insurance" covers many insurers, so it names none of them.
+        let sender = isPlatform ? nil : catalog.service(domain: domain).flatMap { $0.isGeneric ? nil : $0 }
         if let sender, sender.kind != .mixed { return (sender.name, sender) }
         // Google, Microsoft and Amazon bill for many products from one address.
         if Self.isMultiProduct(domain), let service = resolved(subject).service {
@@ -511,6 +516,7 @@ public struct BillingEmailParser: Sendable {
                 effectiveDay: effective,
                 provesRecurring: true,
                 isSenderVerified: message.isAuthenticated,
+                store: .apple,
                 subject: subject
             ))
             blockStart = kind == .priceChange ? index + 1 : end
