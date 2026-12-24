@@ -126,7 +126,7 @@ public struct BillingEmailParser: Sendable {
 
     /// Open invoicing, and stores that write their own mail from a shared address.
     private static let anyoneCanWrite = [
-        "paypal.com", "square.com", "squareup.com", "mercurypay.com", "shopifyemail.com", "gumroad.com", "lemonsqueezy-mail.com", "sealsubscriptions-email.com", "polar.sh"
+        "paypal.com", "square.com", "squareup.com", "mercurypay.com", "shopifyemail.com", "gumroad.com", "lemonsqueezy-mail.com", "sealsubscriptions-email.com"
     ]
     private static let publishers = ["substack.com", "patreon.com", "medium.com", "beehiiv.com", "ghost.io", "buttondown.com", "kickstarter.com"]
     private static let publisherMailboxes: Set<String> = ["no-reply", "noreply", "billing", "receipts", "payments"]
