@@ -152,14 +152,14 @@ private struct DayCell: View {
     private var isCompact: Bool { width == .compact }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: isCompact ? .center : .leading, spacing: 5) {
             Text("\(day)")
                 .font(.system(size: 12.5, weight: .bold)).monospacedDigit()
                 .foregroundStyle(isToday ? Theme.Colors.onAccent : isPast ? Theme.Colors.textTertiary : Theme.Colors.textSecondary)
                 .frame(minWidth: 22, minHeight: 22)
                 .background(isToday ? Theme.Colors.accent : .clear, in: .circle)
             if isCompact {
-                if entries.isEmpty == false { Circle().fill(Theme.Colors.accent).frame(width: 6, height: 6).padding(.leading, 8) }
+                if entries.isEmpty == false { Circle().fill(Theme.Colors.accent).frame(width: 6, height: 6) }
             } else {
                 ViewThatFits(in: .horizontal) {
                     tiles(3)
@@ -171,7 +171,7 @@ private struct DayCell: View {
             Spacer(minLength: 0)
         }
         .padding(7)
-        .frame(maxWidth: .infinity, minHeight: isCompact ? 48 : 76, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: isCompact ? 48 : 76, alignment: isCompact ? .top : .topLeading)
         .background(entries.isEmpty || isPast ? Theme.Colors.bgInset.opacity(isPast ? 0.5 : 1) : Theme.Colors.accentSoft.opacity(0.55), in: .rect(cornerRadius: 12, style: .continuous))
     }
 
