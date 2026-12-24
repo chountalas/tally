@@ -117,6 +117,7 @@ private struct CannotOpenView: View {
 private struct MainView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var columns = NavigationSplitViewVisibility.automatic
     @FocusState private var isSearching: Bool
 
@@ -148,7 +149,7 @@ private struct MainView: View {
     }
 
     private func find() {
-        withAnimation { columns = .all } completion: { isSearching = true }
+        withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { columns = .all } completion: { isSearching = true }
     }
 }
 #else

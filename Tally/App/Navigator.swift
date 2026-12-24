@@ -64,7 +64,10 @@ final class Navigator {
 
     func go(to screen: Screen) {
         planID = nil
+        #if os(macOS)
+        // A phone's tab stays where it was left.
         if screen != .calendar { month = 0 }
+        #endif
         self.screen = screen
     }
 }
