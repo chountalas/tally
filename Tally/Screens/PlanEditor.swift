@@ -74,25 +74,18 @@ struct PlanEditor: View {
                     }
                 }
             }
+            #if os(macOS)
             HStack(alignment: .top, spacing: 12) {
-                if plan == nil || plan?.nextDay(on: store.today) != nil {
-                    Field(isEnding ? "Last day" : "Next charge") { DatePicker(isEnding ? "Last day" : "Next charge", selection: $nextDate, displayedComponents: .date) }
-                }
-                Field("Category") {
-                    Picker("Category", selection: Binding { category } set: { category = $0; hasPickedCategory = true }) {
-                        ForEach(categories, id: \.self) { Text($0).tag($0) }
-                    }
-                }
-                #if os(macOS)
+                if hasDay { Field(dayLabel) { dayPicker } }
+                Field("Category") { categoryPicker }
                 Field("Reminder") { reminderPicker }
-                #endif
             }
-            #if os(iOS)
-            // A third column leaves no room for a long category.
-            HStack {
-                Text("Reminder").font(.system(size: 13.5, weight: .medium)).accessibilityHidden(true)
-                Spacer()
-                reminderPicker.labelsHidden()
+            #else
+            // Side by side, a long category leaves no room for the others.
+            VStack(spacing: 8) {
+                if hasDay { line(dayLabel) { dayPicker } }
+                line("Category") { categoryPicker }
+                line("Reminder") { reminderPicker }
             }
             #endif
             if isDenied, reminder >= 0 { ProblemText(Reminders.deniedText) }
@@ -100,6 +93,26 @@ struct PlanEditor: View {
             Field("Notes") { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4).fieldStyle() }
         }
         .task { isDenied = await Reminders.isDenied() }
+    }
+
+    #if os(iOS)
+    private func line(_ label: String, @ViewBuilder content: () -> some View) -> some View {
+        HStack {
+            Text(label).font(.system(size: 13.5, weight: .medium)).accessibilityHidden(true)
+            Spacer()
+            content().labelsHidden()
+        }
+    }
+    #endif
+
+    private var hasDay: Bool { plan == nil || plan?.nextDay(on: store.today) != nil }
+    private var dayLabel: String { isEnding ? "Last day" : "Next charge" }
+    private var dayPicker: some View { DatePicker(dayLabel, selection: $nextDate, displayedComponents: .date) }
+
+    private var categoryPicker: some View {
+        Picker("Category", selection: Binding { category } set: { category = $0; hasPickedCategory = true }) {
+            ForEach(categories, id: \.self) { Text($0).tag($0) }
+        }
     }
 
     private var reminderPicker: some View {
