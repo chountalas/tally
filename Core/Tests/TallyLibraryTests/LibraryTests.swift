@@ -122,7 +122,7 @@ struct LibraryTests {
         #expect(library.plans.first?.detection?.priceChange != nil)
         #expect(library.plans.first?.amount == 9)
         library.record(charges: [charge(Day(2026, 7, 3), old, "NETFLIX.COM"), charge(Day(2026, 8, 3), new, "NETFLIX.COM")], from: source, today: Day(2026, 8, 4))
-        #expect(library.plans.first?.amount != 9)
+        #expect(library.plans.first?.amount == Decimal(string: new))
     }
 
     /// People open the app on days when no bank or mailbox is refreshed.
