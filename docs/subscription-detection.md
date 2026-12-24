@@ -7,7 +7,7 @@ Everything is in `Core/Sources/TallyCore`. It takes bank charges and billing ema
 1. **`Descriptor`** turns a bank line such as `PAYPAL *SPOTIFY 402-935-7733 CA` into a business and the processor it went through.
 2. **`ServiceCatalog`** matches the business to `ServiceTable.swift`. Each entry says whether the service sells subscriptions, sends bills, sells both or is everyday spending.
 3. **`BillingEmailParser`** reads receipts, renewals, trials, price changes, failed payments and cancellations. An email counts as proof only when the mail provider confirmed the sender's domain.
-4. **`PatternFinder`** looks for charges on a schedule, from weekly to every two years. It allows for weekends, short months, a missed month and changing prices, and can separate two plans at one business.
+4. **`PatternFinder`** looks for charges on a schedule, from weekly to yearly. It allows for weekends, short months, a missed month and changing prices, and can separate two plans at one business.
 5. **`Judge`** weighs the evidence. The result is a subscription, a regular bill, a question for the person, or nothing.
 
 `Library` in `TallyLibrary` then matches the results to the saved list. A person's name, price, date or yes-or-no answer always wins over detection, and "not a subscription" is remembered.
