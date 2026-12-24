@@ -201,7 +201,7 @@ public struct BillingEmailParser: Sendable {
         let isOwn = { (text: Substring) in
             text.matches(of: trialState).contains {
                 let before = sentence(around: $0.range, in: text).upTo.dropLast($0.output.count)
-                if before.firstMatch(of: /\b(?:your (?:[^\s.!?]+ ){0,7}?|free )$/) != nil { return true }
+                if before.firstMatch(of: /\b(?:your (?:[^\s.!?:]+ ){0,7}?|free )$/) != nil { return true }
                 guard name.isEmpty == false, let named = before.range(of: name, options: .backwards) else { return false }
                 return before[named.upperBound...].split(separator: " ").count <= 3
             }
@@ -241,7 +241,7 @@ public struct BillingEmailParser: Sendable {
     /// "After your payment failed, your plan has been cancelled" is a real one.
     private static func saysPlanEnded(_ sentence: String) -> Bool {
         if sentence.contains("cancel") {
-            return sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|\b(?:if|once|when|after|until) your (?:\w+ ){0,4}(?:subscription|membership|plan)\b[^,]* cancel|\bbefore your (?:\w+ ){0,4}(?:subscription|membership|plan) (?:is|gets|will) |cancell?ation (?:policy|policies|terms|fee)/) == nil
+            return sentence.firstMatch(of: cancelWarning) == nil && sentence.firstMatch(of: /(?:\bnot|n't|\bnever) (?:\w+ ){0,2}cancel|^\W*(?:if|unless|until|before) |^\W*(?:once|when|after) (?![^,]*, .*\b(?:has|have|was|we) (?:\w+ ){0,2}cancell?ed)|\b(?:if|once|when|after|until) your (?:\w+ ){0,4}(?:subscription|membership|plan)\b[^,]* cancel|\bbefore your (?:\w+ ){0,4}(?:subscription|membership|plan) (?:is|gets|will) |cancell?ation (?:policy|policies|terms|fee)/) == nil
         }
         guard sentence.firstMatch(of: /expir|\bend(?:s|ed)?\b/) != nil else { return true }
         // What runs out has to be the plan, not the card for it or its trial.
@@ -278,6 +278,9 @@ public struct BillingEmailParser: Sendable {
         /\b(?:your (?:[^\s.!?]+ ){0,6}?(?:subscription|membership|plan) (?:has (?:now |just )?(?:started|begun)|(?:starts|begins|started) (?:today|now|on)|is (?:now )?active)|(?:been|be|was|were|we|we've|we have) (?:charged|billed))\b/
     nonisolated(unsafe) private static let planEnding =
         /\b(?:subscription|membership|plan|auto-renew\w*)(?: \([^)\n]*\))?(?: period| term)?(?: (?:to|for|with|through|via) (?:(?! (?:not|has|is|was|will|\w+n't)\b)[^\n.!?:,]){1,30})?(?: (?:has|is|was|will|will not renew and|now|already|just|officially|automatically))* (?:expir\w+|ends?|ended)\b/
+    /// "Avoid cancellation of your plan" comes with a card that was turned down.
+    nonisolated(unsafe) private static let cancelWarning =
+        /\b(?:avoid|avoiding|prevent|stop) (?:(?!(?:we|we've|has|have|is|was)\b)[^\s,]+ ){0,6}cancel|\brisk of (?:being )?cancel|\bbefore cancell?ation\b(?! takes)/
     nonisolated(unsafe) private static let hasEnded = /\b(?:ended|expired|(?:has|have|was) (?:\w+ ){0,2}cancell?ed)$|\bwe(?:'ve| have)? (?:\w+ ){0,2}cancell?ed your\b/
     nonisolated(unsafe) private static let ownPrice =
         /\b(?:price (?:of|for) your|your (?:new |current |monthly |yearly |annual |subscription |membership |plan )*(?:price|rate|cost)|your [^\n.!?]{0,60}(?:subscription|membership|plan) (?:price|will (?:increase|change|cost|go up|renew at)|is (?:increasing|changing|going up)))\b/
