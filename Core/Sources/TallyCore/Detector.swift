@@ -85,70 +85,69 @@ struct Group {
     let name: String
     let service: Service?
     let currency: String
-    var charges: [Charge]
-    var emails: [BillingEvent]
+    var charges: [Charge] = []
+    var emails: [BillingEvent] = []
     /// Emails whose sender can't be tied to this business. Worth a question at
     /// most, since anyone can send a fake renewal notice.
     var unverifiedEmails: [BillingEvent] = []
-    var descriptors: [Descriptor]
+    /// Email id to the charge that paid it.
+    var paid: [String: String] = [:]
+    /// Receipts for money no bank line shows.
+    var unbilled: [BillingEvent] = []
+    var descriptors: [Descriptor] = []
+    /// Charges the bank itself calls recurring.
+    var recurringIDs: Set<String> = []
     /// `APPLE.COM/BILL` with nothing to say which app.
     let isOpaque: Bool
+
+    init(_ identity: Identity, currency: String) {
+        key = identity.key
+        name = identity.name
+        service = identity.service
+        isOpaque = identity.isOpaque
+        self.currency = currency
+    }
 }
 
 private struct Grouper {
     let catalog: ServiceCatalog
 
-    private struct Identity {
-        let key: String
-        let name: String
-        let service: Service?
-        let isOpaque: Bool
-    }
-
     func groups(charges: [Charge], emails: [BillingEvent]) -> [Group] {
         var descriptors: [String: Descriptor] = [:]
-        let text = { (charge: Charge) in charge.descriptor + "\n" + (charge.memo ?? "") }
-        for charge in charges where descriptors[text(charge)] == nil {
-            descriptors[text(charge)] = Descriptor(charge.descriptor, memo: charge.memo)
+        let lines = charges.map { charge in
+            let text = charge.descriptor + "\n" + (charge.memo ?? "")
+            let descriptor = descriptors[text] ?? Descriptor(charge.descriptor, memo: charge.memo)
+            descriptors[text] = descriptor
+            return PaymentMatcher.Line(charge: charge, descriptor: descriptor, identity: identity(of: descriptor))
         }
+        let payments = PaymentMatcher(lines: lines, emails: emails, identify: identity(of:))
+
         var groups: [String: Group] = [:]
-        let receipts = ReceiptIndex(emails: emails.filter(\.isSenderVerified))
-
-        for charge in charges {
-            let descriptor = descriptors[text(charge)] ?? Descriptor(charge.descriptor)
-            var identity = identity(of: descriptor)
-            if identity.service == nil || identity.service?.kind == .mixed || identity.isOpaque,
-               let receipt = receipts.match(charge, descriptor: descriptor, isOpaque: identity.isOpaque) {
-                identity = self.identity(of: receipt)
-            }
-            groups[identity.key + charge.currency, default: Group(
-                key: identity.key, name: identity.name, service: identity.service, currency: charge.currency,
-                charges: [], emails: [], descriptors: [], isOpaque: identity.isOpaque
-            )].charges.append(charge)
-            groups[identity.key + charge.currency]?.descriptors.append(descriptor)
+        for line in lines where payments.itemised.contains(line.charge.id) == false {
+            let identity = payments.identities[line.charge.id] ?? line.identity
+            groups[identity.key + line.charge.currency, default: Group(identity, currency: line.charge.currency)].charges.append(line.charge)
+            groups[identity.key + line.charge.currency]?.descriptors.append(line.descriptor)
+            if line.descriptor.saysRecurring { groups[identity.key + line.charge.currency]?.recurringIDs.insert(line.charge.id) }
         }
 
-        for email in emails.filter({ $0.currency != nil }) + emails.filter({ $0.currency == nil }) {
+        for original in emails.filter({ $0.currency != nil }) + emails.filter({ $0.currency == nil }) {
+            var email = original
             let identity = identity(of: email)
+            let isBilledAsStated = email.currency.map { groups[identity.key + $0]?.charges.isEmpty == false } ?? false
+            if isBilledAsStated == false, let billed = email.currency.flatMap({ payments.billedCurrency["\(identity.key)|\($0)"] }) {
+                // A dollar price on a plan the bank bills in another currency.
+                (email.currency, email.amount, email.oldAmount) = (billed, nil, nil)
+            }
             // A cancellation rarely states a currency. File it with the plan,
             // unless that means guessing which of two plans it ends.
             let billed = groups.values.filter { $0.key == identity.key }.map(\.currency)
             guard email.currency != nil || billed.count <= 1 else { continue }
             let currency = email.currency ?? billed.first ?? "USD"
-            var group = groups[identity.key + currency] ?? Group(
-                key: identity.key, name: identity.name, service: identity.service, currency: currency,
-                charges: [], emails: [], descriptors: [], isOpaque: false
-            )
-            if email.isSenderVerified { group.emails.append(email) } else { group.unverifiedEmails.append(email) }
+            var group = groups[identity.key + currency] ?? Group(identity, currency: currency)
+            group.paid[email.id] = payments.paid[email.id]
+            if email.isSenderVerified || group.paid[email.id] != nil { group.emails.append(email) } else { group.unverifiedEmails.append(email) }
+            if payments.unbilled.contains(email.id), email.amount != nil { group.unbilled.append(email) }
             groups[identity.key + currency] = group
-        }
-        for (key, group) in groups where group.unverifiedEmails.isEmpty == false {
-            // Money that left the account on cue vouches for the email.
-            let isVouched = { (email: BillingEvent) in
-                email.amount.map { amount in group.charges.contains { $0.amount == amount && abs($0.day - email.day) <= 6 } } ?? false
-            }
-            groups[key]?.emails += group.unverifiedEmails.filter(isVouched)
-            groups[key]?.unverifiedEmails.removeAll(where: isVouched)
         }
         return groups.values.sorted { $0.key + $0.currency < $1.key + $1.currency }
     }
@@ -158,8 +157,7 @@ private struct Grouper {
             return Identity(
                 key: service.isGeneric ? "\(service.id):\(descriptor.key)" : service.id,
                 name: service.isGeneric ? descriptor.name : service.name,
-                service: service,
-                isOpaque: false
+                service: service
             )
         }
         switch descriptor.processor {
@@ -172,33 +170,11 @@ private struct Grouper {
 
     private func identity(of email: BillingEvent) -> Identity {
         if let service = email.serviceID.flatMap(catalog.service(id:)) {
-            return Identity(key: service.id, name: service.name, service: service, isOpaque: false)
+            return Identity(key: service.id, name: service.name, service: service)
         }
         let descriptor = Descriptor(email.merchant)
         // A local gym's emails belong with its bank charges.
         if let service = catalog.service(matching: descriptor), service.isGeneric, service.kind != .spending { return self.identity(of: descriptor) }
-        return Identity(key: descriptor.key, name: email.merchant, service: nil, isOpaque: false)
-    }
-}
-
-/// Matches bank charges to the receipt that explains them.
-private struct ReceiptIndex {
-    private let byAmount: [Decimal: [BillingEvent]]
-
-    init(emails: [BillingEvent]) {
-        let receipts = emails.filter { ($0.kind == .charge || $0.kind == .started || $0.kind == .renewalNotice) && $0.amount != nil }
-        byAmount = Dictionary(grouping: receipts) { $0.amount ?? 0 }
-    }
-
-    func match(_ charge: Charge, descriptor: Descriptor, isOpaque: Bool) -> BillingEvent? {
-        let candidates = (byAmount[charge.amount] ?? []).filter { email in
-            let due = email.kind == .renewalNotice ? email.effectiveDay ?? email.day : email.day
-            return (-3...6).contains(charge.day - due) && (email.currency ?? charge.currency) == charge.currency
-        }
-        if isOpaque || descriptor.processor == .paypal { return candidates.count == 1 ? candidates[0] : nil }
-        let words = Set(descriptor.key.split(separator: " "))
-        return candidates.first { email in
-            Descriptor(email.merchant).key.split(separator: " ").contains { $0.count > 2 && words.contains($0) }
-        }
+        return Identity(key: descriptor.key, name: email.merchant, service: nil)
     }
 }
