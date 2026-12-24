@@ -81,7 +81,7 @@ struct LibraryTests {
         #expect(plan.status(on: Day(2026, 7, 4)) == .active)
 
         var monthEnd = Library()
-        monthEnd.add(Plan(name: "Rent", amount: 900, currency: "USD", cadence: .monthly, nextDay: Day(2026, 1, 31), category: "Home", added: today), today: Day(2026, 2, 1))
+        monthEnd.add(Plan(name: "Rent", amount: 900, currency: "USD", cadence: .monthly, nextDay: Day(2026, 1, 31), category: "Home", added: today))
         let due = monthEnd.due(from: Day(2026, 2, 1), through: Day(2026, 4, 30), today: Day(2026, 2, 1))
         #expect(due.map(\.day) == [Day(2026, 2, 28), Day(2026, 3, 31), Day(2026, 4, 30)])
     }
