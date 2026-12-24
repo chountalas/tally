@@ -115,6 +115,7 @@ struct BillingEmailTests {
         ("Your card has expired", "Good news: your Dropbox subscription has not ended."),
         ("Your trial membership has ended", "Your paid Dropbox membership has started."),
         ("Your free trial has ended", "Your Dropbox subscription has started."),
+        ("Your card has expired", "We try three times before your subscription has been canceled."),
         ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends."),
         ("Cancellation request", "After you ask to cancel, your subscription has a notice period before it is canceled.")
     ])
@@ -127,7 +128,8 @@ struct BillingEmailTests {
         ("Your Plus has ended", "Your Dropbox Plus plan\nhas ended."),
         ("Your card was declined and your subscription has ended", "Update it to start again."),
         ("Your annual subscription through Roku has ended", "Come back any time."),
-        ("Dropbox subscription has ended", "This email is to confirm that your Dropbox subscription has ended.")
+        ("Dropbox subscription has ended", "This email is to confirm that your Dropbox subscription has ended."),
+        ("Your card has expired", "Your Dropbox membership has been canceled.")
     ])
     func aPlanThatRanOutIsOver(subject: String, text: String) {
         #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, text.components(separatedBy: "\n"))).map(\.kind) == [.canceled])
@@ -143,6 +145,7 @@ struct BillingEmailTests {
         ("Your trial has ended", "Your subscription has started at $11.99/month. You have not been charged yet.", .started),
         ("Your trial has ended", "Your subscription has started at $11.99/month, so you do not need to do anything.", .started),
         ("Your free trial has ended", "Your Dropbox subscription has started.", .started),
+        ("Your trial has ended", "You've upgraded: your subscription has started at $11.99/month.", .started),
         ("Your trial is over", "You've been charged $11.99 for your first month.", .started)
     ])
     func aTrialEndsPaidOrUnpaid(subject: String, line: String, kind: BillingEvent.Kind) {
