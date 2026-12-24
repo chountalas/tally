@@ -3,9 +3,11 @@ import Foundation
 import TallyCore
 import TallyLibrary
 
+/// Both need an unlocked device, so Siri never reads a list out to a stranger.
 struct MonthlyCostIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Monthly Subscription Cost"
     static let description = IntentDescription("Adds up what your subscriptions cost in a month.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @MainActor
     func perform() async throws -> some ReturnsValue<Double> & ProvidesDialog {
@@ -21,6 +23,7 @@ struct MonthlyCostIntent: AppIntent {
 struct UpcomingChargesIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Upcoming Charges"
     static let description = IntentDescription("Lists the subscriptions and bills due in the next 7 days.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @MainActor
     func perform() async throws -> some ReturnsValue<[String]> & ProvidesDialog {
