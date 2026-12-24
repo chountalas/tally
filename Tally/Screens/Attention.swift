@@ -57,8 +57,10 @@ struct RemovedNote: View {
                 try? await Task.sleep(for: .seconds(10))
                 if Task.isCancelled == false { store.forgetRemoved() }
             }
-            // Removing the last one goes back to the start by itself. That isn't moving on.
-            .onChange(of: [navigator.planID?.uuidString, navigator.screen.id]) { if store.library.isEmpty == false { store.forgetRemoved() } }
+            // Removing one closes its page, and removing the last one goes back to the start. Neither is moving on.
+            .onChange(of: [plan.id.uuidString, navigator.planID?.uuidString, navigator.screen.id]) { old, new in
+                if old[0] == new[0], store.library.isEmpty == false { store.forgetRemoved() }
+            }
         }
     }
 }

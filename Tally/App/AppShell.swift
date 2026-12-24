@@ -129,12 +129,9 @@ private struct MainView: View {
                 }
                 .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 360)
         } detail: {
-            Group {
-                if let plan = navigator.planID.flatMap({ id in store.library.plans.first { $0.id == id } }) {
-                    PlanDetailView(plan: plan).id(plan.id)
-                } else {
-                    ScreenView(screen: navigator.screen)
-                }
+            // The screen stays under an open subscription, so going back lands where the person was.
+            NavigationStack(path: navigator.openPlan(on: navigator.screen, in: store)) {
+                ScreenView(screen: navigator.screen).navigationDestination(for: UUID.self) { PlanPage(id: $0) }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
         }
@@ -150,7 +147,7 @@ private struct MainView: View {
         TabView(selection: Binding { navigator.screen } set: { navigator.go(to: $0) }) {
             ForEach(Screen.allCases) { screen in
                 Tab(screen.title, systemImage: screen.icon, value: screen) {
-                    NavigationStack(path: openPlan(on: screen)) {
+                    NavigationStack(path: navigator.openPlan(on: screen, in: store)) {
                         ScreenView(screen: screen)
                             .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
                             .navigationDestination(for: UUID.self) { PlanPage(id: $0) }
@@ -159,14 +156,17 @@ private struct MainView: View {
             }
         }
     }
+}
+#endif
 
+private extension Navigator {
     /// The subscription open over a screen, if any. Only the visible screen has one, and it closes when the subscription leaves the list.
-    private func openPlan(on screen: Screen) -> Binding<[UUID]> {
-        Binding {
-            guard navigator.screen == screen, let id = navigator.planID, store.library.plans.contains(where: { $0.id == id }) else { return [] }
+    func openPlan(on screen: Screen, in store: LibraryStore) -> Binding<[UUID]> {
+        Binding { [self] in
+            guard self.screen == screen, let id = planID, store.library.plans.contains(where: { $0.id == id }) else { return [] }
             return [id]
-        } set: { path in
-            if navigator.screen == screen { navigator.planID = path.last }
+        } set: { [self] path in
+            if self.screen == screen { planID = path.last }
         }
     }
 }
@@ -180,7 +180,6 @@ private struct PlanPage: View {
         if let plan = store.library.plans.first(where: { $0.id == id }) { PlanDetailView(plan: plan).id(id) }
     }
 }
-#endif
 
 private struct ScreenView: View {
     let screen: Screen

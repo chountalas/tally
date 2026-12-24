@@ -170,17 +170,22 @@ private struct LeftOut: View {
     }
 
     private var items: [Item] {
-        let refused = store.library.plans.filter { $0.decision == .dismissed }.map { plan in
-            Item(id: plan.id.uuidString, name: plan.name, detail: "You said no to this") {
-                store.change { $0.update(plan.id) { $0.decision = .kept } }
-                return plan.id
-            }
-        }
+        let asked = store.library.plans.filter { $0.isQuestion(on: store.today) }.map { keep($0, "Tally found this") }
+        let refused = store.library.plans.filter { $0.decision == .dismissed }.map { keep($0, "You said no to this") }
         let skipped = store.library.leftOut.map { item in
             Item(id: item.id, name: item.name, detail: "\(item.reason), \(item.chargeCount) charges") { await store.keep(item) }
         }
         let typed = search.trimmingCharacters(in: .whitespaces)
-        return (refused + skipped).filter { typed.isEmpty || $0.name.localizedStandardContains(typed) }
+        if typed.isEmpty { return refused + skipped }
+        // Typing in what Tally is already asking about answers it, or it would be listed twice.
+        return (asked + refused + skipped).filter { $0.name.localizedStandardContains(typed) }
+    }
+
+    private func keep(_ plan: Plan, _ detail: String) -> Item {
+        Item(id: plan.id.uuidString, name: plan.name, detail: detail) {
+            store.change { $0.update(plan.id) { $0.decision = .kept } }
+            return plan.id
+        }
     }
 
     var body: some View {

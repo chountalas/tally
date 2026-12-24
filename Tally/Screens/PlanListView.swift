@@ -6,18 +6,21 @@ enum PlanOrder: String, CaseIterable {
     case nextCharge = "Next charge", price = "Price", name = "Name"
 }
 
-/// The list in its parts: what you pay for, your bills, and what has ended.
+/// The list in its parts: what you pay for, your bills, what has ended and, in
+/// a search, what Tally is still asking about.
 struct PlanGroups {
-    let subscriptions, bills, ended: [Plan]
+    let subscriptions, bills, ended, unsure: [Plan]
 
-    var isEmpty: Bool { subscriptions.isEmpty && bills.isEmpty && ended.isEmpty }
+    var isEmpty: Bool { subscriptions.isEmpty && bills.isEmpty && ended.isEmpty && unsure.isEmpty }
 
     @MainActor
     init(_ store: LibraryStore, matching search: String, by order: PlanOrder) {
         let today = store.today
-        let listed = store.library.plans.filter { plan in
-            plan.isListed && (search.isEmpty || plan.name.localizedStandardContains(search) || plan.category.localizedStandardContains(search))
+        let matching = store.library.plans.filter { plan in
+            search.isEmpty || plan.name.localizedStandardContains(search) || plan.category.localizedStandardContains(search)
         }
+        let listed = matching.filter(\.isListed)
+        unsure = search.isEmpty ? [] : matching.filter { $0.isQuestion(on: today) }
         let current = listed.filter { $0.status(on: today) != .ended }.sorted { one, other in
             switch order {
             case .nextCharge: (one.nextDay(on: today)?.number ?? .max, one.name) < (other.nextDay(on: today)?.number ?? .max, other.name)
@@ -126,6 +129,7 @@ struct Sidebar: View {
             if groups.ended.isEmpty == false {
                 Section("Ended", isExpanded: Binding { showsEnded || search.isEmpty == false } set: { showsEnded = $0 }) { rows(groups.ended) }
             }
+            if groups.unsure.isEmpty == false { Section("Tally isn’t sure about") { rows(groups.unsure) } }
             if groups.isEmpty, search.isEmpty == false { NoMatch(search: search).selectionDisabled() }
         }
         .searchable(text: $search, placement: .sidebar, prompt: "Search")
@@ -200,6 +204,7 @@ struct PlanSections: View {
                 if search.isEmpty { Button(showsEnded ? "Hide" : "Show \(groups.ended.count)") { showsEnded.toggle() }.foregroundStyle(Theme.Colors.coralText) }
             }
         }
+        if groups.unsure.isEmpty == false { section("Tally isn’t sure about", groups.unsure) {} }
         if groups.isEmpty, search.isEmpty == false { NoMatch(search: search) }
     }
 
