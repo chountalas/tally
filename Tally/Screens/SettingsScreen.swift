@@ -83,13 +83,8 @@ struct SettingsScreen: View {
     }
 
     private var reminderDetail: String {
-        if store.library.settings.reminderDays == nil { return "None, unless a subscription has its own" }
-        #if os(macOS)
-        let settings = "System Settings"
-        #else
-        let settings = "the Settings app"
-        #endif
-        return isDenied ? "Notifications for Tally are turned off in \(settings)" : "Trials always get a day’s warning"
+        if isDenied { return Reminders.deniedText }
+        return store.library.settings.reminderDays == nil ? "None, unless a subscription has its own" : "Trials always get a day’s warning"
     }
 
     private func setting<Value>(_ path: WritableKeyPath<Library.Settings, Value> & Sendable) -> Binding<Value> {

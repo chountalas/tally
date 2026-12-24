@@ -218,8 +218,11 @@ public struct Library: Codable, Sendable, Equatable {
 
     /// What was left out and hasn't been put in the list since.
     public var leftOut: [Skipped] {
-        let added = Set(plans.filter(\.isManual).map { [$0.name, $0.currency] })
-        return skipped.filter { added.contains([$0.name, $0.currency]) == false }
+        skipped.filter { isInList($0) == false }
+    }
+
+    private func isInList(_ item: Skipped) -> Bool {
+        plans.contains { $0.isManual && ($0.keptFrom == item.id || $0.name == item.name && $0.currency == item.currency) }
     }
 
     /// Puts it in the list, whether or not a schedule was found for it.
@@ -227,14 +230,16 @@ public struct Library: Codable, Sendable, Equatable {
         let evidence = Set(item.chargeIDs)
         if let index = plans.firstIndex(where: { $0.evidence.isDisjoint(with: evidence) == false }) {
             plans[index].decision = .kept
-        } else if plans.contains(where: { $0.isManual && $0.name == item.name && $0.currency == item.currency }) {
+        } else if isInList(item) {
             return
         } else if let last = charges.filter({ evidence.contains($0.id) }).max(by: { $0.day < $1.day }) {
             // No schedule to find, so start from the latest charge.
-            plans.append(Plan(
+            var plan = Plan(
                 name: item.name, amount: last.amount, currency: last.currency, cadence: .monthly,
                 nextDay: Cadence.monthly.upcoming(after: last.day, onOrAfter: today), category: "Other", added: today
-            ))
+            )
+            plan.keptFrom = item.id
+            plans.append(plan)
         }
     }
 

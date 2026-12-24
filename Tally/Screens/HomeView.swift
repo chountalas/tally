@@ -6,6 +6,12 @@ import TallyLibrary
 struct HomeView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @State private var isPermissionUndecided = false
+
+    /// Once there is something to remind about.
+    private var canOfferReminders: Bool {
+        store.isSample == false && store.library.settings.reminderDays != nil && store.overview.nextMonth.isEmpty == false
+    }
 
     var body: some View {
         let overview = store.overview
@@ -19,7 +25,7 @@ struct HomeView: View {
                 Hero(overview: overview)
                 if overview.questions.isEmpty == false { QuestionDeck(questions: overview.questions) }
                 NoticeList(notices: overview.notices)
-                ReminderNudge()
+                if canOfferReminders, isPermissionUndecided { ReminderNudge { isPermissionUndecided = false } }
                 if overview.nextMonth.isEmpty == false { ComingUp(due: overview.nextMonth, currency: overview.currency) }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: Theme.Spacing.gap) { charts(overview, sideBySide: true) }
@@ -27,6 +33,7 @@ struct HomeView: View {
                 }
             }
         }
+        .task(id: canOfferReminders) { isPermissionUndecided = await Reminders.isUndecided() }
     }
 
     @ViewBuilder
@@ -80,7 +87,7 @@ private struct Hero: View {
     private var detail: Text {
         let year = Text((overview.subscriptions * 12).money(overview.currency, rounded: true)).foregroundStyle(Theme.Colors.textPrimary).bold()
         var text = Text("That’s \(year) a year across \(overview.subscriptionCount) \(overview.subscriptionCount == 1 ? "subscription" : "subscriptions").")
-        if overview.billCount > 0 { text = Text("\(text) Regular bills add \(overview.bills.money(overview.currency, rounded: true)) a month.") }
+        if overview.billCount > 0 { text = Text("\(text) Regular bills add \(overview.billTotals.sum(mainly: overview.currency, rounded: true)) a month.") }
         if overview.otherCurrencies.isEmpty == false {
             text = Text("\(text) Plus \(overview.otherCurrencies.listed) a month in other currencies.")
         }
@@ -88,35 +95,27 @@ private struct Hero: View {
     }
 }
 
-/// Asks for notification permission once there is something to remind about.
+/// Asks before the system does, so its question comes as no surprise.
 private struct ReminderNudge: View {
+    let onAnswer: () -> Void
     @Environment(LibraryStore.self) private var store
-    @State private var isShown = false
 
     var body: some View {
-        Group {
-            if isShown {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) {
-                        offer
-                        Spacer(minLength: 8)
-                        buttons
-                    }
-                    VStack(alignment: .leading, spacing: 14) {
-                        offer
-                        buttons
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
-                .background(Theme.Colors.accentSoft.opacity(0.6), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                offer
+                Spacer(minLength: 8)
+                buttons
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                offer
+                buttons
             }
         }
-        .task(id: store.overview.nextMonth.isEmpty) {
-            guard store.isSample == false, store.overview.nextMonth.isEmpty == false, store.library.settings.reminderDays != nil else { return }
-            isShown = await Reminders.isUndecided()
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(Theme.Colors.accentSoft.opacity(0.6), in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
     private var offer: some View {
@@ -138,7 +137,7 @@ private struct ReminderNudge: View {
     }
 
     private func answer(_ wantsReminders: Bool) {
-        isShown = false
+        onAnswer()
         Task {
             let isAllowed = wantsReminders ? await Reminders.askPermission() : false
             store.change { $0.settings.reminderDays = isAllowed ? $0.settings.reminderDays : nil }

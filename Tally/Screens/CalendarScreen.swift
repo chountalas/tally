@@ -159,7 +159,10 @@ private struct DayCell: View {
                 .frame(minWidth: 22, minHeight: 22)
                 .background(isToday ? Theme.Colors.accent : .clear, in: .circle)
             if isCompact {
-                if entries.isEmpty == false { Circle().fill(Theme.Colors.accent).frame(width: 6, height: 6) }
+                if entries.isEmpty == false {
+                    Circle().fill(Theme.Colors.accent).frame(width: 6, height: 6)
+                        .accessibilityElement().accessibilityLabel(entries.map(\.plan.name).formatted(.list(type: .and)))
+                }
             } else {
                 ViewThatFits(in: .horizontal) {
                     tiles(3)

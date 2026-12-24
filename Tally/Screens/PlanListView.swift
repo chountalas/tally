@@ -15,7 +15,7 @@ struct PlanListView: View {
 
     var body: some View {
         let overview = store.overview
-        Page(title: "Subscriptions", detail: Text("\(overview.subscriptionCount) active, \(overview.subscriptions.money(overview.currency)) a month")) {
+        Page(title: "Subscriptions", detail: Text("\(overview.subscriptionCount) active, \(overview.subscriptionTotals.sum(mainly: overview.currency)) a month")) {
             tools
         } content: {
             let groups = groups
@@ -107,8 +107,8 @@ struct PlanListView: View {
         let overview = store.overview
         let isWhole = search.isEmpty
         return [
-            (title: "You’re paying for", plans: current.filter { $0.isBill == false }, total: isWhole ? overview.subscriptions.money(overview.currency) : nil),
-            (title: "Regular bills", plans: current.filter(\.isBill), total: isWhole ? overview.bills.money(overview.currency) : nil),
+            (title: "You’re paying for", plans: current.filter { $0.isBill == false }, total: isWhole ? overview.subscriptionTotals.sum(mainly: overview.currency) : nil),
+            (title: "Regular bills", plans: current.filter(\.isBill), total: isWhole ? overview.billTotals.sum(mainly: overview.currency) : nil),
             (title: "Ended", plans: ended, total: nil)
         ].filter { $0.plans.isEmpty == false }
     }

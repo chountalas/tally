@@ -20,6 +20,7 @@ struct PlanEditor: View {
     /// -2 follows the app setting, -1 is never.
     @State private var reminder: Int
     @State private var hasPickedCategory = false
+    @State private var isDenied = false
 
     init(plan: Plan?) {
         _plan = State(initialValue: plan)
@@ -89,9 +90,11 @@ struct PlanEditor: View {
                     }
                 }
             }
+            if isDenied, reminder >= 0 { ProblemText(Reminders.deniedText) }
             Toggle("This is a regular bill, like rent or power", isOn: $isBill).font(.system(size: 13.5, weight: .medium)).padding(.trailing, 4)
             Field("Notes") { TextField("Notes", text: $notes, prompt: Text("Who shares it, which card, how to cancel…"), axis: .vertical).lineLimit(2...4).fieldStyle() }
         }
+        .task { isDenied = await Reminders.isDenied() }
     }
 
     private var currencies: [String] {
@@ -131,6 +134,9 @@ struct PlanEditor: View {
             new.edits.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
             new.edits.reminderDays = reminder == -2 ? nil : reminder
             store.changeAndFind { $0.add(new) }
+        }
+        if reminder >= 0, store.isSample == false {
+            Task { if await Reminders.isUndecided(), await Reminders.askPermission() { await store.refreshReminders() } }
         }
         dismiss()
     }
