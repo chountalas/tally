@@ -116,6 +116,8 @@ struct BillingEmailTests {
         ("Your trial membership has ended", "Your paid Dropbox membership has started."),
         ("Your free trial has ended", "Your Dropbox subscription has started."),
         ("Your card has expired", "Update it before your subscription is canceled."),
+        ("Your card has expired", "The card used by your Dropbox subscription has expired."),
+        ("Your card has expired", "We've canceled your scheduled payment for your Dropbox plan."),
         ("An update to our cancellation policy", "Once your subscription is canceled, you keep access until the period ends."),
         ("Cancellation request", "After you ask to cancel, your subscription has a notice period before it is canceled.")
     ])
@@ -152,6 +154,12 @@ struct BillingEmailTests {
     ])
     func aTrialEndsPaidOrUnpaid(subject: String, line: String, kind: BillingEvent.Kind) {
         #expect(events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: today, [line])).map(\.kind) == [kind])
+    }
+
+    /// Newspapers write about trials too, with millions of dollars in them.
+    @Test(arguments: ["The trial has begun", "Breaking news: The fraud trial is over"])
+    func aCourtTrialIsNoSubscription(subject: String) {
+        #expect(events(email(from: "nytdirect@nytimes.com", name: "The New York Times", subject, on: today, ["The company could pay $5,000 a day. Your subscription makes this work possible."])).isEmpty)
     }
 
     /// Shops and writers choose the words that leave from these addresses.
