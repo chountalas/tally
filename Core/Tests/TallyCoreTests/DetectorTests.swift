@@ -212,6 +212,26 @@ struct DetectorTests {
         #expect(found.map(\.status) == [.active])
     }
 
+    /// Known only from email, so the emails have to tell the two cases apart.
+    @Test func twoAccountsAtOnePriceAreTwoPlansButAnInvoiceIsNot() {
+        let days = [Day(2026, 4, 3), Day(2026, 5, 3), Day(2026, 6, 3)]
+        let mine = receipts(days, from: "no-reply@spotify.com", "Spotify", "$11.99")
+        let theirs = receipts(days.map { $0.adding(days: 2) }, from: "no-reply@spotify.com", "Spotify", "$11.99")
+        let invoices = days.flatMap { events(email(from: "no-reply@spotify.com", name: "Spotify", "Invoice from Spotify", on: $0, ["Your subscription", "Total", "$11.99"])) }
+        #expect(detect([], emails: mine + theirs).detections.count == 2)
+        #expect(detect([], emails: mine + invoices + mine).detections.count == 1)
+    }
+
+    @Test func aReceiptFromAnUnknownSenderJoinsItsCharge() {
+        let bank = monthly(5, ending: Day(2026, 6, 3), "24.00", "LANTERNLABS.COM")
+        let receipt = receipts([Day(2026, 6, 3)], from: "billing@paddle.example", "Lantern Labs", "$24.00").map { event in
+            var event = event
+            event.isSenderVerified = false
+            return event
+        }
+        #expect(detect(bank, emails: receipt).detections.map(\.chargeIDs.count) == [5])
+    }
+
     private func appleReceipt(_ day: Day, _ items: [(String, String)]) -> [BillingEvent] {
         let next = day.adding(months: 1).components
         return events(email(from: "no_reply@email.apple.com", "Your receipt from Apple", on: day, items.flatMap { [$0.0, "Pro (Monthly)", "Renews \(next.month)/\(next.day)/\(next.year)", $0.1] }))
