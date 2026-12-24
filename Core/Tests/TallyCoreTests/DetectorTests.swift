@@ -89,6 +89,11 @@ struct DetectorTests {
         let status = { (today: Day) in Detector().detect(charges: charges, emails: canceled, today: today).detections.map(\.status) }
         #expect(status(Day(2026, 4, 1)) == [.ending])
         #expect(status(Day(2026, 6, 15)) == [.ended])
+
+        // Billed on the last of the month, so February's charge doesn't cut March short.
+        let monthEnds = [Day(2025, 11, 30), Day(2025, 12, 31), Day(2026, 1, 31), Day(2026, 2, 28)].map { charge($0, "17.99", "HULU 877-8244858 CA") }
+        let march = events(email(from: "no-reply@hulumail.com", name: "Hulu", "Your subscription has been canceled", on: Day(2026, 3, 1), ["We've canceled your subscription."]))
+        #expect(Detector().detect(charges: monthEnds, emails: march, today: Day(2026, 3, 29)).detections.map(\.nextDay) == [Day(2026, 3, 31)])
     }
 
     @Test func aCancellationNeverGuessesBetweenCurrencies() {
@@ -143,6 +148,10 @@ struct DetectorTests {
         let later = Detector().detect(charges: personal + work, emails: canceled, today: Day(2026, 7, 20)).detections
         #expect(later.first { $0.amount == 100 }?.status == .ended)
         #expect(later.first { $0.amount == 20 }?.status == .active)
+
+        // A yearly plan that lapsed two years ago on the same day has no say.
+        let lapsed = (2022...2024).map { charge(Day($0, 7, 13), "200.00", "CLAUDE.AI SUBSCRIPTION") }
+        #expect(detect(lapsed + work, emails: canceled).detections.first { $0.amount == 100 }?.status == .ending)
     }
 
     @Test func yearlyPlansInDifferentMonthsHaveDifferentIdentities() {
@@ -150,6 +159,16 @@ struct DetectorTests {
         let ids = detect(yearly(1) + yearly(10)).detections.map(\.id)
         #expect(ids.count == 2)
         #expect(Set(ids).count == 2)
+
+        // Due on January 31, posted on February 1: still the same plan.
+        let onTime = (2023...2025).map { charge(Day($0, 1, 31), "20.00", "CLAUDE.AI SUBSCRIPTION") }
+        let late = charge(Day(2026, 2, 1), "20.00", "CLAUDE.AI SUBSCRIPTION")
+        #expect(detect(onTime + [late]).detections.map(\.id) == detect(onTime).detections.map(\.id))
+    }
+
+    @Test func everyPolicyWithOneInsurerIsListed() {
+        let policies = zip([2, 9, 16, 23], ["30.00", "70.00", "120.00", "200.00"]).flatMap { monthly(5, ending: Day(2026, 5, $0), $1, "STATE FARM INSURANCE") }
+        #expect(detect(policies).detections.map(\.verdict) == [.bill, .bill, .bill, .bill])
     }
 
     /// The same basket prices come round every month at a shop used daily.

@@ -35,15 +35,16 @@ enum PatternFinder {
 
     /// `isKnownPlan` says every charge here is from a subscription service. Then
     /// a price can jump freely between bills, since that is just a plan change,
-    /// and several plans are told apart by the day they bill.
-    static func patterns(in charges: [Charge], isKnownPlan: Bool = false) -> [Pattern] {
+    /// and several plans are told apart by the day they bill. `isBill` says it is
+    /// a household biller, where one family can hold any number of policies.
+    static func patterns(in charges: [Charge], isKnownPlan: Bool = false, isBill: Bool = false) -> [Pattern] {
         let sorted = charges.sorted { $0.day == $1.day ? $0.id < $1.id : $0.day < $1.day }
         guard sorted.count >= 2 else { return [] }
 
         if let whole = bestRun(in: sorted), whole.purity >= 0.8, isKnownPlan || isCoherent(whole) { return [whole] }
 
         let byPrice = runsByPrice(sorted)
-        guard isKnownPlan else { return byPrice.count > mostUnknownPlans ? [] : byPrice }
+        guard isKnownPlan else { return byPrice.count > mostUnknownPlans && isBill == false ? [] : byPrice }
         let byDay = extractRuns(from: sorted, maxDrift: 2, cadences: Cadence.allCases.filter(\.isCommon)).runs
         let covered = { (runs: [Pattern]) in runs.reduce(0) { $0 + $1.charges.count } }
         return covered(byDay) >= covered(byPrice) ? byDay : byPrice
