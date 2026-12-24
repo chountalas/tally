@@ -190,4 +190,91 @@ struct DetectorTests {
         }
         #expect(detect(visits).detections.isEmpty)
     }
+
+    // MARK: One payment, seen by the bank and by email
+
+    private func receipts(_ days: [Day], from address: String, _ merchant: String, _ price: String) -> [BillingEvent] {
+        days.flatMap { events(email(from: address, name: merchant, "Your receipt from \(merchant)", on: $0, ["Your subscription", "Total", price])) }
+    }
+
+    /// The same money must never be listed twice, however differently the bank
+    /// and the receipt describe it.
+    @Test(arguments: [
+        ("CLAUDE.AI SUBSCRIPTION", "28.14", "CAD", "billing@mail.anthropic.com", "Claude", "$20.00", "Claude"),
+        ("LANTERNLABS.COM", "24.00", "USD", "billing@lanternlabs.example", "Lantern Labs", "$24.00", "Lantern Labs"),
+        ("LANTERNLABS.COM", "25.92", "USD", "billing@lanternlabs.example", "Lantern Labs", "$24.00", "Lantern Labs")
+    ])
+    func aPaymentIsCountedOnce(line: String, paid: String, currency: String, sender: String, merchant: String, price: String, name: String) {
+        let bank = monthly(4, ending: Day(2026, 6, 3), paid, line).map { Charge(id: $0.id, day: $0.day, amount: $0.amount, currency: currency, descriptor: $0.descriptor, account: "card") }
+        let found = detect(bank, emails: receipts(bank.suffix(2).map(\.day), from: sender, merchant, price)).detections
+        #expect(found.map(\.name) == [name])
+        #expect(found.map(\.amount) == [Decimal(string: paid)])
+        #expect(found.map(\.status) == [.active])
+    }
+
+    private func appleReceipt(_ day: Day, _ items: [(String, String)]) -> [BillingEvent] {
+        let next = day.adding(months: 1).components
+        return events(email(from: "no_reply@email.apple.com", "Your receipt from Apple", on: day, items.flatMap { [$0.0, "Pro (Monthly)", "Renews \(next.month)/\(next.day)/\(next.year)", $0.1] }))
+    }
+
+    @Test func anAppleReceiptNamesChargesWithTaxOrSeveralApps() {
+        let taxed = monthly(4, ending: Day(2026, 6, 5), "10.79", "APPLE.COM/BILL 866-712-7753 CA")
+        let halide = detect(taxed, emails: appleReceipt(Day(2026, 6, 4), [("Halide", "$9.99")])).detections
+        #expect(halide.map(\.name) == ["Halide"])
+        #expect(halide.first?.chargeIDs.count == 4)
+
+        let both = [Day(2026, 5, 4), Day(2026, 6, 4)].flatMap { appleReceipt($0, [("Halide", "$9.99"), ("Paprika", "$4.99")]) }
+        let shared = detect(monthly(2, ending: Day(2026, 6, 5), "14.98", "APPLE.COM/BILL 866-712-7753 CA"), emails: both).detections
+        #expect(shared.map(\.name).sorted() == ["Halide", "Paprika"])
+    }
+
+    @Test func anAppleChargeCannotBorrowAnotherServicesReceipt() {
+        let spotify = monthly(4, ending: Day(2026, 6, 3), "11.99", "SPOTIFY USA")
+        let apple = monthly(4, ending: Day(2026, 6, 5), "11.99", "APPLE.COM/BILL 866-712-7753 CA")
+        let found = detect(spotify + apple, emails: receipts(spotify.map(\.day), from: "no-reply@spotify.com", "Spotify", "$11.99")).detections
+        #expect(found.map(\.name).sorted() == ["Apple subscription", "Spotify"])
+    }
+
+    /// Prices are public, so knowing one proves nothing.
+    @Test func anUnverifiedEmailWithTheRightPriceChangesNothing() {
+        let netflix = monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM")
+        let fake = events(email(from: "billing@renewals.example", name: "Netflix", "Your Netflix membership has been canceled", on: Day(2026, 6, 6), ["We couldn't renew your membership ($17.99)."]))
+        #expect(fake.map(\.isSenderVerified) == [false])
+        #expect(detect(netflix, emails: fake).detections.map(\.status) == [.active])
+    }
+
+    @Test func aStrangersEmailIsOnlyAQuestion() {
+        let stranger = events(email(from: "billing@geekrenewals.example", name: "Geek Renewals", "Your subscription has been renewed", on: Day(2026, 6, 10), ["Amount charged: $399.99", "Your annual subscription has been renewed."]))
+        #expect(stranger.map(\.isSenderVerified) == [true])
+        #expect(detect([], emails: stranger).detections.map(\.verdict) == [.unsure])
+    }
+
+    // MARK: Plans that change
+
+    @Test(arguments: [Day(2026, 2, 3), Day(2026, 2, 14), Day(2026, 6, 3)])
+    func movingToYearlyBillingKeepsThePlan(on day: Day) {
+        let months = monthly(8, ending: day.adding(months: -1, anchor: 3), "11.99", "STRAVA.COM")
+        let found = detect(months + [charge(day, "79.99", "STRAVA.COM")]).detections
+        #expect(found.first { $0.status == .active }?.cadence == .annual)
+        #expect(found.filter { $0.cadence == .monthly }.map(\.status) == [.ended])
+    }
+
+    @Test func aNewPlanIsSeenBesideALongRunningOne() {
+        let personal = monthly(24, ending: Day(2026, 6, 2), "20.00", "CLAUDE.AI SUBSCRIPTION")
+        let work = monthly(5, ending: Day(2026, 6, 13), "100.00", "CLAUDE.AI SUBSCRIPTION")
+        #expect(detect(personal + work).detections.map(\.amount).sorted() == [20, 100])
+    }
+
+    @Test(arguments: [1, 5])
+    func comingBackAfterAGapIsTheSameSubscription(months: Int) {
+        let before = monthly(22, ending: Day(2025, 10, 10), "17.99", "HULU 877-8244858 CA")
+        let found = detect(before + monthly(months, ending: Day(2026, 6, 12), "18.99", "HULU 877-8244858 CA")).detections
+        #expect(found.map(\.status) == [.active])
+        #expect(found.first?.chargeIDs.count == 22 + months)
+    }
+
+    @Test func aStandingTransferIsNotASubscription() {
+        let saving = monthly(6, ending: Day(2026, 6, 1), "500.00", "RECURRING TRANSFER TO DOE J SAVINGS REF #IB0ABCDEFG")
+        #expect(detect(saving).detections.isEmpty)
+    }
 }

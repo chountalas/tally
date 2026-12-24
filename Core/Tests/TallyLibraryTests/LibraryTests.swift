@@ -62,6 +62,20 @@ struct LibraryTests {
         #expect(library.history(months: 2, today: today).map(\.total) == [Decimal(string: "17.99"), Decimal(string: "17.99")])
     }
 
+    /// These names can be sent to Claude, so none may come from an email.
+    @Test func onlyBankNamesAreLookedUp() {
+        var (library, source) = library(monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH"))
+        let mail = [Day(2026, 5, 2), Day(2026, 6, 2)].map { day in
+            BillingEvent(
+                id: "mail-\(day.number)", day: day, kind: .charge, merchant: "Dear Sam your card 4242", amount: 9, currency: "USD",
+                cadence: .monthly, provesRecurring: true, isSenderVerified: true, subject: "Receipt"
+            )
+        }
+        library.record(mail: mail, from: source, today: today)
+        #expect(library.questions(on: today).count == 2)
+        #expect(library.unknownMerchants(on: today).map { $0.name.lowercased() } == ["harlow and finch"])
+    }
+
     @Test func aHandTypedPlanIsNotDoubledWhenTheBankConfirmsIt() throws {
         var (library, source) = library([])
         library.add(Plan(name: "Netflix", amount: 17, currency: "USD", cadence: .monthly, nextDay: Day(2026, 7, 3), category: "Streaming", added: today))
@@ -109,10 +123,12 @@ struct LibraryTests {
 
         let sample = Library.sample(today: today)
         try file.save(sample)
-        #expect(try file.load() == sample)
+        #expect(try file.load()?.library == sample)
         try file.save(sample)
         try Data("{\"version\": 1, half a fi".utf8).write(to: file.url)
-        #expect(try file.load() == sample)
+        let restored = try #require(try file.load())
+        #expect(restored.library == sample)
+        #expect(restored.isFromBackup)
 
         try Data("{\"version\": 99}".utf8).write(to: file.url)
         #expect(throws: LibraryFile.Failure.self) { try file.load() }

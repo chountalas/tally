@@ -28,18 +28,18 @@ public struct LibraryFile: Sendable {
 
     /// `nil` when nothing has been saved yet. Falls back to the previous version
     /// if the latest can't be read, and sets the unreadable file aside.
-    public func load() throws -> Library? {
+    public func load() throws -> (library: Library, isFromBackup: Bool)? {
         let files = FileManager.default
         guard files.fileExists(atPath: url.path) || files.fileExists(atPath: backup.path) else { return nil }
         do {
-            return try decode(url)
+            return (try decode(url), false)
         } catch let failure as Failure {
             throw failure
         } catch {
             let library = try decode(backup)
             try? files.removeItem(at: damaged)
             try? files.moveItem(at: url, to: damaged)
-            return library
+            return (library, true)
         }
     }
 
