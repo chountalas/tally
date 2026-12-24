@@ -122,13 +122,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 #endif
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
-    /// Tapping a reminder opens the subscription it is about.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let id = (response.notification.request.content.userInfo["plan"] as? String).flatMap(UUID.init) else { return }
-        await MainActor.run { Navigator.shared.planID = id }
+    /// Tapping a reminder opens the subscription it is about. The system must
+    /// get its answer on the main thread, or it stops the app. The async form
+    /// of this method answers from another one.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = (response.notification.request.content.userInfo["plan"] as? String).flatMap(UUID.init)
+        nonisolated(unsafe) let finish = completionHandler
+        Task { @MainActor in
+            if let id { Navigator.shared.planID = id }
+            finish()
+        }
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
     }
 }
