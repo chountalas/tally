@@ -142,12 +142,12 @@ struct DetectorTests {
         }
     }
 
-    @Test(arguments: ["1.00", "4.99"]) func cancellingATrialThatCostALittleEndsIt(price: String) {
+    @Test(arguments: [("1.00", 5), ("4.99", 5), ("4.99", 7)]) func cancellingATrialThatCostALittleEndsIt(price: String, posted: Int) {
         let mail = { (subject: String, day: Day, line: String) in events(email(from: "no-reply@dropbox.com", name: "Dropbox", subject, on: day, [line])) }
         let start = mail("Your free trial has started", Day(2026, 6, 5), "Your Dropbox trial ends on July 5, 2026. Then $11.99/month.")
         let canceled = mail("Your free trial has been canceled", Day(2026, 6, 10), "We've canceled your Dropbox trial.")
         #expect(start.map(\.kind) + canceled.map(\.kind) == [.trial, .canceled])
-        #expect(detect([charge(Day(2026, 6, 5), price, "DROPBOX*2K4 DROPBOX.COM CA")], emails: start + canceled).detections.map(\.status) == [.ending])
+        #expect(detect([charge(Day(2026, 6, posted), price, "DROPBOX*2K4 DROPBOX.COM CA")], emails: start + canceled).detections.map(\.status) == [.ending])
     }
 
     /// The catalog knows the word "yoga", not this studio.
