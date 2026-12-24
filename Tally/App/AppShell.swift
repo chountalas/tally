@@ -81,14 +81,14 @@ private struct CannotOpenView: View {
             Text("Tally can’t open your list").font(Theme.Typography.rounded(26)).foregroundStyle(Theme.Colors.textPrimary)
             Text(reason).font(Theme.Typography.body).foregroundStyle(Theme.Colors.textSecondary).multilineTextAlignment(.center)
             TallyActionButton(title: "Erase it and start again", kind: .danger) { isConfirming = true }
+                .confirmationDialog("Erase your list?", isPresented: $isConfirming, titleVisibility: .visible) {
+                    Button("Erase and start again", role: .destructive) { Task { await store.eraseEverything() } }
+                } message: {
+                    Text("Your subscriptions, answers and connected sources on this device will be gone.")
+                }
         }
         .frame(maxWidth: 420)
         .padding()
-        .confirmationDialog("Erase your list?", isPresented: $isConfirming, titleVisibility: .visible) {
-            Button("Erase and start again", role: .destructive) { Task { await store.eraseEverything() } }
-        } message: {
-            Text("Your subscriptions, answers and connected sources on this device will be gone.")
-        }
     }
 }
 
