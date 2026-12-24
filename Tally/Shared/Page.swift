@@ -68,11 +68,11 @@ extension Decimal {
 
 extension [String: Decimal] {
     /// "$24.00 + €9.00". Tally never guesses exchange rates.
-    func sum(mainly currency: String) -> String {
+    func sum(mainly currency: String, rounded: Bool = false) -> String {
         var others = filter { $0.value > 0 }
         let main = others.removeValue(forKey: currency) ?? 0
-        let listed = others.sorted { $0.key < $1.key }.map { $0.value.money($0.key) }
-        return ((main > 0 || others.isEmpty ? [main.money(currency)] : []) + listed).joined(separator: " + ")
+        let listed = others.sorted { $0.key < $1.key }.map { $0.value.money($0.key, rounded: rounded) }
+        return ((main > 0 || others.isEmpty ? [main.money(currency, rounded: rounded)] : []) + listed).joined(separator: " + ")
     }
 }
 

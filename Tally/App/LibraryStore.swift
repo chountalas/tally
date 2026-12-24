@@ -445,9 +445,10 @@ struct Overview {
     let currency: String
     let subscriptions: Decimal
     let subscriptionCount: Int
-    let bills: Decimal
     let billCount: Int
-    /// Monthly totals in other currencies. Tally doesn't guess exchange rates.
+    /// Monthly totals by currency. Tally doesn't guess exchange rates.
+    let subscriptionTotals: [String: Decimal]
+    let billTotals: [String: Decimal]
     let otherCurrencies: [String: Decimal]
     let questions: [Plan]
     let notices: [Notice]
@@ -458,9 +459,10 @@ struct Overview {
     init(_ library: Library, on today: Day) {
         currency = library.mainCurrency
         let totals = library.monthlyTotals(bills: false, on: today)
+        subscriptionTotals = totals
+        billTotals = library.monthlyTotals(bills: true, on: today)
         subscriptions = totals[currency] ?? 0
         otherCurrencies = totals.filter { [currency] in $0.key != currency && $0.value > 0 }
-        bills = library.monthlyTotals(bills: true, on: today)[currency] ?? 0
         let running = library.plans.filter { $0.isRunning(on: today) }
         subscriptionCount = running.count { $0.isBill == false }
         billCount = running.count { $0.isBill }
