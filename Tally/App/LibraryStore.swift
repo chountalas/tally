@@ -217,16 +217,16 @@ final class LibraryStore {
     /// Forgets everything, passwords and keys included.
     func eraseEverything() async {
         await finishSaving()
-        for source in library.sources { try? secrets.remove(source.id.uuidString) }
-        try? secrets.remove(Self.claudeKey)
         do {
+            // Not only for the sources listed: a list that can't be read lists none.
+            try secrets.removeAll()
             try file?.erase()
             isSample = false
             library = Library()
             phase = .ready
             await Reminders.refresh(for: library, today: today)
         } catch {
-            message = "Tally couldn’t erase your list. \(error.localizedDescription)"
+            message = "Tally couldn’t erase everything. \(error.localizedDescription)"
         }
     }
 

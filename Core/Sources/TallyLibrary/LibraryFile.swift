@@ -13,6 +13,7 @@ public struct LibraryFile: Sendable {
 
     public let url: URL
     private var backup: URL { url.deletingPathExtension().appendingPathExtension("previous.json") }
+    private var damaged: URL { url.deletingPathExtension().appendingPathExtension("damaged.json") }
 
     public init(url: URL) {
         self.url = url
@@ -36,7 +37,6 @@ public struct LibraryFile: Sendable {
             throw failure
         } catch {
             let library = try decode(backup)
-            let damaged = url.deletingPathExtension().appendingPathExtension("damaged.json")
             try? files.removeItem(at: damaged)
             try? files.moveItem(at: url, to: damaged)
             return library
@@ -60,8 +60,8 @@ public struct LibraryFile: Sendable {
         try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    /// Erases the library and its previous version.
+    /// Erases the library, its previous version and any damaged copy set aside.
     public func erase() throws {
-        for file in [url, backup] where FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+        for file in [url, backup, damaged] where FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
     }
 }
