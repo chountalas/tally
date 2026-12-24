@@ -27,6 +27,8 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         public var reminderDays: Int?
         /// The last day of a plan the person says they cancelled.
         public var endedOn: Day?
+        /// Tally thought this had stopped and the person said it hasn't.
+        public var isStillRunning = false
 
         public init() {}
     }
@@ -70,7 +72,11 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     public var cadence: Cadence { edits.cadence ?? detection?.cadence ?? .monthly }
     public var isBill: Bool { edits.isBill ?? (detection?.verdict == .bill) }
     public var serviceID: String? { detection?.serviceID }
-    public var manageURL: URL? { detection?.manageURL }
+    /// One typed in by hand gets the link its name is known by.
+    public var manageURL: URL? {
+        guard let detection else { return ServiceCatalog.standard.service(named: name)?.manageURL }
+        return detection.manageURL
+    }
     public var isManual: Bool { detection == nil }
 
     /// `nil` when no source ever stated a price.
@@ -92,6 +98,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         if let ended = edits.endedOn { return ended < today ? .ended : .ending }
         guard let detection else { return .active }
         // A saved trial or last day passes even when nothing new comes in.
+        if edits.isStillRunning, [.ending, .ended].contains(detection.status) { return .active }
         let ends = detection.status == .trial ? trialEnd(on: today) : detection.nextDay
         guard let day = ends, day < today else { return detection.status }
         return switch detection.status {
@@ -115,7 +122,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         case .trial: return trialEnd(on: today)
         case .active: break
         }
-        guard let base = edits.nextDay ?? detection?.nextDay else { return nil }
+        guard let base = edits.nextDay ?? detection?.nextDay ?? detection?.lastDay else { return nil }
         // Keeps the date right between updates and for plans added by hand.
         return base >= today ? base : cadence.upcoming(after: base, onOrAfter: today, anchor: billingDay)
     }
@@ -123,10 +130,24 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     /// The day of the month it bills on. What is due on the 31st shows as the
     /// 28th in February, so a month's last day defers to the charge before it.
     var billingDay: Int? {
-        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay else { return nil }
+        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay ?? detection?.lastDay else { return nil }
         let day = base.components.day
         guard edits.nextDay == nil, let detection, base.adding(days: 1).components.day == 1 else { return day }
         return max(day, detection.billingDay ?? detection.lastDay.components.day)
+    }
+
+    /// "I cancelled this." Saying so about a question also answers it.
+    public mutating func end(on day: Day) {
+        edits.endedOn = day
+        edits.isStillRunning = false
+        if decision == .automatic { decision = .kept }
+    }
+
+    /// "I still have this", whoever thought it was over.
+    public mutating func resume() {
+        edits.endedOn = nil
+        edits.isStillRunning = true
+        if decision == .automatic { decision = .kept }
     }
 
     /// Waiting for a yes or no.
