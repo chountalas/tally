@@ -116,7 +116,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     /// The day of the month it bills on. What is due on the 31st shows as the
     /// 28th in February, so a month's last day defers to the charge before it.
     var billingDay: Int? {
-        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay else { return nil }
+        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay ?? detection?.lastDay else { return nil }
         let day = base.components.day
         guard edits.nextDay == nil, let detection, base.adding(days: 1).components.day == 1 else { return day }
         return max(day, detection.billingDay ?? detection.lastDay.components.day)

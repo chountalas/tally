@@ -122,9 +122,10 @@ final class LibraryStore {
     // MARK: Changing and saving
 
     /// Call after the person allows notifications, which nothing else notices.
+    /// Goes through `save`, so two refreshes never replace each other's reminders.
     func refreshReminders() async {
-        guard isSample == false, phase == .ready else { return }
-        await Reminders.refresh(for: library, today: today)
+        save()
+        await finishSaving()
     }
 
     /// Does nothing until the saved list is open. Saving an empty one over a
