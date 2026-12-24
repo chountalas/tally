@@ -104,6 +104,17 @@ extension View {
             .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.Colors.border, lineWidth: 0.5) }
             .shadow(color: Theme.Colors.warmShadow(opacity: 0.08), radius: 14, y: 8)
     }
+
+    /// Runs when the person comes back from another app. On the Mac `scenePhase`
+    /// stays active while another app is in front, so it can't tell.
+    func onReturn(_ action: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        let name = NSApplication.didBecomeActiveNotification
+        #else
+        let name = UIApplication.didBecomeActiveNotification
+        #endif
+        return onReceive(NotificationCenter.default.publisher(for: name)) { _ in action() }
+    }
 }
 
 struct RowDivider: View {
