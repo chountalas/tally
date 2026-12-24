@@ -19,6 +19,8 @@ enum Appearance: String, CaseIterable {
 
 struct SettingsScreen: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.openURL) private var openURL
     @AppStorage("appearance") private var appearance = Appearance.system
     @State private var isErasing = false
     @State private var isDenied = false
@@ -62,7 +64,12 @@ struct SettingsScreen: View {
         .fileExporter(isPresented: Binding { exporting != nil } set: { if $0 == false { exporting = nil } }, document: exporting, contentType: exporting?.type ?? .plainText, defaultFilename: exporting?.name) { result in
             if case let .failure(error) = result { store.message = error.localizedDescription }
         }
-        .task { isDenied = await Reminders.isDenied() }
+        // Asked again on the way back from the system's own settings.
+        .task(id: phase) {
+            let wasDenied = isDenied
+            isDenied = await Reminders.isDenied()
+            if wasDenied, isDenied == false { await store.refreshReminders() }
+        }
     }
 
     private var reminders: some View {
@@ -74,6 +81,9 @@ struct SettingsScreen: View {
                     ForEach([1, 2, 3, 7], id: \.self) { Text($0 == 1 ? "1 day before" : "\($0) days before").tag(Int?.some($0)) }
                 }
                 .fixedSize()
+            }
+            if isDenied, let url = Reminders.systemSettings {
+                LinkButton(title: "Turn them on", systemImage: "arrow.up.right") { openURL(url) }.padding([.horizontal, .bottom], 18)
             }
             RowDivider()
             Row("Regular bills too", detail: "Rent, power, phone and the like") {
