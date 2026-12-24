@@ -59,11 +59,15 @@ private struct SettingsWindow: View {
     @Environment(LibraryStore.self) private var store
 
     var body: some View {
-        if store.phase == .ready {
-            SettingsScreen().tint(Theme.Colors.coralText).frame(width: 480, height: 620)
-        } else {
-            Text("Open your list first.").foregroundStyle(Theme.Colors.inkSoft).frame(width: 480, height: 200)
+        Group {
+            if store.phase == .ready {
+                SettingsScreen().frame(width: 480, height: 620)
+            } else {
+                Text("Open your list first.").foregroundStyle(Theme.Colors.inkSoft).frame(width: 480, height: 200)
+            }
         }
+        .tint(Theme.Colors.coralText)
+        .modifier(ProblemAlert())
     }
 }
 

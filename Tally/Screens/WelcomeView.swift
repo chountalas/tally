@@ -86,7 +86,7 @@ struct WelcomeView: View {
     }
 }
 
-/// A month counted in strokes, with the days that charge standing taller.
+/// One month counted in strokes, a stroke a day, with the days that charge standing taller.
 private struct CountedMonth: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDrawn = false
@@ -97,18 +97,17 @@ private struct CountedMonth: View {
 
     var body: some View {
         GeometryReader { space in
-            let gap: CGFloat = max(16, space.size.width / 46)
             HStack(alignment: .bottom, spacing: 0) {
-                ForEach(0..<Int(space.size.width / gap) + 1, id: \.self) { index in
-                    let charge = Self.charges[index % 31]
+                ForEach(1...31, id: \.self) { day in
+                    let charge = Self.charges[day]
                     VStack(spacing: 6) {
                         if let charge { ServiceIcon(name: charge.name, size: 30).opacity(isDrawn ? 1 : 0) }
                         Capsule()
                             .fill(Color.white.opacity(charge == nil ? 0.5 : 0.95))
                             .frame(width: charge == nil ? 3 : 5, height: (charge.map { space.size.height * $0.height } ?? 26) * (isDrawn ? 1 : 0.2))
                     }
-                    .frame(width: gap)
-                    .animation(Theme.Animation.whenAllowed(Theme.Animation.smooth.delay(Double(index) * 0.012), reduceMotion: reduceMotion), value: isDrawn)
+                    .frame(width: space.size.width / 31)
+                    .animation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth.delay(Double(day) * 0.006), reduceMotion: reduceMotion), value: isDrawn)
                 }
             }
             .frame(width: space.size.width, height: space.size.height, alignment: .bottomLeading)

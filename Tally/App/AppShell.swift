@@ -9,7 +9,6 @@ struct AppShell: View {
 
     var body: some View {
         @Bindable var navigator = navigator
-        @Bindable var store = store
 
         Group {
             switch store.phase {
@@ -30,8 +29,12 @@ struct AppShell: View {
             open(urls)
             return true
         } isTargeted: { isDropTarget = $0 && store.phase == .ready }
-        // Starting over starts at Home, not on the screen that was open.
-        .onChange(of: store.library.isEmpty) { _, isEmpty in if isEmpty { navigator.go(to: .home) } }
+        // Starting over starts at Home, not on the screen or sheet that was open.
+        .onChange(of: store.library.isEmpty) { _, isEmpty in
+            guard isEmpty else { return }
+            navigator.go(to: .home)
+            navigator.sheet = nil
+        }
         .sheet(item: $navigator.sheet) { sheet in
             switch sheet {
             case .newPlan: PlanEditor(plan: nil)
@@ -44,15 +47,35 @@ struct AppShell: View {
         .fileImporter(isPresented: $navigator.isPickingFile, allowedContentTypes: StatementFile.types, allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { open(urls) }
         }
-        .alert("Something went wrong", isPresented: Binding { store.message != nil } set: { if $0 == false { store.message = nil } }) {
-            Button("OK") {}
-        } message: {
-            Text(store.message ?? "")
-        }
+        .modifier(ProblemAlert())
     }
 
     private func open(_ urls: [URL]) {
         Task { await store.openStatements(urls) }
+    }
+}
+
+/// Says what went wrong, once, in the window being used. The Mac has a second one for Settings.
+struct ProblemAlert: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+    #if os(macOS)
+    @Environment(\.appearsActive) private var isActive
+    #else
+    private let isActive = true
+    #endif
+    @State private var message: String?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isActive && store.message != nil, initial: true) { _, isMine in
+                guard isMine else { return }
+                (message, store.message) = (store.message, nil)
+            }
+            .alert("Something went wrong", isPresented: Binding { message != nil } set: { if $0 == false { message = nil } }) {
+                Button("OK") {}
+            } message: {
+                Text(message ?? "")
+            }
     }
 }
 
@@ -100,11 +123,16 @@ private struct MainView: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        @Bindable var navigator = navigator
         NavigationSplitView {
             List(selection: Binding<Screen?> { navigator.screen } set: { if let screen = $0 { navigator.go(to: screen) } }) {
                 ForEach(Screen.main) { screen in
-                    Label(screen.title, systemImage: screen.icon).badge(badge(for: screen)).tag(screen)
+                    Label(screen.title, systemImage: screen.icon)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                        // Clicking the row you're on goes back to its list. Selecting it again says nothing.
+                        .simultaneousGesture(TapGesture().onEnded { navigator.go(to: screen) })
+                        .badge(badge(for: screen))
+                        .tag(screen)
                 }
             }
             .safeAreaInset(edge: .bottom, alignment: .leading) {
@@ -115,9 +143,8 @@ private struct MainView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
         } detail: {
-            NavigationStack {
-                ScreenView(screen: navigator.screen)
-                    .navigationDestination(item: $navigator.planID) { PlanPage(id: $0) }
+            NavigationStack(path: openPlan(on: navigator.screen)) {
+                ScreenView(screen: navigator.screen).navigationDestination(for: UUID.self) { PlanPage(id: $0) }
             }
         }
     }
@@ -140,22 +167,28 @@ private struct MainView: View {
         TabView(selection: Binding { navigator.screen } set: { navigator.go(to: $0) }) {
             ForEach(Screen.allCases) { screen in
                 Tab(screen.title, systemImage: screen.icon, value: screen) {
-                    NavigationStack {
-                        ScreenView(screen: screen)
-                            .navigationDestination(item: planBinding(on: screen)) { PlanPage(id: $0) }
+                    NavigationStack(path: openPlan(on: screen)) {
+                        ScreenView(screen: screen).navigationDestination(for: UUID.self) { PlanPage(id: $0) }
                     }
                 }
                 .badge(screen == .home ? store.overview.questions.count : 0)
             }
         }
     }
-
-    /// Only the visible tab may push the plan.
-    private func planBinding(on screen: Screen) -> Binding<UUID?> {
-        Binding { navigator.screen == screen ? navigator.planID : nil } set: { navigator.planID = $0 }
-    }
 }
 #endif
+
+private extension MainView {
+    /// The subscription open over a screen, if any. Only the visible screen has one, and it closes when the subscription leaves the list.
+    func openPlan(on screen: Screen) -> Binding<[UUID]> {
+        Binding {
+            guard navigator.screen == screen, let id = navigator.planID, store.library.plans.contains(where: { $0.id == id }) else { return [] }
+            return [id]
+        } set: { path in
+            if navigator.screen == screen { navigator.planID = path.last }
+        }
+    }
+}
 
 /// Looks the plan up itself. A pushed page isn't rebuilt when the list changes.
 private struct PlanPage: View {
@@ -163,7 +196,7 @@ private struct PlanPage: View {
     @Environment(LibraryStore.self) private var store
 
     var body: some View {
-        if let plan = store.library.plans.first(where: { $0.id == id }) { PlanDetailView(plan: plan) }
+        if let plan = store.library.plans.first(where: { $0.id == id }) { PlanDetailView(plan: plan).id(id) }
     }
 }
 

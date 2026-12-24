@@ -44,7 +44,7 @@ Warm, coral and soft, built like a real Mac and iPhone app. Do not go back to th
 
 - Mac: system sidebar, toolbar and title bar, and a real Settings window. iPhone: system tab bar and navigation bar. Don't draw replacements for these.
 - Home, Subscriptions, a subscription and Calendar sit straight on `ground` in a `Page`, grouped by space, a `PageSection` title and hairlines (`Rows`). No cards.
-- Settings, Sources and every sheet are grouped `Form`s: white rows on `blush`. Sheets use `SheetFrame`.
+- Settings, Sources and every sheet are grouped `Form`s in the `grouped()` look: white rows on `blush` on a phone, the system's own rows on `ground` on a Mac. Sheets use `SheetFrame`.
 - The one filled panel is a question waiting for a yes or no.
 - Home order: total, next month in strokes, what needs an answer, coming up, past year, categories.
 - Prices are said in a sentence ("$19.99 a month", "Renews Jan 3, in 10 days. That's $240 a year."), not in a row of stat tiles.
