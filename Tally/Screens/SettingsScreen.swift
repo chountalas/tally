@@ -33,13 +33,15 @@ struct SettingsScreen: View {
             }
             .listRowBackground(Theme.Colors.row)
             ClaudeSettings()
-            Section("Export") {
+            Section {
                 Group {
                     Button("Renewals as a calendar…") { exporting = ExportFile(name: "Subscriptions.ics", type: .calendarEvent, text: store.library.calendarFile(on: store.today)) }
                     Button("List as a spreadsheet…") { exporting = ExportFile(name: "Subscriptions.csv", type: .commaSeparatedText, text: store.library.spreadsheet(on: store.today)) }
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(Theme.Colors.coralText)
+            } header: {
+                FormTitle("Export")
             }
             .listRowBackground(Theme.Colors.row)
             Section {
@@ -82,7 +84,7 @@ struct SettingsScreen: View {
                 Button("Allow notifications…") { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText)
             }
         } header: {
-            Text("Before a charge")
+            FormTitle("Before a charge")
         } footer: {
             if isDenied { ProblemText(Reminders.deniedText) } else { note(store.library.settings.reminderDays == nil ? "None, unless a subscription has its own." : "Trials always get a day’s warning.") }
         }
@@ -137,7 +139,7 @@ private struct ClaudeSettings: View {
                 .foregroundStyle(Theme.Colors.coralText)
             }
         } header: {
-            Text("Names Tally doesn’t know")
+            FormTitle("Names Tally doesn’t know")
         } footer: {
             note("Tally knows hundreds of services by heart. For the rest it can ask Claude with your own key. Only business names are sent, never amounts, dates or emails.")
         }
