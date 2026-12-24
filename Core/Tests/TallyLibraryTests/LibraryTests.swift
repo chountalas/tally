@@ -129,6 +129,21 @@ struct LibraryTests {
         #expect(due.map(\.day) == [Day(2026, 2, 28), Day(2026, 3, 31), Day(2026, 4, 30)])
     }
 
+    /// The person knows better than Tally whether a plan goes on.
+    @Test func thePersonDecidesWhetherAPlanEnded() throws {
+        var (library, _) = library(monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH") + monthly(4, ending: Day(2026, 1, 3), "17.99", "NETFLIX.COM"))
+        let question = try #require(library.questions(on: today).first)
+        library.update(question.id) { $0.end(on: Day(2026, 6, 1)) }
+        #expect(library.plans.first { $0.id == question.id }?.isListed == true)
+
+        let netflix = try #require(library.plans.first { $0.name == "Netflix" })
+        #expect(netflix.status(on: today) == .ended)
+        library.update(netflix.id) { $0.resume() }
+        let resumed = try #require(library.plans.first { $0.id == netflix.id })
+        #expect(resumed.status(on: today) == .active)
+        #expect(resumed.nextDay(on: today) == Day(2026, 7, 3))
+    }
+
     @Test func warnsWhenACancelledPlanChargesAgain() throws {
         var (library, source) = library(monthly(4, ending: Day(2026, 5, 3), "17.99", "NETFLIX.COM"))
         let id = try #require(library.plans.first?.id)
