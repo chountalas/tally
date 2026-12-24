@@ -26,9 +26,11 @@
 		23B55CAC9977D08F86C08987 /* CSVTransactionImporterTests+Detection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AACF07E148CCE2D2BBF0EA1 /* CSVTransactionImporterTests+Detection.swift */; };
 		246B5F1F319BC218EB03C713 /* MerchantClassification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03A9C475AD7525720C00F909 /* MerchantClassification.swift */; };
 		250836744AEA74C8713AFD96 /* SubscriptionDetectionPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 059A9D805DCDC6916F3EF0B2 /* SubscriptionDetectionPipeline.swift */; };
+		26B197E04D1DCF22BF4CCE37 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1191FE370C013A4E15051CC8 /* Reminders.swift */; };
 		27B6218C0CA31BD9B58C92ED /* TestAppModelFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2748EDBA9A6FC124993C4FCA /* TestAppModelFactory.swift */; };
 		290EC8FDF4733FF7BD6996EF /* SubscriptionIntelligenceService+Responses.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD02ECAD220A28CF2FD650 /* SubscriptionIntelligenceService+Responses.swift */; };
 		291FF02C8015ED74DA887A0C /* CSVTransactionImporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15EEF9DF9AC049329DC36E7A /* CSVTransactionImporterTests.swift */; };
+		2A220D0AC29EDB2D4AEFF988 /* TallyLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 123E9B441020E8E0F13BDD1F /* TallyLibrary */; };
 		2C2760B520C4B8A2952612B1 /* AuditEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2D0F4769A31D4CD680D98F /* AuditEngine.swift */; };
 		2C30935A4962092B34D2D174 /* TabularTransactionDraftBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1371820F57994D9EFDE57D /* TabularTransactionDraftBuilder.swift */; };
 		2CC6700D150E029F66AAFD0B /* OFXImportWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CD5CAFB0C587AE7D3117E8E /* OFXImportWiringTests.swift */; };
@@ -53,6 +55,7 @@
 		44BE89148671E3AB9E896BBD /* BankFeedTransactionAdapters.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02E9887393117A6FC83FFF /* BankFeedTransactionAdapters.swift */; };
 		471F8A3BDD80E080F6F716EC /* ModelContainerFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBA7FCDEBD6442B8B667DA11 /* ModelContainerFactory.swift */; };
 		494233C904A82487B75B7654 /* SubscriptionIntelligenceServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3448244662C43F424C2616E /* SubscriptionIntelligenceServiceTests.swift */; };
+		4975D8BBD772609C0DC51704 /* StatementFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E0D9E9E4B7EE516A4F4325C /* StatementFile.swift */; };
 		4990EB43F66CB5E335186E05 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FB6334988976B2E00F57F06 /* AppModel.swift */; };
 		49E9FC3295F00587045FCBF3 /* GeneratedServiceLogoManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35398F33F6C637FD50112089 /* GeneratedServiceLogoManifest.swift */; };
 		4D615DC9FB1CBCEF797D4319 /* PaymentProcessorUnmaskerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E27AA7E784A78C7732CAB46 /* PaymentProcessorUnmaskerTests.swift */; };
@@ -79,6 +82,7 @@
 		7EFDA4A4A31BE0D1CB2DD8A0 /* SubscriptionIntelligenceService+GeneratorSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17221470D00DF28900D2B692 /* SubscriptionIntelligenceService+GeneratorSupport.swift */; };
 		7F1158B4674D3DEFEAC9FFC9 /* AppModel+AISettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0064664AB8C877EAADF87899 /* AppModel+AISettings.swift */; };
 		8101775CEE24C4025978769D /* DashboardAddSubscriptionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD5DCF9F7A2661B54010C4E /* DashboardAddSubscriptionSheet.swift */; };
+		829B70B525C22F8E8DC1F7C1 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DBFE4FB69ADD3AC022B4FFA /* LibraryStore.swift */; };
 		839F6434448381BCB1B7A45B /* MerchantCorrectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD7654B2B7771A7EE8CB4608 /* MerchantCorrectionTests.swift */; };
 		84F7224AA3BD8A06A4008CED /* SubscriptionHistoryIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20FC2B58E3675C98D4C82BC /* SubscriptionHistoryIdentity.swift */; };
 		8924D94C42E134FF8E0E36DD /* BrandLogos.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6060E63B4567D02D76BD32AF /* BrandLogos.xcassets */; };
@@ -92,6 +96,7 @@
 		955E4320982F7E911341592A /* SubscriptionDetectionModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 840EB78F3C8D240397B36BB1 /* SubscriptionDetectionModels.swift */; };
 		96E77E666654E8329A0E1FC5 /* SubscriptionIntelligenceService+ReviewResponses.swift in Sources */ = {isa = PBXBuildFile; fileRef = C34EFEE2A3FD56FC52ADC80E /* SubscriptionIntelligenceService+ReviewResponses.swift */; };
 		985AD79BA2BC1A6C0BB124E3 /* SubscriptionLifecycleReconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C376AFF140189F0024ADD07 /* SubscriptionLifecycleReconciler.swift */; };
+		9937F2389FE546084751A795 /* TallySources in Frameworks */ = {isa = PBXBuildFile; productRef = 6241C43B3DE2681DD54C1DEE /* TallySources */; };
 		9B35F892047E66375CCE664E /* RenewalNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5F6749C134053BD99291DE /* RenewalNotificationService.swift */; };
 		9B695E9F6F9B5E8B8F1BBC99 /* LibraryResetService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F48E82E70FD637145532FE2 /* LibraryResetService.swift */; };
 		9C5DEDECE7B852522C5A6194 /* AppModel+HistoryLearning.swift in Sources */ = {isa = PBXBuildFile; fileRef = D228DA9C63D79CE206D11735 /* AppModel+HistoryLearning.swift */; };
@@ -106,6 +111,7 @@
 		B109811948880FE87B6EFB79 /* SubscriptionEvidenceEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B609BDC9BC99606F2F801420 /* SubscriptionEvidenceEngineTests.swift */; };
 		B140716B74B6AF62A347DCA5 /* GemmaRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6809042A019AB0546F7C62F2 /* GemmaRuntime.swift */; };
 		B1A6099CFC48253795437C7D /* SubscriptionDetectionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13D661E2CA3B2A65A382013E /* SubscriptionDetectionService.swift */; };
+		B44230AAF2CDBEDBEDD265A7 /* TallyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1D3B71C901401FA249E47F6E /* TallyCore */; };
 		B4834073440D59022C2B7DC7 /* AIProviderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 527901A947915C7AF0F24D72 /* AIProviderSettings.swift */; };
 		B533AF036B1DADD2706C1E8F /* ImportsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 865ADF77F79E00D5972DE872 /* ImportsView.swift */; };
 		B59A7067DBD84BCCC5D3E307 /* FoundationModels.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9B24FA4CDE16C597517D42C0 /* FoundationModels.framework */; };
@@ -197,6 +203,7 @@
 		0BA68EA9D0736C367494DA85 /* AppDataExportDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataExportDocument.swift; sourceTree = "<group>"; };
 		0C84746727CE081604E6A7F4 /* endian.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = endian.c; sourceTree = "<group>"; };
 		0F02C962BF0094149EFD5235 /* llama.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = llama.framework; path = Vendor/llama.framework; sourceTree = "<group>"; };
+		1191FE370C013A4E15051CC8 /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
 		13D661E2CA3B2A65A382013E /* SubscriptionDetectionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionDetectionService.swift; sourceTree = "<group>"; };
 		14ECC4416F0E132E01C6A4D1 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		15B04CCBA8D833845BF21AEA /* SubscriptionDetectionService+EvidenceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionDetectionService+EvidenceEngine.swift"; sourceTree = "<group>"; };
@@ -215,6 +222,7 @@
 		2D4AD3D39915BAB88C0DABD4 /* AppIntentSubscriptionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIntentSubscriptionStoreTests.swift; sourceTree = "<group>"; };
 		2D6D46B36BEC3BD766D8CEE9 /* TallyKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TallyKit.swift; sourceTree = "<group>"; };
 		2DC8B6A0644366FFD1D8B6F9 /* AppRegistrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRegistrationTests.swift; sourceTree = "<group>"; };
+		2E0D9E9E4B7EE516A4F4325C /* StatementFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatementFile.swift; sourceTree = "<group>"; };
 		2E11006388257E98B0C7BC44 /* AppDataExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataExporter.swift; sourceTree = "<group>"; };
 		2E33DE5E3DDBE28110EC94FB /* Tally.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Tally.xcconfig; sourceTree = "<group>"; };
 		3042133CBF3DA908E82F7273 /* SubscriptionDetectionDiagnosticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionDetectionDiagnosticsTests.swift; sourceTree = "<group>"; };
@@ -227,6 +235,7 @@
 		37F31CE46DD194ADAEA16721 /* DashboardMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardMetrics.swift; sourceTree = "<group>"; };
 		39A727A0841A6B1AA299CA9B /* ServiceLogoDatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceLogoDatabaseTests.swift; sourceTree = "<group>"; };
 		3C376AFF140189F0024ADD07 /* SubscriptionLifecycleReconciler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionLifecycleReconciler.swift; sourceTree = "<group>"; };
+		3DBFE4FB69ADD3AC022B4FFA /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
 		3E78421330A449921491AAE1 /* SubscriptionDetectionService+Signals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionDetectionService+Signals.swift"; sourceTree = "<group>"; };
 		40ACDE416CA5DD771796036C /* XLSBinaryTransactionImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XLSBinaryTransactionImporter.swift; sourceTree = "<group>"; };
 		419E897E9FB050AA5E251229 /* SubscriptionDetectionPersistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionDetectionPersistence.swift; sourceTree = "<group>"; };
@@ -323,6 +332,7 @@
 		D71A67B128CA5C10B34F33DA /* TransactionFieldParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransactionFieldParser.swift; sourceTree = "<group>"; };
 		D8987B0FDBC6C278AF61ED7C /* SubscriptionIntelligenceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionIntelligenceModels.swift; sourceTree = "<group>"; };
 		DA02E9887393117A6FC83FFF /* BankFeedTransactionAdapters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BankFeedTransactionAdapters.swift; sourceTree = "<group>"; };
+		DE4EDAEA5A9648374A8453A7 /* Core */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Core; path = Core; sourceTree = SOURCE_ROOT; };
 		E0FD02ECAD220A28CF2FD650 /* SubscriptionIntelligenceService+Responses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionIntelligenceService+Responses.swift"; sourceTree = "<group>"; };
 		E358B0D73BD7AE934A434E6E /* SubscriptionDiscoveryImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionDiscoveryImportTests.swift; sourceTree = "<group>"; };
 		E7DE1E91C4AD337B270D9893 /* FormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattingTests.swift; sourceTree = "<group>"; };
@@ -353,6 +363,9 @@
 				09F7080C903450491E0AC5EE /* AppIntents.framework in Frameworks */,
 				F7DC8A82B6C0A1E485CCA434 /* CoreSpotlight.framework in Frameworks */,
 				7EE695B64A5CC257108CDFF2 /* CoreXLSX in Frameworks */,
+				B44230AAF2CDBEDBEDD265A7 /* TallyCore in Frameworks */,
+				9937F2389FE546084751A795 /* TallySources in Frameworks */,
+				2A220D0AC29EDB2D4AEFF988 /* TallyLibrary in Frameworks */,
 				D8A32242B9DF9F361B02279A /* llama.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -417,6 +430,14 @@
 				99089AB94489E610DD3655FE /* Transactions */,
 			);
 			path = Features;
+			sourceTree = "<group>";
+		};
+		16840F470A340F4C4C869F99 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				DE4EDAEA5A9648374A8453A7 /* Core */,
+			);
+			name = Packages;
 			sourceTree = "<group>";
 		};
 		2D2A30E2E0AED4404870A00A /* Detection */ = {
@@ -509,6 +530,7 @@
 			isa = PBXGroup;
 			children = (
 				706B3F59DA2A79EDE49BD9C1 /* Config */,
+				16840F470A340F4C4C869F99 /* Packages */,
 				4F8EC9F444C4FB48A05B004D /* Tally */,
 				34EE4265E10AB09688EA4F1A /* TallyTests */,
 				D100561A12B6A542347D2932 /* Vendor */,
@@ -642,8 +664,11 @@
 				4921A81D6D054566E8F4D76F /* AppModel+DataMaintenance.swift */,
 				D228DA9C63D79CE206D11735 /* AppModel+HistoryLearning.swift */,
 				54572D31A1C3925C8FBAD023 /* AppModel+ImportSupport.swift */,
+				3DBFE4FB69ADD3AC022B4FFA /* LibraryStore.swift */,
 				CBA7FCDEBD6442B8B667DA11 /* ModelContainerFactory.swift */,
+				1191FE370C013A4E15051CC8 /* Reminders.swift */,
 				1D067F25770D3211DC3D1948 /* RootTabView.swift */,
+				2E0D9E9E4B7EE516A4F4325C /* StatementFile.swift */,
 				34EBB49C3573E77F32C99D51 /* SubscriptionAppIntents.swift */,
 				C459C89EA7705BE5561E7FB8 /* TallyApp.swift */,
 			);
@@ -839,6 +864,9 @@
 			name = Tally;
 			packageProductDependencies = (
 				5C0A701C313235224C8514CA /* CoreXLSX */,
+				1D3B71C901401FA249E47F6E /* TallyCore */,
+				6241C43B3DE2681DD54C1DEE /* TallySources */,
+				123E9B441020E8E0F13BDD1F /* TallyLibrary */,
 			);
 			productName = Tally;
 			productReference = 4DCF1A5BC6FA366C4B658D35 /* Tally.app */;
@@ -851,7 +879,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					A9C692CEE4C99A9267A1F79D = {
 						DevelopmentTeam = "$(TALLY_DEVELOPMENT_TEAM)";
@@ -870,6 +898,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				961E09316838A5754A326ED2 /* XCRemoteSwiftPackageReference "CoreXLSX" */,
+				317188E686158848E69FCDB6 /* XCLocalSwiftPackageReference "Core" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C75C7E2A36C05412BA7D5036 /* Products */;
@@ -985,6 +1014,7 @@
 				71CE45EA0C87AAA67AEE0D44 /* InsightsView.swift in Sources */,
 				221AAF09DF38D353AE81BEF2 /* LegacyXLSBridge.c in Sources */,
 				9B695E9F6F9B5E8B8F1BBC99 /* LibraryResetService.swift in Sources */,
+				829B70B525C22F8E8DC1F7C1 /* LibraryStore.swift in Sources */,
 				F78AC537E4B93EF1760666EE /* MerchantAlias.swift in Sources */,
 				C57A564E7C8F0DBBA51F4E68 /* MerchantCatalog.swift in Sources */,
 				246B5F1F319BC218EB03C713 /* MerchantClassification.swift in Sources */,
@@ -995,11 +1025,13 @@
 				E42EDE332E963E32AA4008F2 /* NormalizedTransaction.swift in Sources */,
 				2DD62A331C3A2D6A7A30403B /* PaymentProcessorUnmasker.swift in Sources */,
 				5482ED3D9DD2C661ABCFB960 /* RecurringHistoryAnalyzer.swift in Sources */,
+				26B197E04D1DCF22BF4CCE37 /* Reminders.swift in Sources */,
 				BB346FB8B88FEFF0B2DDD190 /* RenewalCalendarService.swift in Sources */,
 				9B35F892047E66375CCE664E /* RenewalNotificationService.swift in Sources */,
 				07ABFB51A3DB61BE861F1412 /* RootTabView.swift in Sources */,
 				420A84EF8D33E4D145B43C8E /* ServiceLogoBadge.swift in Sources */,
 				DB6B75A1B567986E65D0D802 /* SettingsView.swift in Sources */,
+				4975D8BBD772609C0DC51704 /* StatementFile.swift in Sources */,
 				CA28A387BD9B14544973601D /* Subscription.swift in Sources */,
 				0856BF6209A9BDF5F7FEA922 /* SubscriptionAppIntents.swift in Sources */,
 				666213E401F08C34C085FD82 /* SubscriptionCopilotSheet.swift in Sources */,
@@ -1399,6 +1431,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		317188E686158848E69FCDB6 /* XCLocalSwiftPackageReference "Core" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Core;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		961E09316838A5754A326ED2 /* XCRemoteSwiftPackageReference "CoreXLSX" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -1411,10 +1450,22 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		123E9B441020E8E0F13BDD1F /* TallyLibrary */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TallyLibrary;
+		};
+		1D3B71C901401FA249E47F6E /* TallyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TallyCore;
+		};
 		5C0A701C313235224C8514CA /* CoreXLSX */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 961E09316838A5754A326ED2 /* XCRemoteSwiftPackageReference "CoreXLSX" */;
 			productName = CoreXLSX;
+		};
+		6241C43B3DE2681DD54C1DEE /* TallySources */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TallySources;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

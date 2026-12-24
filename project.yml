@@ -6,6 +6,8 @@ packages:
   CoreXLSX:
     url: https://github.com/CoreOffice/CoreXLSX.git
     from: 0.14.1
+  Core:
+    path: Core
 settings:
   base:
     SWIFT_VERSION: 6.0
@@ -113,6 +115,8 @@ targets:
       - sdk: AppIntents.framework
       - sdk: CoreSpotlight.framework
       - package: CoreXLSX
+      - package: Core
+        products: [TallyCore, TallySources, TallyLibrary]
       # macOS-only local Gemma inference via llama.cpp Apple XCFramework.
       # See Vendor/llama-framework-source.md for provenance and upgrade steps.
       - framework: Vendor/llama.framework

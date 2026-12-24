@@ -1,0 +1,67 @@
+import Foundation
+import TallyCore
+import TallyLibrary
+import UserNotifications
+
+/// Notifications before a charge. The whole set is replaced after every change,
+/// so a cancelled or edited plan never leaves an old reminder behind.
+enum Reminders {
+    /// The system keeps 64 at most.
+    private static let most = 60
+
+    static func isUndecided() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
+    }
+
+    static func isDenied() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    }
+
+    static func askPermission() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+    }
+
+    static func refresh(for library: Library, today: Day) async {
+        let center = UNUserNotificationCenter.current()
+        center.removeAllPendingNotificationRequests()
+        guard await center.notificationSettings().authorizationStatus == .authorized else { return }
+        let planned = library.due(from: today, through: today.adding(days: 60), today: today).compactMap { due -> (Library.Due, Int)? in
+            guard let days = lead(for: due.plan, settings: library.settings, today: today) else { return nil }
+            return (due, days)
+        }
+        for (due, days) in planned.prefix(most) {
+            let day = due.day.adding(days: -days).components
+            var time = DateComponents(year: day.year, month: day.month, day: day.day)
+            time.hour = 9
+            guard let date = Calendar.current.date(from: time), date > .now else { continue }
+            try? await center.add(UNNotificationRequest(
+                identifier: due.id, content: content(for: due, days: days, today: today),
+                trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: false)
+            ))
+        }
+    }
+
+    /// How many days ahead to say something, or `nil` for no reminder.
+    private static func lead(for plan: Plan, settings: Library.Settings, today: Day) -> Int? {
+        if let own = plan.edits.reminderDays { return own < 0 ? nil : own }
+        guard let days = settings.reminderDays else { return nil }
+        // A trial is the one charge that is still easy to avoid.
+        if plan.status(on: today) == .trial { return max(days, 1) }
+        if plan.isBill, settings.remindsAboutBills == false { return nil }
+        return plan.cadence == .weekly || plan.cadence == .biweekly ? nil : days
+    }
+
+    private static func content(for due: Library.Due, days: Int, today: Day) -> UNNotificationContent {
+        let content = UNMutableNotificationContent()
+        let when = days == 0 ? "today" : days == 1 ? "tomorrow" : "in \(days) days"
+        let isTrial = due.plan.status(on: today) == .trial
+        content.title = isTrial ? "Your \(due.plan.name) trial ends \(when)" : "\(due.plan.name) renews \(when)"
+        let price = due.plan.amount.map { $0.formatted(.currency(code: due.plan.currency)) }
+        content.body = isTrial
+            ? "Cancel before then if you don’t want to pay\(price.map { " \($0)" } ?? "")."
+            : "\(price ?? "The next charge") on \(due.day.label(relativeTo: today))."
+        content.sound = .default
+        content.userInfo = ["plan": due.plan.id.uuidString]
+        return content
+    }
+}
