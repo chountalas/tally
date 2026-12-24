@@ -53,7 +53,8 @@ struct Rows<Item: Identifiable, Row: View>: View {
     @ViewBuilder let row: (Item) -> Row
 
     var body: some View {
-        LazyVStack(spacing: 0) {
+        // Not a lazy one: that stays blank when a list gets much shorter while scrolled down, as in a search.
+        VStack(spacing: 0) {
             ForEach(items) { item in
                 row(item).overlay(alignment: .bottom) {
                     if item.id != items.last?.id { Theme.Colors.hairline.frame(height: 1).padding(.leading, inset) }
