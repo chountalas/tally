@@ -79,7 +79,9 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     public var amount: Decimal? {
         if let edited = edits.amount {
             guard let detection, let change = detection.priceChange, let setOn = edits.amountSetOn, change.day > setOn else { return edited }
-            // An announced price counts from the day it is charged.
+            // An announced price counts from the day it is charged. Tax can bring
+            // the old price closer to the new one before then.
+            guard detection.lastDay >= change.day || detection.amount == change.new else { return edited }
             return abs(detection.amount - change.new) < abs(detection.amount - change.old) ? change.new : edited
         }
         return detection.flatMap { $0.isPriceKnown ? $0.amount : nil }
