@@ -17,10 +17,12 @@ struct SourcesSection: View {
                 add("Bank", detail: "Every charge as it lands, read-only", icon: "building.columns") { sheet = .bank }
                 add("Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site", icon: "doc") { isPickingFile = true }
             } else {
-                Menu("Add another…") {
+                Menu {
                     Button("Email", systemImage: "envelope") { sheet = .mail }
                     if sources.contains(where: { $0.kind == .bank }) == false { Button("Bank", systemImage: "building.columns") { sheet = .bank } }
                     Button("Bank file", systemImage: "doc") { isPickingFile = true }
+                } label: {
+                    Text("Add another…").fillsRow()
                 }
                 .menuStyle(.button)
                 .buttonStyle(.borderless)
@@ -43,12 +45,31 @@ struct SourcesSection: View {
 }
 
 extension View {
+    /// For a button that is a row of its own. On a phone the whole row answers a tap then, not only its words.
+    func rowButton() -> some View {
+        #if os(macOS)
+        buttonStyle(.borderless)
+        #else
+        self
+        #endif
+    }
+
+    /// The same for the label of a menu, which needs more help. The menu itself gets `onRowEdge`.
+    func fillsRow() -> some View {
+        #if os(macOS)
+        self
+        #else
+        frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 11).contentShape(.rect)
+        #endif
+    }
+
     /// A Mac insets a menu's label a little, so it misses the edge the other rows share.
+    /// A phone adds space around it that `fillsRow` already takes up.
     func onRowEdge() -> some View {
         #if os(macOS)
         padding(.leading, -4)
         #else
-        self
+        listRowInsets(.vertical, 4)
         #endif
     }
 }

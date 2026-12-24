@@ -65,6 +65,6 @@ struct Steps: View {
                 Text(step).foregroundStyle(Theme.Colors.ink).fixedSize(horizontal: false, vertical: true)
             }
         }
-        if let url { Button(link) { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
+        if let url { Button(link) { openURL(url) }.rowButton().foregroundStyle(Theme.Colors.coralText) }
     }
 }

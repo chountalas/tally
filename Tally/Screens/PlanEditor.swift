@@ -98,7 +98,7 @@ struct PlanEditor: View {
                 }
                 if isDenied, reminder >= 0 || (reminder == -2 && usualReminder != nil) {
                     ProblemText(Reminders.deniedText)
-                    if let url = Reminders.systemSettings { Button("Allow notifications…") { openURL(url) }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
+                    if let url = Reminders.systemSettings { Button("Allow notifications…") { openURL(url) }.rowButton().foregroundStyle(Theme.Colors.coralText) }
                 }
                 billToggle
             }
@@ -109,7 +109,7 @@ struct PlanEditor: View {
                     store.remove(plan.id)
                     dismiss()
                 }
-                .buttonStyle(.borderless)
+                .rowButton()
                 .foregroundStyle(Theme.Colors.destructive)
             }
         }
@@ -221,7 +221,7 @@ private struct LeftOut: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Adds it to your list")
                 }
-                if shown.count < items.count { Button("Show all \(items.count)") { showsAll = true }.buttonStyle(.borderless).foregroundStyle(Theme.Colors.coralText) }
+                if shown.count < items.count { Button("Show all \(items.count)") { showsAll = true }.rowButton().foregroundStyle(Theme.Colors.coralText) }
             } header: {
                 FormTitle("Or pick one Tally left out")
             }
