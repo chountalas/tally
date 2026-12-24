@@ -83,6 +83,7 @@ struct PaymentMatcher {
         let settled = open
         open = receipts { $0.isSenderVerified == false && $0.kind == .charge }
         pair(naming: &names) { line, receipt in line.isNamed && Self.isSameMoney(line, receipt) && Self.isSameBusiness(line, receipt) ? 0 : nil }
+        apply(names)
 
         // An invoice and a receipt for one payment are one payment.
         var counted = trusted.filter { paid[$0.email.id] != nil }
@@ -230,9 +231,16 @@ struct PaymentMatcher {
         return receipt.identity.name.lowercased().split(separator: " ").contains { $0.count > 2 && words.contains($0) }
     }
 
+    /// An invoice and a receipt say it in different words. The same words twice
+    /// are two payments, such as two accounts at one price.
     private static func isCopy(_ first: Receipt, _ second: Receipt) -> Bool {
-        first.message != second.message && first.identity.key == second.identity.key && first.amount == second.amount
+        first.message != second.message && wording(first) != wording(second) && first.identity.key == second.identity.key && first.amount == second.amount
             && first.email.currency == second.email.currency && abs(first.email.day - second.email.day) <= 3
+    }
+
+    /// The subject without receipt numbers and dates.
+    private static func wording(_ receipt: Receipt) -> String {
+        receipt.email.subject.lowercased().filter(\.isLetter)
     }
 
     private static func isWholeMonthsApart(_ first: Day, _ second: Day) -> Bool {
