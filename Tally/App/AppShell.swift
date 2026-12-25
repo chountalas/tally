@@ -172,6 +172,7 @@ private struct MainView: View {
 private struct MainView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Namespace private var opening
 
     var body: some View {
         // An open subscription belongs to the tab it was opened from.
@@ -181,7 +182,7 @@ private struct MainView: View {
                     NavigationStack(path: openPlan(on: screen)) {
                         ScreenView(screen: screen)
                             .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
-                            .navigationDestination(for: UUID.self) { PlanPage(id: $0).tint(Theme.Colors.coralText) }
+                            .navigationDestination(for: UUID.self) { PlanPage(id: $0, openedFrom: navigator.openedFrom, opening: opening).id($0).tint(Theme.Colors.coralText) }
                             .tint(Theme.Colors.coralText)
                     }
                     // The bar's buttons sit on coral or on a service's colour, where coral wouldn't show.
@@ -189,6 +190,7 @@ private struct MainView: View {
                 }
             }
         }
+        .environment(\.opening, opening)
     }
 
     /// The subscription open over a screen, if any. Only the visible screen has one, and it closes when the subscription leaves the list.
@@ -205,9 +207,21 @@ private struct MainView: View {
 /// Looks the plan up itself. A pushed page isn't rebuilt when the list changes.
 private struct PlanPage: View {
     let id: UUID
+    let opening: Namespace.ID
+    /// Kept for as long as the page is there. Going back already forgets it elsewhere.
+    @State private var openedFrom: String?
     @Environment(LibraryStore.self) private var store
 
+    init(id: UUID, openedFrom: String?, opening: Namespace.ID) {
+        (self.id, self.opening) = (id, opening)
+        _openedFrom = State(initialValue: openedFrom)
+    }
+
     var body: some View {
+        if let openedFrom { page.navigationTransition(.zoom(sourceID: openedFrom, in: opening)) } else { page }
+    }
+
+    @ViewBuilder private var page: some View {
         if let plan = store.library.plans.first(where: { $0.id == id }) { PlanDetailView(plan: plan).id(id) }
     }
 }

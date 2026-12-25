@@ -131,9 +131,9 @@ private struct Question: View {
 
     private var question: some View {
         let line = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
-        return Button { navigator.planID = plan.id } label: {
+        return Button { navigator.open(plan, from: "question-\(plan.id)") } label: {
             line {
-                ServiceIcon(plan, size: 52)
+                ServiceIcon(plan, size: 52).growsIntoPage("question-\(plan.id)", corner: ServiceIcon.corner(52))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Is \(plan.name) a subscription?").font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(Theme.Colors.ink)
                     Text(detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
@@ -175,7 +175,7 @@ struct NoticeRow: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let plan { Button { navigator.planID = plan.id } label: { words }.buttonStyle(.row) } else { words }
+            if let plan { Button { navigator.open(plan, from: notice.id) } label: { words }.buttonStyle(.row) } else { words }
             Button {
                 withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) { store.change { _ = $0.hiddenNotices.insert(notice.id) } }
             } label: {
@@ -190,7 +190,7 @@ struct NoticeRow: View {
     private var words: some View {
         HStack(spacing: 14) {
             if let plan {
-                ServiceIcon(plan, size: 46).overlay(alignment: .bottomTrailing) { Sign(icon: notice.kind.icon, tint: notice.kind.tint, size: 22).padding(2.5).background(Theme.Colors.ground, in: .circle).offset(x: 8, y: 7) }
+                ServiceIcon(plan, size: 46).growsIntoPage(notice.id, corner: ServiceIcon.corner(46)).overlay(alignment: .bottomTrailing) { Sign(icon: notice.kind.icon, tint: notice.kind.tint, size: 22).padding(2.5).background(Theme.Colors.ground, in: .circle).offset(x: 8, y: 7) }
             } else {
                 Sign(icon: notice.kind.icon, tint: notice.kind.tint, size: 46)
             }

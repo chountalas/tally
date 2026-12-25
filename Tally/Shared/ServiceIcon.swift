@@ -105,7 +105,9 @@ private struct Brand {
             let dark = fill.lightness < 0.38 ? fill.with(lightness: 0.38) : fill
             field = Field(
                 fill: Color(light: fill.color, dark: dark.color), ink: .white, mark: .white, strong: .white, onStrong: Color(hex: 0x2A1816),
-                soft: .black.opacity(0.2), onPage: onPage, deep: deep, scheme: .dark
+                // Darker than black wouldn't show.
+                soft: fill.luminance < 0.05 ? .white.opacity(0.16) : .black.opacity(0.2),
+                onPage: onPage, deep: deep, scheme: .dark
             )
         } else {
             let ink = fill.with(lightness: 0.24, chroma: min(fill.chroma, 0.07)).color

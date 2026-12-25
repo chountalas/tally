@@ -51,7 +51,7 @@ Warm, coral and loud: one strong colour, huge rounded type and real app icons, b
 
 ### Structure
 
-- Mac: system sidebar, toolbar and title bar, and a real Settings window. iPhone: system tab bar and navigation bar. Don't draw replacements for these. Buttons in a phone's bar are tinted `ink`, because the bar sits on a colour. The field's colour runs on behind the bar, so nothing scrolls between its buttons.
+- Mac: system sidebar, toolbar and title bar, and a real Settings window. iPhone: system tab bar and navigation bar. Don't draw replacements for these. On coral, buttons in a phone's bar are tinted `ink`. Over a service's colour they use `BarButtonStyle`, which drops the system's glass: glass brightens the colour behind it, and white text gets lost on that. The field's colour runs on behind the bar, so nothing scrolls between its buttons.
 - One main screen holds the list: on a phone Home is the total, what needs an answer and every subscription; on a Mac the list is the sidebar and the rest of the window shows Home, Calendar or the picked subscription. Don't bring back a separate Subscriptions or Sources screen.
 - On the sheet, things are grouped by space and a `PageSection` title. Rows have a big icon and no lines between them. Only a table of charges has hairlines (`Rows`). No cards.
 - A phone's Settings and every form in a sheet are a `FormPage`: the same coloured top, with a grouped `Form` as the sheet under it. The sidebar has a pale fill of its own, so the page's colour doesn't shine through.

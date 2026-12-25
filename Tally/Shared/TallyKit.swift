@@ -55,6 +55,8 @@ struct ChargeStroke: View {
     let services: [Service]
     let height: CGFloat
     let iconSize: CGFloat
+    /// What its page grows out of, when it opens one.
+    var id: String?
 
     private static let rim: CGFloat = 2.5
     /// How much of the second icon the first one covers.
@@ -70,7 +72,8 @@ struct ChargeStroke: View {
         VStack(spacing: -1) {
             VStack(spacing: -iconSize * Self.overlap) {
                 ForEach(services.indices.prefix(services.count > 2 ? 1 : 2), id: \.self) { index in
-                    rimmed { ServiceIcon(name: services[index].name, serviceID: services[index].id, size: iconSize) }
+                    let icon = rimmed { ServiceIcon(name: services[index].name, serviceID: services[index].id, size: iconSize) }
+                    if let id { icon.growsIntoPage(id, corner: ServiceIcon.corner(iconSize) + Self.rim) } else { icon }
                 }
                 if services.count > 2 {
                     rimmed {
@@ -185,4 +188,64 @@ struct RowButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == RowButtonStyle {
     static var row: Self { Self() }
+}
+
+// MARK: - Opening a page
+
+extension EnvironmentValues {
+    /// Shared by the things that open a subscription and the page they open.
+    @Entry var opening: Namespace.ID?
+}
+
+extension View {
+    /// On a phone, the page opened from here grows out of this. `corner` is how round it is.
+    func growsIntoPage(_ id: String, corner: CGFloat) -> some View { modifier(GrowsIntoPage(id: id, corner: corner)) }
+}
+
+private struct GrowsIntoPage: ViewModifier {
+    let id: String
+    let corner: CGFloat
+    @Environment(\.opening) private var opening
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if let opening { content.matchedTransitionSource(id: id, in: opening) { $0.clipShape(.rect(cornerRadius: corner, style: .continuous)) } } else { content }
+        #else
+        content
+        #endif
+    }
+}
+
+// MARK: - The bar over a colour
+
+/// A button in the bar over a field. The system's glass brightens the colour
+/// behind it, and white text gets lost on that.
+struct BarButtonStyle: ButtonStyle {
+    let field: Field
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.body, design: .rounded, weight: .bold))
+            .foregroundStyle(field.ink)
+            // A phone's bar gives it too little width otherwise.
+            .fixedSize()
+            #if os(macOS)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 36, minHeight: 36)
+            .background(field.soft, in: .capsule)
+            #else
+            .padding(.horizontal, 6)
+            .frame(minWidth: 44, minHeight: 44)
+            // The bar doesn't grow with large text. Holding it shows it big, as in any bar.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .accessibilityShowsLargeContentViewer()
+            #endif
+            .contentShape(.capsule)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
+    }
+}
+
+extension ButtonStyle where Self == BarButtonStyle {
+    static func bar(on field: Field) -> Self { Self(field: field) }
 }

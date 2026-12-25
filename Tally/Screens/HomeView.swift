@@ -60,7 +60,7 @@ struct HomeView: View {
         } else {
             Total(overview: overview)
             if overview.nextMonth.isEmpty == false {
-                MonthStrip(due: overview.nextMonth, today: store.today) { navigator.planID = $0.id }.padding(.top, 26)
+                MonthStrip(due: overview.nextMonth, today: store.today) { navigator.open($0, from: $1) }.padding(.top, 26)
             }
         }
     }
