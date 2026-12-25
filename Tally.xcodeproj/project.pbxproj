@@ -47,6 +47,7 @@
 		9835EED42C2179EA233F5FD6 /* YearStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6C09626828FDED5858A8814 /* YearStrip.swift */; };
 		9937F2389FE546084751A795 /* TallyLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 123E9B441020E8E0F13BDD1F /* TallyLibrary */; };
 		9E946A88DB463914D5BC2D58 /* SheetFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9B8EC79D83A0A821810A5E /* SheetFrame.swift */; };
+		A0746577C46D4D83C4987071 /* PriceWall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03ED36D83A828D9FBB6A237B /* PriceWall.swift */; };
 		A50ACA1BBFDDC01AF0221428 /* BrandLogos-SOURCES.md in Resources */ = {isa = PBXBuildFile; fileRef = BCC6518C63E19F5ACA4DB3FE /* BrandLogos-SOURCES.md */; };
 		AC659FC7B7FB5559189453A0 /* Navigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFF65D75591B06967DAC5046 /* Navigator.swift */; };
 		B44230AAF2CDBEDBEDD265A7 /* TallySources in Frameworks */ = {isa = PBXBuildFile; productRef = 6241C43B3DE2681DD54C1DEE /* TallySources */; };
@@ -62,6 +63,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		03ED36D83A828D9FBB6A237B /* PriceWall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PriceWall.swift; sourceTree = "<group>"; };
 		074E545CABA4B5D7BA371C10 /* Tally-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Tally-Bridging-Header.h"; sourceTree = "<group>"; };
 		0868F1E8A12BD077792CEC7C /* SampleImport.xlsx */ = {isa = PBXFileReference; path = SampleImport.xlsx; sourceTree = "<group>"; };
 		0C84746727CE081604E6A7F4 /* endian.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = endian.c; sourceTree = "<group>"; };
@@ -303,6 +305,7 @@
 				113021FD8CC20AC5C089221A /* PlanDetailView.swift */,
 				2A87A198B2B1C4B4D83AFAA2 /* PlanEditor.swift */,
 				95D9330292BB530C02142016 /* PlanListView.swift */,
+				03ED36D83A828D9FBB6A237B /* PriceWall.swift */,
 				D2C461C2F1E0B4E611E3D8CA /* SettingsScreen.swift */,
 				C60F8F907D4553D29F4DEC31 /* SourcesView.swift */,
 				D03CC5C906D71686667907F3 /* WelcomeView.swift */,
@@ -454,6 +457,7 @@
 				16B04B7D05AE15CF21A54F1A /* PlanDetailView.swift in Sources */,
 				1A1D77C2CB176796DFCE4A99 /* PlanEditor.swift in Sources */,
 				1160EF65C34CB81B9766474A /* PlanListView.swift in Sources */,
+				A0746577C46D4D83C4987071 /* PriceWall.swift in Sources */,
 				26B197E04D1DCF22BF4CCE37 /* Reminders.swift in Sources */,
 				C13D23AB04BF63FD3ED99FC4 /* ServiceIcon.swift in Sources */,
 				1BC1F95F206D2984BA0ADF8C /* SettingsScreen.swift in Sources */,

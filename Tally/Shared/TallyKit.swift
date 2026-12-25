@@ -74,7 +74,7 @@ struct ChargeStroke: View {
                 }
                 if services.count > 2 {
                     rimmed {
-                        Text("+\(services.count - 1)").font(.system(size: iconSize * 0.48, weight: .heavy, design: .rounded)).foregroundStyle(Theme.Colors.onCoral).frame(width: iconSize, height: iconSize)
+                        Text("+\(services.count - 1)").font(.system(size: max(iconSize * 0.48, 10), weight: .heavy, design: .rounded)).foregroundStyle(Theme.Colors.onCoral).frame(width: iconSize, height: iconSize)
                     }
                 }
             }
