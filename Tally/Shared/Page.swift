@@ -48,8 +48,6 @@ extension PageSection where Trailing == EmptyView {
 /// Rows with a hairline between them, for lists of plain facts. Rows with an icon don't need one.
 struct Rows<Item: Identifiable, Row: View>: View {
     let items: [Item]
-    /// Where the line starts, so it lines up with the text and not the icon.
-    var inset: CGFloat = 0
     @ViewBuilder let row: (Item) -> Row
 
     var body: some View {
@@ -57,7 +55,7 @@ struct Rows<Item: Identifiable, Row: View>: View {
         VStack(spacing: 0) {
             ForEach(items) { item in
                 row(item).overlay(alignment: .bottom) {
-                    if item.id != items.last?.id { Theme.Colors.hairline.frame(height: 1).padding(.leading, inset) }
+                    if item.id != items.last?.id { Theme.Colors.hairline.frame(height: 1) }
                 }
             }
         }

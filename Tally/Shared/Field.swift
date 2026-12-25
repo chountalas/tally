@@ -15,7 +15,7 @@ struct Field: Sendable {
     let soft: Color
     /// The same colour drawn on the page. Ink, when the colour is too close to the page's own.
     let onPage: Color
-    /// The same again, deep enough for a small logo on a pale tint of itself.
+    /// The same again for a small logo on a faint tint of itself: deeper on a light page, brighter on a dark one.
     let deep: Color
     /// Whether the system's own text up there should be dark or light. Nothing follows the app.
     let scheme: ColorScheme?
