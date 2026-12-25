@@ -81,6 +81,12 @@ enum Theme {
         static let blush = Color(lightHex: 0xFDF4F1, darkHex: 0x1A1415)
         /// A Mac's sidebar.
         static let sidebar = Color(lightHex: 0xFDF4F1, darkHex: 0x231B1C)
+        /// Behind a sheet's form.
+        #if os(macOS)
+        static let sheetGround = ground
+        #else
+        static let sheetGround = blush
+        #endif
         /// A row on `blush`, or a panel that asks something on `ground`.
         static let row = Color(lightHex: 0xFFFFFF, darkHex: 0x261D1E)
         static let panel = Color(lightHex: 0xFFEAE4, darkHex: 0x35231F)
@@ -145,8 +151,6 @@ enum Theme {
         /// Titles in the system bars, which SwiftUI can't set a font on.
         @MainActor static func applyToBars() {
             let bar = UINavigationBar.appearance()
-            // Any larger and "Subscriptions" is cut off at the biggest text sizes.
-            bar.largeTitleTextAttributes = [.font: barFont(.largeTitle, size: 34, .heavy, upTo: 50)]
             bar.titleTextAttributes = [.font: barFont(.headline, size: 17, .bold, upTo: 24)]
         }
 

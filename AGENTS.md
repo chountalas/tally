@@ -55,7 +55,7 @@ Warm, coral and loud: one strong colour, huge rounded type and real app icons, b
 - One main screen holds the list: on a phone Home is the total, what needs an answer and every subscription; on a Mac the list is the sidebar and the rest of the window shows Home, Calendar or the picked subscription. Don't bring back a separate Subscriptions or Sources screen.
 - On the sheet, things are grouped by space and a `PageSection` title. Rows have a big icon and no lines between them. Only a table of charges has hairlines (`Rows`). No cards.
 - A phone's Settings and every form in a sheet are a `FormPage`: the same coloured top, with a grouped `Form` as the sheet under it. The sidebar has a pale fill of its own, so the page's colour doesn't shine through.
-- Settings, which holds the connected sources, and every form are in the `grouped()` look: white rows on `blush` on a phone, the system's own rows on `ground` on a Mac. Forms in a sheet use `SheetFrame`.
+- Settings, which holds the connected sources, and every form are in the `grouped()` look: white rows on `blush` on a phone, the system's own rows on `ground` on a Mac. Forms in a sheet use `SheetFrame`. On a Mac it has its own row of buttons, because the system's bar under a form turns bluish in the dark.
 - The one filled panel is a question waiting for a yes or no.
 - Home order: total, next month in strokes, "Worth a look" (a source that stopped, one question, notices, at most one offer), then the list on a phone and the price wall on a Mac.
 - Say each thing once, in the place it can be acted on. A source is mentioned on Home only while it is read for the first time, when it needs the person, or as the one offer to connect an email.
