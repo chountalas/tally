@@ -107,13 +107,13 @@ private struct Brand {
                 fill: Color(light: fill.color, dark: dark.color), ink: .white, mark: .white, strong: .white, onStrong: Color(hex: 0x2A1816),
                 // Darker than black wouldn't show.
                 soft: fill.luminance < 0.05 ? .white.opacity(0.16) : .black.opacity(0.2),
-                onPage: onPage, deep: deep, scheme: .dark
+                onPage: onPage, deep: deep, caret: fill.luminance < 0.09 ? Color(hex: 0x7A7A7A) : fill.darkened(to: 0.03).color, scheme: .dark
             )
         } else {
             let ink = fill.with(lightness: 0.24, chroma: min(fill.chroma, 0.07)).color
             // White wouldn't show on the palest ones.
             let soft = fill.luminance > 0.6 ? ink.opacity(0.12) : .white.opacity(0.28)
-            field = Field(fill: fill.color, ink: ink, mark: mark, strong: ink, onStrong: .white, soft: soft, onPage: onPage, deep: deep, scheme: .light)
+            field = Field(fill: fill.color, ink: ink, mark: mark, strong: ink, onStrong: .white, soft: soft, onPage: onPage, deep: deep, caret: fill.luminance > 0.6 ? Color(hex: 0x7A7A7A) : .white, scheme: .light)
         }
     }
 }

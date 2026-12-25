@@ -12,6 +12,10 @@ struct PlanEditor: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.colorScheme) private var colorScheme
     @State private var name: String
     @State private var amount: Decimal?
     @State private var currency: String
@@ -23,7 +27,10 @@ struct PlanEditor: View {
     /// -2 follows the app setting, -1 is never.
     @State private var reminder: Int
     @State private var isDenied = false
+    @State private var isSaved = false
     @FocusState private var isNaming: Bool
+    /// Coral until there is a name. From then on it looks like the page it will be.
+    @State private var field: Field
 
     init(plan: Plan?, name: String = "") {
         _plan = State(initialValue: plan)
@@ -36,6 +43,7 @@ struct PlanEditor: View {
         _isBill = State(initialValue: plan?.isBill ?? false)
         _notes = State(initialValue: plan?.edits.notes ?? "")
         _reminder = State(initialValue: plan?.edits.reminderDays ?? -2)
+        _field = State(initialValue: plan.map { .of($0) } ?? (name.isEmpty ? .coral : .of(name: name, serviceID: ServiceCatalog.standard.service(typed: name)?.id)))
     }
 
     private var canSave: Bool {
@@ -45,24 +53,16 @@ struct PlanEditor: View {
 
     private var isNamed: Bool { name.trimmingCharacters(in: .whitespaces).isEmpty == false }
 
-    /// The one on the statement stays, whatever it is called here.
-    private var iconID: String? {
-        if let plan, name == plan.name { return plan.brandID }
-        return plan?.serviceID ?? ServiceCatalog.standard.service(typed: name)?.id
-    }
+    private var title: String { plan.map { "Edit \($0.name)" } ?? "Add a subscription" }
+
     private var isEnding: Bool { plan?.status(on: store.today) == .ending }
 
     var body: some View {
-        SheetFrame(title: plan == nil ? "Add a subscription" : "Edit \(plan?.name ?? "")", action: plan == nil ? "Add" : "Save", isReady: canSave, perform: save) {
-            Section {
-                HStack(spacing: 12) {
-                    ServiceIcon(name: name.isEmpty ? "?" : name, serviceID: iconID, size: 32)
-                    TextField("Name", text: $name, prompt: Text("Netflix, a gym, a newsletter…"))
-                        .labelsHidden()
-                        .focused($isNaming)
-                }
-            }
-            .listRowBackground(Theme.Colors.row)
+        SheetFrame(
+            title: title, field: field, action: plan == nil ? "Add" : "Save", isReady: canSave, perform: save
+        ) {
+            identity
+        } content: {
             // While typing, matches go right under the name, clear of a phone's keyboard.
             if plan == nil, isNamed { LeftOut(search: name) }
             Section {
@@ -84,9 +84,60 @@ struct PlanEditor: View {
             .listRowBackground(Theme.Colors.row)
             if plan != nil { rest } else if isNamed == false { LeftOut(search: "") }
         }
+        // A moment after the key press: a phone's text field misses a colour that changes during one.
+        .task(id: name) {
+            try? await Task.sleep(for: .milliseconds(120))
+            guard Task.isCancelled == false else { return }
+            field = isNamed ? .of(name: name, serviceID: serviceID) : .coral
+            #if os(macOS)
+            // The cursor keeps the colour it had when typing began.
+            if isNaming { (NSApp.keyWindow?.firstResponder as? NSTextView)?.insertionPointColor = NSColor(field.caret) }
+            #endif
+        }
         .task { isDenied = await Reminders.isDenied() }
         .onReturn { Task { isDenied = await Reminders.isDenied() } }
         .onAppear { isNaming = plan == nil }
+    }
+
+    /// The one on the statement stays, whatever it is called here.
+    private var serviceID: String? {
+        if let plan, name == plan.name { return plan.brandID }
+        return plan?.serviceID ?? ServiceCatalog.standard.service(typed: name)?.id
+    }
+
+    /// The name, typed right onto the colour.
+    private var identity: some View {
+        HStack(spacing: 14) {
+            if isNamed { ServiceMark(name: name, serviceID: serviceID, size: 38).foregroundStyle(field.mark).transition(.opacity) }
+            VStack(alignment: .leading, spacing: 2) {
+                TextField("Name", text: $name, prompt: Text(plan == nil ? "What is it?" : "Name").foregroundStyle(field.ink.opacity(0.8)))
+                    .textFieldStyle(.plain)
+                    .labelsHidden()
+                    .font(Theme.Typography.pageTitle)
+                    .foregroundStyle(field.ink)
+                    #if os(macOS)
+                    .tint(field.caret)
+                    // Selected text gets a lighter shade of that colour in the light and a darker one in the dark. White text needs the darker one.
+                    .environment(\.colorScheme, field.scheme ?? colorScheme)
+                    #endif
+                    .focused($isNaming)
+                if let line, hasRoom { Text(line).font(Theme.Typography.lead) }
+            }
+        }
+        .frame(minHeight: hasRoom ? 64 : 0)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .animation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion), value: isNamed)
+    }
+
+    /// Not with large text or on a phone's side: the keyboard takes what is left.
+    private var hasRoom: Bool { textSize.isAccessibilitySize == false && height != .compact }
+
+    /// What it costs so far, or what Tally knows about it. Examples until there is a name.
+    private var line: String? {
+        if isNamed == false { return "Netflix, a gym, a newsletter…" }
+        if let amount, amount > 0 { return "\(amount.money(currency)) \(cadence.each)" }
+        return ServiceCatalog.standard.service(typed: name)?.category
     }
 
     private var billToggle: some View { Toggle("Bill, like rent or power", isOn: $isBill) }
@@ -138,6 +189,9 @@ struct PlanEditor: View {
     }
 
     private func save() {
+        // A second Return while the sheet closes would add it twice.
+        guard canSave, isSaved == false else { return }
+        isSaved = true
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let day = Day(nextDate)
         if let plan {

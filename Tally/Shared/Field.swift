@@ -17,19 +17,21 @@ struct Field: Sendable {
     let onPage: Color
     /// The same again for a small logo on a faint tint of itself: deeper on a light page, brighter on a dark one.
     let deep: Color
+    /// A Mac's cursor, and what lies behind selected text. So it stands out from both the fill and the text.
+    let caret: Color
     /// Whether the system's own text up there should be dark or light. Nothing follows the app.
     let scheme: ColorScheme?
 
     static let coral = Field(
         fill: Theme.Colors.coralField, ink: Theme.Colors.onCoral, mark: Theme.Colors.onCoral, strong: Theme.Colors.cream, onStrong: Theme.Colors.onCoral,
-        soft: .white.opacity(0.28), onPage: Theme.Colors.coral, deep: Theme.Colors.coralText, scheme: .light
+        soft: .white.opacity(0.28), onPage: Theme.Colors.coral, deep: Theme.Colors.coralText, caret: .white, scheme: .light
     )
 
     /// For a business Tally has no colour for.
     static let plain = Field(
         fill: Color(lightHex: 0xFFD3C8, darkHex: 0x4B302C), ink: Color(lightHex: 0x3A0F09, darkHex: 0xFFE9E3), mark: Color(lightHex: 0x3A0F09, darkHex: 0xFFE9E3),
         strong: Color(lightHex: 0x3A0F09, darkHex: 0xFFE9E3), onStrong: Color(lightHex: 0xFFFFFF, darkHex: 0x3A0F09),
-        soft: Color(lightHex: 0x3A0F09, darkHex: 0xFFE9E3).opacity(0.12), onPage: Theme.Colors.coral, deep: Theme.Colors.coralText, scheme: nil
+        soft: Color(lightHex: 0x3A0F09, darkHex: 0xFFE9E3).opacity(0.12), onPage: Theme.Colors.coral, deep: Theme.Colors.coralText, caret: Color(hex: 0x7A7A7A), scheme: nil
     )
 }
 

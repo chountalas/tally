@@ -32,8 +32,10 @@ struct ConnectMailSheet: View {
 
     private var isAddress: Bool { address.wholeMatch(of: /\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*/) != nil }
 
+    private var isReady: Bool { isAddress && password.isEmpty == false && provider != nil }
+
     var body: some View {
-        SheetFrame(title: "Connect your email", action: "Connect", isReady: isAddress && password.isEmpty == false && provider != nil, isWorking: isWorking, perform: connect) {
+        SheetFrame(title: "Connect your email", action: "Connect", isReady: isReady, isWorking: isWorking, perform: connect) {
             Section {
                 TextField("Email address", text: $address, prompt: Text(verbatim: "you@gmail.com")).textContentType(.emailAddress).autocorrectionDisabled()
                 #if os(iOS)
@@ -75,7 +77,7 @@ struct ConnectMailSheet: View {
     }
 
     private func connect() {
-        guard let provider else { return }
+        guard isReady, isWorking == false, let provider else { return }
         (isWorking, problem) = (true, nil)
         work = Task {
             do {
@@ -109,8 +111,10 @@ struct ConnectBankSheet: View {
     @State private var isWorking = false
     @State private var work: Task<Void, Never>?
 
+    private var isReady: Bool { token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
+
     var body: some View {
-        SheetFrame(title: "Connect your bank", action: "Connect", isReady: token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false, isWorking: isWorking, perform: connect) {
+        SheetFrame(title: "Connect your bank", action: "Connect", isReady: isReady, isWorking: isWorking, perform: connect) {
             Section {
                 Steps(steps: ["Open SimpleFIN, make an account and add your bank and cards.", "Under Apps, make a new connection for Tally.", "Copy the setup token and paste it here. It works once."],
                       link: "Open SimpleFIN…", url: SimpleFINClient.signUpURL)
@@ -128,6 +132,7 @@ struct ConnectBankSheet: View {
     }
 
     private func connect() {
+        guard isReady, isWorking == false else { return }
         (isWorking, problem) = (true, nil)
         work = Task {
             do {

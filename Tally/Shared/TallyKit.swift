@@ -228,19 +228,19 @@ struct BarButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(.body, design: .rounded, weight: .bold))
             .foregroundStyle(field.ink)
-            // A phone's bar gives it too little width otherwise.
-            .fixedSize()
             #if os(macOS)
             .padding(.horizontal, 12)
             .frame(minWidth: 36, minHeight: 36)
             .background(field.soft, in: .capsule)
             #else
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
             .frame(minWidth: 44, minHeight: 44)
             // The bar doesn't grow with large text. Holding it shows it big, as in any bar.
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityShowsLargeContentViewer()
             #endif
+            // A phone's bar offers it the width of an icon, and a longer word would stick out on both sides.
+            .fixedSize()
             .contentShape(.capsule)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
     }

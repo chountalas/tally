@@ -25,7 +25,7 @@ struct YearStrip: View {
                             .fill(Theme.Colors.cream)
                             .opacity(isSelected ? 1 : 0.42)
                             // A month without charges is only a dash.
-                            .frame(width: 16, height: month.total == 0 ? 5 : max(16, Self.tallest * month.total.doubleValue / highest))
+                            .frame(width: 16, height: month.byCurrency.isEmpty ? 5 : max(16, Self.tallest * month.total.doubleValue / highest))
                         Text(month.start.date().formatted(.dateTime.month(.narrow)))
                             .font(Theme.Typography.strokeLabel)
                             .dynamicTypeSize(...DynamicTypeSize.xLarge)

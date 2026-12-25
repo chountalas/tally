@@ -246,7 +246,7 @@ private struct ScreenView: View {
             if store.isUpdating { ToolbarItem { ProgressView().controlSize(.small).help("Checking for new charges…").accessibilityLabel("Checking for new charges") } }
         }
         #else
-        .toolbarTitleDisplayMode(screen == .settings ? .large : .inline)
+        .toolbarTitleDisplayMode(.inline)
         .toolbar {
             if screen != .settings { ToolbarItem(placement: .primaryAction) { AddButton().tint(Theme.Colors.ink) } }
         }
