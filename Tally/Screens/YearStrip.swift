@@ -7,8 +7,9 @@ struct YearStrip: View {
     let months: [Library.Month]
     let currency: String
     @Binding var offset: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let tallest: CGFloat = 52
+    private static let tallest: CGFloat = 92
 
     var body: some View {
         let highest = max(1, months.map(\.total.doubleValue).max() ?? 1)
@@ -19,13 +20,14 @@ struct YearStrip: View {
                 let name = month.start.date().formatted(.dateTime.month(.wide).year())
                 let paid = month.byCurrency.sum(mainly: currency)
                 Button { offset = itsOffset } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 8) {
                         Capsule()
-                            .fill(isSelected ? Theme.Colors.coral : Theme.Colors.coral.opacity(0.35))
-                            .frame(width: 6, height: max(4, Self.tallest * month.total.doubleValue / highest))
+                            .fill(Theme.Colors.cream)
+                            .opacity(isSelected ? 1 : 0.42)
+                            // A month without charges is only a dash.
+                            .frame(width: 16, height: month.total == 0 ? 5 : max(16, Self.tallest * month.total.doubleValue / highest))
                         Text(month.start.date().formatted(.dateTime.month(.narrow)))
-                            .font(.caption2.weight(isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? Theme.Colors.ink : Theme.Colors.inkFaint)
+                            .font(Theme.Typography.strokeLabel)
                             .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -38,6 +40,8 @@ struct YearStrip: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .frame(height: Self.tallest + 22)
+        .frame(height: Self.tallest + 26)
+        .padding(.horizontal, -6)
+        .animation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion), value: offset)
     }
 }

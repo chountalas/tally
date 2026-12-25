@@ -115,37 +115,30 @@ struct MonthStrip: View {
     }
 }
 
-/// One charge on one line: when, who, how much. Stacked in large text.
+/// One charge: who, when, how much. Stacked in large text.
 struct ChargeRow: View {
     let day: Day
     let plan: Plan
     let amount: Decimal?
     let today: Day
     var isPaid = false
+    /// What its page grows out of.
+    let id: String
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// Where the hairline under a row starts.
-    static let inset: CGFloat = dateWidth + 12
-    #if os(macOS)
-    private static let dateWidth: CGFloat = 66
-    #else
-    private static let dateWidth: CGFloat = 78
-    #endif
-
     var body: some View {
-        let isTrial = isPaid == false && plan.status(on: day) == .trial
         let isLarge = textSize.isAccessibilitySize
         Button(action: action) {
-            HStack(spacing: 12) {
-                if isLarge == false { date.frame(width: Self.dateWidth, alignment: .leading) }
-                ServiceIcon(plan, size: 28)
+            HStack(spacing: 14) {
+                ServiceIcon(plan, size: 46).growsIntoPage(id, corner: ServiceIcon.corner(46))
                 VStack(alignment: .leading, spacing: 1) {
-                    if isLarge { date }
-                    Text(plan.name).foregroundStyle(Theme.Colors.ink)
-                    if isTrial { Text("Trial ends").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.warning) }
+                    Text(plan.name).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                    // "Trial ends Wed, Dec 30" is too long for one line in larger text.
+                    when.lineLimit(isLarge ? nil : 2)
                     if isLarge { price }
                 }
+                .multilineTextAlignment(.leading)
                 .lineLimit(isLarge ? nil : 1)
                 Spacer(minLength: 8)
                 if isLarge == false { price }
@@ -159,12 +152,14 @@ struct ChargeRow: View {
         if let amount { Text(amount.money(plan.currency)).font(Theme.Typography.money()).foregroundStyle(isPaid ? Theme.Colors.inkSoft : Theme.Colors.ink) }
     }
 
-    private var date: some View {
+    private var when: some View {
+        let isTrial = isPaid == false && plan.status(on: day) == .trial
+        let isSoon = isPaid == false && day - today <= 1
         // The lists it sits in are never longer than a month, so no year.
-        Text(day - today == 0 ? "Today" : day - today == 1 ? "Tomorrow" : day.date().formatted(.dateTime.month(.abbreviated).day()))
-            .monospacedDigit()
-            .foregroundStyle(day - today <= 1 && isPaid == false ? Theme.Colors.coralText : Theme.Colors.inkSoft)
-            .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
-            .minimumScaleFactor(0.8)
+        let format = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        let date = day == today ? "today" : day - today == 1 ? "tomorrow" : day.date().formatted(format.weekday(isTrial ? .abbreviated : .wide))
+        return Text(isTrial ? "Trial ends \(date)" : date.prefix(1).uppercased() + date.dropFirst())
+            .font(Theme.Typography.detail)
+            .foregroundStyle(isTrial ? Theme.Colors.warning : isSoon ? Theme.Colors.coralText : Theme.Colors.inkSoft)
     }
 }

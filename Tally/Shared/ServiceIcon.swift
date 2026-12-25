@@ -96,7 +96,7 @@ private struct Brand {
         color = Color(light: calm.color, dark: lifted.color)
 
         let onPage = Color(light: calm.luminance > 0.7 ? Theme.Colors.ink : calm.color, dark: calm.luminance < 0.09 ? Theme.Colors.ink : calm.color)
-        let deep = Color(light: calm.luminance > 0.6 ? Theme.Colors.ink : calm.darkened(to: 0.26).color, dark: calm.luminance < 0.09 ? Theme.Colors.ink : calm.color)
+        let deep = Color(light: calm.luminance > 0.6 ? Theme.Colors.ink : calm.darkened(to: 0.26).color, dark: calm.luminance < 0.09 ? Theme.Colors.ink : calm.lightened(to: 0.22).color)
 
         // White text needs a deep colour, 4.5 to 1. A red or a blue still looks like itself a little darker.
         // A yellow or an orange doesn't, so those get dark text of their own hue.
@@ -145,6 +145,12 @@ private struct Shade {
     func darkened(to limit: Double) -> Shade {
         var shade = self
         while shade.luminance > limit { shade = shade.with(lightness: shade.lightness - 0.01) }
+        return shade
+    }
+
+    func lightened(to limit: Double) -> Shade {
+        var shade = self
+        while shade.luminance < limit { shade = shade.with(lightness: shade.lightness + 0.01) }
         return shade
     }
 
