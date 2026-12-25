@@ -13,9 +13,9 @@ struct SourcesSection: View {
         Section {
             ForEach(sources) { SourceRow(source: $0, sheet: $sheet) }
             if sources.isEmpty {
-                add("Email", detail: "Receipts, trials, price rises and cancellations", icon: "envelope") { sheet = .mail }
-                add("Bank", detail: "Every charge as it lands, read-only", icon: "building.columns") { sheet = .bank }
-                add("Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site", icon: "doc") { isPickingFile = true }
+                add("Email", detail: "Receipts, trials, price rises and cancellations", icon: "envelope.fill") { sheet = .mail }
+                add("Bank", detail: "Every charge as it lands, read-only", icon: "building.columns.fill") { sheet = .bank }
+                add("Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site", icon: "doc.fill") { isPickingFile = true }
             } else {
                 Menu {
                     Button("Email", systemImage: "envelope") { sheet = .mail }
@@ -78,16 +78,21 @@ extension View {
 private struct SourceLabel<Detail: View>: View {
     let title: String
     let icon: String
-    var tint = Theme.Colors.coralText
+    /// Coral, unless something is wrong.
+    var tint: Color?
     @ViewBuilder let detail: Detail
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            Image(systemName: icon).font(.title3).foregroundStyle(tint).frame(minWidth: 28)
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(tint == nil ? Theme.Colors.onCoral : Theme.Colors.ground)
+                .frame(width: 38, height: 38)
+                .background(tint ?? Theme.Colors.coral, in: .rect(cornerRadius: ServiceIcon.corner(38), style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(Theme.Colors.ink).lineLimit(textSize.isAccessibilitySize ? nil : 1).truncationMode(.middle)
+                Text(title).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink).lineLimit(textSize.isAccessibilitySize ? nil : 1).truncationMode(.middle)
                 detail.font(Theme.Typography.detail)
             }
         }
@@ -110,7 +115,7 @@ private struct SourceRow: View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(ZStackLayout(alignment: .topTrailing)) : AnyLayout(HStackLayout(spacing: 8))
         layout {
             let isBroken = source.problem != nil && source.trouble != .notice
-            SourceLabel(title: source.name, icon: icon, tint: isBroken ? Theme.Colors.destructive : Theme.Colors.coralText) {
+            SourceLabel(title: source.name, icon: icon, tint: isBroken ? Theme.Colors.destructive : nil) {
                 if let activity {
                     Text(activity.text).monospacedDigit().foregroundStyle(Theme.Colors.inkSoft)
                     ProgressView(value: activity.fraction).progressViewStyle(.linear).tint(Theme.Colors.coral).frame(maxWidth: 320)
@@ -152,9 +157,9 @@ private struct SourceRow: View {
 
     private var icon: String {
         switch source.kind {
-        case .mail: "envelope"
-        case .bank: "building.columns"
-        case .file: "doc"
+        case .mail: "envelope.fill"
+        case .bank: "building.columns.fill"
+        case .file: "doc.fill"
         }
     }
 

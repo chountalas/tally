@@ -10,21 +10,23 @@ struct NeedsAttention: View {
     let notices: [Notice]
     let offersSource: Bool
     let offersReminders: Bool
+    let hideSourceOffer: () -> Void
     let onAnswerReminders: () -> Void
-    @AppStorage("hidesSourceOffer") private var hidesSourceOffer = false
+    @Environment(LibraryStore.self) private var store
     @State private var showsAll = false
 
+    var isEmpty: Bool { troubled.isEmpty && questions.isEmpty && notices.isEmpty && offersSource == false && offersReminders == false }
+
     var body: some View {
-        let offersSource = offersSource && hidesSourceOffer == false
-        if troubled.isEmpty == false || questions.isEmpty == false || notices.isEmpty == false || offersSource || offersReminders {
+        if isEmpty == false {
             PageSection(title: "Worth a look") {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     Troubles(sources: troubled)
-                    QuestionPanel(questions: questions).padding(.vertical, 4)
+                    QuestionPanel(questions: questions).padding(.vertical, 6)
                     let shown = showsAll || notices.count <= 4 ? notices : Array(notices.prefix(3))
-                    Rows(items: shown, inset: NoticeRow.inset) { NoticeRow(notice: $0) }
+                    ForEach(shown) { notice in NoticeRow(notice: notice, plan: store.library.plans.first { $0.id == notice.planID }) }
                     if shown.count < notices.count { MoreButton(title: "Show all \(notices.count)") { showsAll = true } }
-                    if offersSource { SourceOffer { hidesSourceOffer = true } } else if offersReminders { ReminderOffer(onAnswer: onAnswerReminders) }
+                    if offersSource { SourceOffer(onHide: hideSourceOffer) } else if offersReminders { ReminderOffer(onAnswer: onAnswerReminders) }
                 }
             }
         }
@@ -40,16 +42,25 @@ struct RemovedNote: View {
     var body: some View {
         if let plan = store.removed {
             HStack(spacing: Theme.Spacing.row) {
-                Text("\(plan.name) is off your list.").foregroundStyle(Theme.Colors.ink)
+                ServiceIcon(plan, size: 30)
+                Text("\(plan.name) is off your list.").font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ground)
                 Spacer(minLength: 0)
-                Button("Undo") { store.undoRemoval() }.buttonStyle(.tally)
+                Button("Undo") { store.undoRemoval() }
+                    .buttonStyle(.plain)
+                    .font(Theme.Typography.rowTitle)
+                    .foregroundStyle(Theme.Colors.coralOnInk)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 4)
+                    .contentShape(.rect)
             }
-            .frame(maxWidth: Theme.Layout.contentWidth)
+            .padding(.leading, 12)
+            .padding(.trailing, 16)
+            .padding(.vertical, 6)
+            .background(Theme.Colors.ink, in: .rect(cornerRadius: Theme.Radius.panel, style: .continuous))
+            .frame(maxWidth: 520)
             .padding(.horizontal, Theme.Layout.margin)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .background(Theme.Colors.ground)
-            .overlay(alignment: .top) { Theme.Colors.hairline.frame(height: 1) }
             .transition(.opacity)
             .task(id: plan.id) {
                 AccessibilityNotification.Announcement("\(plan.name) is off your list. There’s an Undo button at the bottom.").post()
@@ -100,18 +111,18 @@ private struct Question: View {
     let answer: (Bool) -> Void
     @Environment(Navigator.self) private var navigator
     @Environment(LibraryStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                question
-                Spacer(minLength: 12)
-                buttons.fixedSize()
+        VStack(alignment: .leading, spacing: 16) {
+            question
+            HStack(spacing: 8) {
+                Button { answer(true) } label: { Text("Yes").frame(maxWidth: .infinity) }.buttonStyle(.tallyMain)
+                Button { answer(false) } label: { Text("No").frame(maxWidth: .infinity) }.buttonStyle(.tallyQuiet)
             }
-            VStack(alignment: .leading, spacing: 14) {
-                question
-                buttons
-            }
+            #if os(macOS)
+            .frame(maxWidth: 300)
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.Spacing.panel)
@@ -119,43 +130,25 @@ private struct Question: View {
     }
 
     private var question: some View {
-        Button { navigator.planID = plan.id } label: {
-            HStack(spacing: 12) {
-                ServiceIcon(plan, size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Is \(plan.name) a subscription?").font(.headline).foregroundStyle(Theme.Colors.ink)
-                    Text(detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft).fixedSize(horizontal: false, vertical: true)
+        let line = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return Button { navigator.planID = plan.id } label: {
+            line {
+                ServiceIcon(plan, size: 52)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Is \(plan.name) a subscription?").font(.system(.title3, design: .rounded, weight: .heavy)).foregroundStyle(Theme.Colors.ink)
+                    Text(detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
+                    let count = plan.detection?.chargeIDs.count ?? 0
+                    if (2...TallyMarks.most).contains(count) { TallyMarks(count: count, height: 18).padding(.vertical, 7) }
+                    if remaining > 1 { Text("\(remaining - 1) more after this").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .help("See the charges behind this")
-    }
-
-    private var buttons: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                yesOrNo.fixedSize()
-                more
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                yesOrNo
-                more
-            }
-        }
-    }
-
-    private var yesOrNo: some View {
-        ButtonRow {
-            Button("Yes") { answer(true) }.buttonStyle(.tallyMain)
-            Button("No") { answer(false) }.buttonStyle(.tally)
-        }
-    }
-
-    @ViewBuilder private var more: some View {
-        if remaining > 1 { Text("\(remaining - 1) more after this").font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
     }
 
     private var detail: String {
@@ -169,50 +162,74 @@ private struct Question: View {
 
 // MARK: - Notices
 
+/// Something worth knowing, on the icon of the service it is about. On that
+/// service's own page the sign stands alone.
 struct NoticeRow: View {
     let notice: Notice
+    var plan: Plan?
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let inset: CGFloat = 36
+    static let inset: CGFloat = 60
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Button { navigator.planID = notice.planID } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Image(systemName: notice.kind.icon).foregroundStyle(notice.kind.tint).frame(minWidth: 24, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(notice.title).font(.body.weight(.medium)).foregroundStyle(Theme.Colors.ink)
-                        Text(notice.detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, 10)
-            }
-            .buttonStyle(.row)
+        HStack(spacing: 4) {
+            if let plan { Button { navigator.planID = plan.id } label: { words }.buttonStyle(.row) } else { words }
             Button {
                 withAnimation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion)) { store.change { _ = $0.hiddenNotices.insert(notice.id) } }
             } label: {
-                Image(systemName: "xmark").imageScale(.small).foregroundStyle(Theme.Colors.inkFaint).frame(minWidth: 36, minHeight: 36, alignment: .trailing).contentShape(.rect)
+                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.Colors.inkFaint).frame(minWidth: 40, minHeight: 44, alignment: .trailing).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Hide this")
             .help("Hide this")
         }
     }
+
+    private var words: some View {
+        HStack(spacing: 14) {
+            if let plan {
+                ServiceIcon(plan, size: 46).overlay(alignment: .bottomTrailing) { Sign(icon: notice.kind.icon, tint: notice.kind.tint, size: 22).padding(2.5).background(Theme.Colors.ground, in: .circle).offset(x: 8, y: 7) }
+            } else {
+                Sign(icon: notice.kind.icon, tint: notice.kind.tint, size: 46)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(notice.title).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
+                Text(notice.detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 9)
+    }
+}
+
+/// A white symbol on a round spot of colour.
+private struct Sign: View {
+    let icon: String
+    let tint: Color
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: size * 0.5, weight: .heavy))
+            .foregroundStyle(Theme.Colors.ground)
+            .frame(width: size, height: size)
+            .background(tint, in: .circle)
+            .accessibilityHidden(true)
+    }
 }
 
 private extension Notice.Kind {
     var icon: String {
         switch self {
-        case .chargedAfterCancelling: "exclamationmark.triangle"
-        case .trialEnding: "hourglass"
-        case .paymentFailed: "creditcard.trianglebadge.exclamationmark"
-        case .priceRise: "arrow.up.right"
-        case .doubled: "square.on.square"
+        case .chargedAfterCancelling: "exclamationmark"
+        case .trialEnding: "clock"
+        case .paymentFailed: "xmark"
+        case .priceRise: "arrow.up"
+        case .doubled: "plus.square.on.square"
         case .yearlyRenewal: "calendar"
         }
     }
@@ -253,10 +270,10 @@ private struct Prompt<Buttons: View>: View {
     }
 
     private var words: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: icon).foregroundStyle(tint).frame(minWidth: 24, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(text).font(detail == nil ? .body : .body.weight(.medium)).foregroundStyle(Theme.Colors.ink)
+        HStack(spacing: 14) {
+            Sign(icon: icon, tint: tint, size: 46)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(text).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink)
                 if let detail { Text(detail).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -275,7 +292,7 @@ struct Troubles: View {
             let isChecking = store.activity[source.id] != nil
             let isNotice = source.trouble == .notice
             Prompt(
-                icon: isNotice ? "info.circle" : "exclamationmark.triangle", tint: isNotice ? Theme.Colors.inkSoft : Theme.Colors.destructive,
+                icon: isNotice ? "info" : "exclamationmark", tint: isNotice ? Theme.Colors.inkSoft : Theme.Colors.destructive,
                 text: isNotice ? "About \(source.name)" : "Tally can’t check \(source.name)", detail: isChecking ? "Checking…" : source.problem
             ) {
                 Group {
@@ -296,7 +313,7 @@ private struct SourceOffer: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        Prompt(icon: "envelope", text: "Connect your email and Tally finds the rest.") {
+        Prompt(icon: "envelope.fill", tint: Theme.Colors.coralText, text: "Connect your email and Tally finds the rest.") {
             Button("Connect") { navigator.sheet = .mail }
             Button("Not now", action: onHide)
         }
@@ -309,7 +326,7 @@ private struct ReminderOffer: View {
     @Environment(LibraryStore.self) private var store
 
     var body: some View {
-        Prompt(icon: "bell", text: "Want a reminder two days before each charge?") {
+        Prompt(icon: "bell.fill", tint: Theme.Colors.coralText, text: "Want a reminder two days before each charge?") {
             Button("Remind me") { answer(true) }
             Button("Not now") { answer(false) }
         }

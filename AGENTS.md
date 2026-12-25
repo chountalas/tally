@@ -32,31 +32,40 @@ Launch a debug build with `-sample YES -screen calendar` to see a screen with ma
 
 ## Design Context - Tally
 
-Warm, coral and soft, built like a real Mac and iPhone app. Do not go back to the earlier looks: Stone & Ember, Obsidian Ledger, or the cream one with floating cards, pastel tiles, gradients and glows.
+Warm, coral and loud: one strong colour, huge rounded type and real app icons, built like a real Mac and iPhone app. Do not go back to the earlier looks: Stone & Ember, Obsidian Ledger, the cream one with floating cards, pastel tiles, gradients and glows, or the plain white one with hairlines.
 
 ### What makes it Tally
 
-- Tally counts, so counts are drawn in tally strokes: the next month on Home (`MonthStrip`), times paid on a subscription's page (`TallyMarks`), charges per day on a phone’s calendar, the past twelve months above it (`YearStrip`), and the app icon. Strokes always stand for a number. Never use them as decoration.
-- A service looks like its own app icon (`ServiceIcon`): white or black logo on its real colour. A business Tally doesn't know gets a plain tile with its first letter.
-- Coral (`coral`) is for strokes, today, and the one main action on a screen. Text and icons use the darker `coralText`. On top of coral goes `onCoral`, never white text.
+- Every screen opens on a field of colour (`FieldPage`), with a rounded white sheet of everything else over its lower edge. Tally's own screens are coral. A subscription's page, and the form that edits it, are in the service's own colour (`Field.of`).
+- The one thing a screen is about, an amount or a month, stands on the colour as big as it goes (`Headline`). Its details are one or two sentences under it.
+- Tally counts, so counts are drawn in tally strokes: the next month on Home (`MonthStrip`), what was paid on a subscription's page (`PaidStrokes`), the past twelve months on Calendar (`YearStrip`), how often an unsure one has charged (`TallyMarks`), and the app icon. Strokes always stand for a number or a day. The only made-up ones are on the welcome screen, before there is anything to count.
+- A charge that is coming carries its service's icon on top of its stroke (`ChargeStroke`), taller the more it takes.
+- A service looks like its own app icon (`ServiceIcon`): its logo on its colour, calmed a little so that many sit together. A business Tally doesn't know gets a pale coral one with its first letter. On the calendar and the Mac's price wall (`PriceWall`) the same colour fills the whole block.
+
+### Colour
+
+- Coral is for the field, strokes, today, and the one main action on a screen. On the page, text and icons use the darker `coralText`. On top of coral goes `onCoral`, never white text.
+- Views on a field take their colours from it: `ink` for text, `strong` for the main button, `soft` behind a second one. `TallyButtonStyle` does this by itself through the `field` environment value. Never use `Theme.Colors.ink` or `coralText` there.
+- Text on a field keeps 4.5 to 1 for every service in `BrandTable`. `ServiceIcon.swift` darkens reds and blues until white text does, and gives yellows, oranges and light greens dark text of their own hue.
+- Red means something went wrong or will be deleted, amber means a trial or a price rise.
 
 ### Structure
 
-- Mac: system sidebar, toolbar and title bar, and a real Settings window. iPhone: system tab bar and navigation bar. Don't draw replacements for these.
+- Mac: system sidebar, toolbar and title bar, and a real Settings window. iPhone: system tab bar and navigation bar. Don't draw replacements for these. Buttons in a phone's bar are tinted `ink`, because the bar sits on a colour. The field's colour runs on behind the bar, so nothing scrolls between its buttons.
 - One main screen holds the list: on a phone Home is the total, what needs an answer and every subscription; on a Mac the list is the sidebar and the rest of the window shows Home, Calendar or the picked subscription. Don't bring back a separate Subscriptions or Sources screen.
-- Home, a subscription and Calendar sit straight on `ground` in a `Page`, grouped by space, a `PageSection` title and hairlines (`Rows`). No cards.
-- Settings, which holds the connected sources, and every sheet are grouped `Form`s in the `grouped()` look: white rows on `blush` on a phone, the system's own rows on `ground` on a Mac. Sheets use `SheetFrame`.
+- On the sheet, things are grouped by space and a `PageSection` title. Rows have a big icon and no lines between them. Only a table of charges has hairlines (`Rows`). No cards.
+- A phone's Settings and every form in a sheet are a `FormPage`: the same coloured top, with a grouped `Form` as the sheet under it. The sidebar has a pale fill of its own, so the page's colour doesn't shine through.
+- Settings, which holds the connected sources, and every form are in the `grouped()` look: white rows on `blush` on a phone, the system's own rows on `ground` on a Mac. Forms in a sheet use `SheetFrame`.
 - The one filled panel is a question waiting for a yes or no.
-- Home order: total, next month in strokes, "Worth a look" (a source that stopped, one question, notices, at most one offer), then the list on a phone.
+- Home order: total, next month in strokes, "Worth a look" (a source that stopped, one question, notices, at most one offer), then the list on a phone and the price wall on a Mac.
 - Say each thing once, in the place it can be acted on. A source is mentioned on Home only while it is read for the first time, when it needs the person, or as the one offer to connect an email.
 - What a person can do to a subscription is a visible button on its page or in Edit. The right-click menu only repeats those. Removing one never asks first; it offers Undo for ten seconds (`RemovedNote`).
-- Prices are said in a sentence ("$19.99 a month", "Renews Jan 3, in 10 days. That's $240 a year."), not in a row of stat tiles.
-- Status is coloured text next to what it is about, not a badge.
+- Prices are said in a sentence ("a month, or $240 a year. Renews Jan 3, in 10 days."), not in a row of stat tiles.
+- Status is coloured text next to what it is about, not a badge. A notice puts its sign on the corner of the service's icon.
 
 ### Details
 
-- Colours, spacing and type come from `Theme`. Titles and money are in heavy rounded type (`Theme.Typography`). Everything else uses system text styles. All of it follows the person's text size.
+- Colours, spacing and type come from `Theme`. Everything is in the system's rounded type, set once per window with `tallyType()`: black for the headline, heavy for titles and money, bold for names, regular for the rest. All of it follows the person's text size.
 - No gradients, glows, drop shadows or hover lifts. Small text keeps 4.5 to 1 contrast in light and dark.
-- Red means something went wrong or will be deleted, amber means a trial or a price rise.
-- Motion only shows a change: feedback at or below 0.20s, reveals at or below 0.40s, no bounce, nothing that repeats. Gate it with `Theme.Animation.whenAllowed(_:reduceMotion:)`.
+- Motion only shows a change: feedback at or below 0.20s, reveals at or below 0.40s, no bounce, nothing that repeats. Gate it with `Theme.Animation.whenAllowed(_:reduceMotion:)`. On a phone a subscription's page grows out of the icon that was pressed (`growsIntoPage`); the system handles that one, reduced motion included.
 - Little copy. Errors appear where they happened, in plain words.

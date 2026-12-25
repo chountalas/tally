@@ -8,6 +8,7 @@ struct HomeView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @State private var isPermissionUndecided = false
+    @AppStorage("hidesSourceOffer") private var hidesSourceOffer = false
     @State private var search = ""
 
     /// Once there is something to remind about.
@@ -49,8 +50,9 @@ struct HomeView: View {
             }
             NeedsAttention(
                 troubled: troubled, questions: overview.questions, notices: overview.notices,
-                offersSource: canOfferSource, offersReminders: canOfferReminders && isPermissionUndecided
-            ) { isPermissionUndecided = false }
+                offersSource: canOfferSource && hidesSourceOffer == false, offersReminders: canOfferReminders && isPermissionUndecided,
+                hideSourceOffer: { hidesSourceOffer = true }, onAnswerReminders: { isPermissionUndecided = false }
+            )
             #if os(iOS)
             PlanSections(search: "")
             #endif

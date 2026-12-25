@@ -49,41 +49,65 @@ struct TallyMarks: View {
 
 // MARK: - Buttons
 
-/// A flat capsule. One `main` button to a screen.
+/// A flat capsule. One `main` button to a screen. On a coloured field it takes the field's colours.
 struct TallyButtonStyle: ButtonStyle {
-    enum Kind { case main, plain, danger }
+    enum Kind { case main, plain, quiet, danger }
     let kind: Kind
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.field) private var field
+    @State private var isHovered = false
 
     #if os(macOS)
-    private static let height: CGFloat = 30
-    private static let side: CGFloat = 14
+    private static let height: CGFloat = 34
+    private static let side: CGFloat = 16
     #else
-    private static let height: CGFloat = 44
-    private static let side: CGFloat = 18
+    private static let height: CGFloat = 50
+    private static let side: CGFloat = 20
     #endif
+
+    private var ink: Color {
+        switch kind {
+        case .main: field?.onStrong ?? Theme.Colors.onCoral
+        case .plain, .quiet: field?.ink ?? Theme.Colors.ink
+        case .danger: Theme.Colors.destructive
+        }
+    }
+
+    private var fill: Color {
+        if kind == .main { return field?.strong ?? Theme.Colors.coral }
+        if kind == .quiet { return Theme.Colors.ground }
+        return field?.soft ?? Theme.Colors.ink.opacity(0.08)
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         // A capsule, until large text puts the label on two lines.
         let shape = RoundedRectangle(cornerRadius: Self.height / 2, style: .continuous)
         configuration.label
-            .font(.system(.body, weight: .medium))
+            .font(.system(.body, design: .rounded, weight: .bold))
             .lineLimit(textSize.isAccessibilitySize ? 2 : 1)
             .multilineTextAlignment(.center)
-            .foregroundStyle(kind == .main ? Theme.Colors.onCoral : kind == .danger ? Theme.Colors.destructive : Theme.Colors.ink)
+            .foregroundStyle(ink)
             .padding(.horizontal, Self.side)
             .padding(.vertical, 6)
             .frame(minHeight: Self.height)
-            .background(kind == .main ? Theme.Colors.coral : Theme.Colors.ink.opacity(0.08), in: shape)
-            .opacity(isEnabled ? configuration.isPressed ? 0.7 : 1 : 0.4)
+            .background(fill, in: shape)
+            .brightness(isHovered && isEnabled ? 0.04 : 0)
+            // A press shrinks it, or fades it when motion is off.
+            .opacity(isEnabled ? (configuration.isPressed && reduceMotion ? 0.7 : 1) : 0.4)
+            .scaleEffect(configuration.isPressed && reduceMotion == false ? 0.96 : 1)
+            .animation(Theme.Animation.whenAllowed(.easeOut(duration: 0.12), reduceMotion: reduceMotion), value: configuration.isPressed)
             .contentShape(shape)
+            .onHover { isHovered = $0 }
     }
 }
 
 extension ButtonStyle where Self == TallyButtonStyle {
     static var tallyMain: Self { Self(kind: .main) }
     static var tally: Self { Self(kind: .plain) }
+    /// On a tinted panel.
+    static var tallyQuiet: Self { Self(kind: .quiet) }
     static var tallyDanger: Self { Self(kind: .danger) }
 }
 
@@ -108,7 +132,7 @@ struct RowButtonStyle: ButtonStyle {
         configuration.label
             .contentShape(.rect)
             .background {
-                RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(Theme.Colors.ink.opacity(configuration.isPressed ? 0.08 : isHovered ? 0.04 : 0))
                     .padding(.horizontal, -10)
             }

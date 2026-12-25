@@ -105,6 +105,9 @@ private struct NoMatch: View {
 #if os(macOS)
 // MARK: - Mac
 
+/// Small text in the sidebar. The system's own second colour is too faint on its fill, and any other wouldn't turn white on a selected row.
+private let quiet: some ShapeStyle = HierarchicalShapeStyle.primary.opacity(0.65)
+
 /// The screens, then every subscription.
 struct Sidebar: View {
     private enum Place: Hashable { case screen(Screen), plan(UUID) }
@@ -131,7 +134,7 @@ struct Sidebar: View {
         List(selection: place) {
             if search.isEmpty {
                 ForEach(Screen.main) { screen in
-                    Label(screen.title, systemImage: screen.icon).tag(Place.screen(screen))
+                    Label(screen.title, systemImage: screen.icon).fontWeight(.semibold).tag(Place.screen(screen))
                 }
             }
             if groups.subscriptions.isEmpty == false {
@@ -148,6 +151,7 @@ struct Sidebar: View {
                         // In line with the prices: a header reaches further right than a row.
                         if let monthly = category.monthly { Text("\(monthly)/mo").monospacedDigit().padding(.trailing, 14) }
                     }
+                    .foregroundStyle(quiet)
                 }
             }
             if groups.bills.isEmpty == false {
@@ -157,13 +161,15 @@ struct Sidebar: View {
                         rows(groups.bills)
                     }
                 } else {
-                    Section("Bills") { rows(groups.bills) }
+                    Section { rows(groups.bills) } header: { Text("Bills").foregroundStyle(quiet) }
                 }
             }
             if groups.ended.isEmpty == false {
-                Section("Ended", isExpanded: Binding { showsEnded || search.isEmpty == false } set: { showsEnded = $0 }) { rows(groups.ended) }
+                Section(isExpanded: Binding { showsEnded || search.isEmpty == false } set: { showsEnded = $0 }) { rows(groups.ended) } header: {
+                    Text("Ended").foregroundStyle(quiet)
+                }
             }
-            if groups.unsure.isEmpty == false { Section("Tally isn’t sure about") { rows(groups.unsure) } }
+            if groups.unsure.isEmpty == false { Section { rows(groups.unsure) } header: { Text("Tally isn’t sure about").foregroundStyle(quiet) } }
             if groups.isEmpty, search.isEmpty == false { NoMatch(search: search).selectionDisabled() }
         }
         .searchable(text: $search, placement: .sidebar, prompt: "Search")
@@ -174,14 +180,14 @@ struct Sidebar: View {
     /// a row, because pressing a menu in a real section title folds the section.
     private func sortable(_ title: String) -> some View {
         HStack {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(quiet).accessibilityAddTraits(.isHeader)
             Spacer()
             Menu("Sort", systemImage: "arrow.up.arrow.down") { SortPicker(order: $order).pickerStyle(.inline) }
                 .labelStyle(.iconOnly)
                 .menuStyle(.button)
                 .buttonStyle(.borderless)
                 .menuIndicator(.hidden)
-                .tint(.secondary)
+                .tint(Theme.Colors.inkSoft)
                 .fixedSize()
                 .help("Sort by \(order.rawValue.lowercased())")
         }
@@ -201,12 +207,13 @@ private struct SidebarRow: View {
     let status: Detection.Status
 
     var body: some View {
-        HStack(spacing: 8) {
-            ServiceIcon(plan, size: 20).saturation(status == .ended ? 0 : 1).opacity(status == .ended ? 0.6 : 1)
-            Text(plan.name).foregroundStyle(status == .ended ? .secondary : .primary).lineLimit(1)
+        HStack(spacing: 10) {
+            ServiceIcon(plan, size: 26).saturation(status == .ended ? 0 : 1).opacity(status == .ended ? 0.6 : 1)
+            Text(plan.name).fontWeight(.semibold).foregroundStyle(.primary.opacity(status == .ended ? 0.65 : 1)).lineLimit(1)
             Spacer(minLength: 4)
-            Text(note).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+            Text(note).fontWeight(.semibold).monospacedDigit().foregroundStyle(quiet).lineLimit(1).layoutPriority(1)
         }
+        .padding(.vertical, 3)
         .help(plan.name)
         .accessibilityElement(children: .combine)
     }
@@ -241,7 +248,7 @@ struct PlanSections: View {
                         Spacer(minLength: 8)
                         if let monthly = category.monthly { Text("\(monthly) a month") }
                     }
-                    .font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft)
+                    .font(.system(.subheadline, design: .rounded, weight: .bold)).foregroundStyle(Theme.Colors.inkSoft)
                     .padding(.top, category.id == groups.categories.first?.id ? 0 : 16)
                     rows(category.plans)
                 }
@@ -263,7 +270,9 @@ struct PlanSections: View {
         PageSection(title: title, trailing: trailing) { rows(plans) }
     }
 
-    private func rows(_ plans: [Plan]) -> some View { Rows(items: plans, inset: PlanRow.inset) { PlanRow(plan: $0) } }
+    private func rows(_ plans: [Plan]) -> some View {
+        VStack(spacing: 0) { ForEach(plans) { PlanRow(plan: $0) } }
+    }
 }
 
 private struct PlanRow: View {
@@ -272,20 +281,17 @@ private struct PlanRow: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.dynamicTypeSize) private var textSize
 
-    /// Where the hairline under a row starts.
-    static let inset: CGFloat = 46
-
     var body: some View {
         let today = store.today
         let status = plan.status(on: today)
         let isLarge = textSize.isAccessibilitySize
         let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(spacing: 0))
         Button { navigator.planID = plan.id } label: {
-            HStack(spacing: 12) {
-                ServiceIcon(plan, size: 34).saturation(status == .ended ? 0 : 1).opacity(status == .ended ? 0.6 : 1)
+            HStack(spacing: 14) {
+                ServiceIcon(plan, size: 46).saturation(status == .ended ? 0 : 1).opacity(status == .ended ? 0.6 : 1)
                 line {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(plan.name).font(.body.weight(.medium)).foregroundStyle(status == .ended ? Theme.Colors.inkSoft : Theme.Colors.ink)
+                        Text(plan.name).font(Theme.Typography.rowTitle).foregroundStyle(status == .ended ? Theme.Colors.inkSoft : Theme.Colors.ink)
                         Text(detail(status: status, today: today)).font(Theme.Typography.detail).foregroundStyle(status == .trial ? Theme.Colors.warning : Theme.Colors.inkSoft)
                     }
                     if isLarge == false { Spacer(minLength: 20) }

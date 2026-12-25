@@ -67,7 +67,7 @@ private struct SettingsWindow: View {
                 Text("Open your list first.").foregroundStyle(Theme.Colors.inkSoft).frame(width: 480, height: 200)
             }
         }
-        .tint(Theme.Colors.coralText)
+        .tallyType()
         .modifier(ProblemAlert(isInSettings: true))
         .onChange(of: isActive, initial: true) { Navigator.shared.isUsingSettings = isActive }
         .onDisappear { Navigator.shared.isUsingSettings = false }

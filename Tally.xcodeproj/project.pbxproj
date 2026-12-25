@@ -28,6 +28,7 @@
 		4975D8BBD772609C0DC51704 /* StatementFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E0D9E9E4B7EE516A4F4325C /* StatementFile.swift */; };
 		4EEE425400BE76927A53C17D /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95938F6854632DA6B63B0AC5 /* Shortcuts.swift */; };
 		5016953066743FD483C24181 /* BrandTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8919B3A9CBF0259A2C6211E /* BrandTable.swift */; };
+		5155A2A7C39DE1540DA73DAF /* Field.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF07231C06970F3AB780159D /* Field.swift */; };
 		60A91CE4551F4E17D4CA833E /* endian.c in Sources */ = {isa = PBXBuildFile; fileRef = 0C84746727CE081604E6A7F4 /* endian.c */; };
 		655154F006668BA1D7FDE73D /* LegacyXLSBridge.c in Sources */ = {isa = PBXBuildFile; fileRef = 3C889043F96C76E0C188B1CB /* LegacyXLSBridge.c */; };
 		68C7A3DE5AC744177AD7BBFB /* xlstool.c in Sources */ = {isa = PBXBuildFile; fileRef = 68B413585F338D073676D85C /* xlstool.c */; };
@@ -93,6 +94,7 @@
 		BAB39A5D42775BB6041C878C /* config.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = config.h; sourceTree = "<group>"; };
 		BCC6518C63E19F5ACA4DB3FE /* BrandLogos-SOURCES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "BrandLogos-SOURCES.md"; sourceTree = "<group>"; };
 		BD07A89C9EF367D0B3BF4C56 /* TallyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TallyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BF07231C06970F3AB780159D /* Field.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Field.swift; sourceTree = "<group>"; };
 		C3524015B59B8E5A503B4D99 /* Page.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Page.swift; sourceTree = "<group>"; };
 		C459C89EA7705BE5561E7FB8 /* TallyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TallyApp.swift; sourceTree = "<group>"; };
 		C60F8F907D4553D29F4DEC31 /* SourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourcesView.swift; sourceTree = "<group>"; };
@@ -190,6 +192,7 @@
 			isa = PBXGroup;
 			children = (
 				D8919B3A9CBF0259A2C6211E /* BrandTable.swift */,
+				BF07231C06970F3AB780159D /* Field.swift */,
 				C3524015B59B8E5A503B4D99 /* Page.swift */,
 				FD44364F71996F6A9874A46B /* ServiceIcon.swift */,
 				9A9B8EC79D83A0A821810A5E /* SheetFrame.swift */,
@@ -440,6 +443,7 @@
 				5016953066743FD483C24181 /* BrandTable.swift in Sources */,
 				93AF987586F3C958873164ED /* CalendarScreen.swift in Sources */,
 				D41D7C7362C60F48CD373091 /* ConnectSheets.swift in Sources */,
+				5155A2A7C39DE1540DA73DAF /* Field.swift in Sources */,
 				38DC3A4C45B63792BE8AC682 /* HomeView.swift in Sources */,
 				655154F006668BA1D7FDE73D /* LegacyXLSBridge.c in Sources */,
 				829B70B525C22F8E8DC1F7C1 /* LibraryStore.swift in Sources */,

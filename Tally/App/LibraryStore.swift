@@ -322,6 +322,8 @@ final class LibraryStore {
             own = Library()
             replace(with: Library())
             phase = .ready
+            // An offer turned down for the old list.
+            UserDefaults.standard.removeObject(forKey: "hidesSourceOffer")
             await Reminders.clear()
             await OldVersion.retire()
             try OldVersion.eraseList()

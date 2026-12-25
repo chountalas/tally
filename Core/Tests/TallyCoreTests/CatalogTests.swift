@@ -28,6 +28,12 @@ struct CatalogTests {
         #expect(Descriptor("LANTERN TOOLS AUSTIN TX").key == Descriptor("LANTERN TOOLS").key)
     }
 
+    /// A bank line that only says "ring" can be any shop.
+    @Test func aBareNameOnlyCountsWhenAPersonTypedIt() {
+        #expect(ServiceCatalog.standard.service(typed: "Ring")?.name == "Ring")
+        #expect(ServiceCatalog.standard.service(named: "Ring") == nil)
+    }
+
     @Test(arguments: ["AMAZON MKTPL*2K8XY1AB3", "UBER *TRIP HELP.UBER.COM", "APPLE STORE #R123", "SHELL OIL 57444212"])
     func everydaySpendingIsNotASubscription(line: String) {
         #expect(ServiceCatalog.standard.service(matching: Descriptor(line))?.kind != .subscription)
