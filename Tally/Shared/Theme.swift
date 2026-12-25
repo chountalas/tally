@@ -124,7 +124,6 @@ enum Theme {
         /// The biggest type on a screen. See `Headline`.
         static let headline: CGFloat = 76
         static let lead = Font.system(size: 16, weight: .bold, design: .rounded)
-        static let total = Font.system(size: 44, weight: .heavy, design: .rounded)
         static let pageTitle = Font.system(size: 28, weight: .heavy, design: .rounded)
         static let sectionTitle = Font.system(size: 20, weight: .heavy, design: .rounded)
         /// Under a stroke: a day, a month.
@@ -134,7 +133,6 @@ enum Theme {
         static let headline: CGFloat = 72
         /// The sentence under it.
         static let lead = Font.system(.body, design: .rounded, weight: .bold)
-        static let total = Font.system(.largeTitle, design: .rounded, weight: .heavy)
         static let pageTitle = Font.system(.title, design: .rounded, weight: .heavy)
         static let sectionTitle = Font.system(.title2, design: .rounded, weight: .heavy)
         static let strokeLabel = Font.system(.footnote, design: .rounded, weight: .heavy)

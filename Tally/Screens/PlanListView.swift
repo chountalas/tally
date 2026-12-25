@@ -286,9 +286,9 @@ private struct PlanRow: View {
         let status = plan.status(on: today)
         let isLarge = textSize.isAccessibilitySize
         let line = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(spacing: 0))
-        Button { navigator.planID = plan.id } label: {
+        Button { navigator.open(plan, from: "row-\(plan.id)") } label: {
             HStack(spacing: 14) {
-                ServiceIcon(plan, size: 46).saturation(status == .ended ? 0 : 1).opacity(status == .ended ? 0.6 : 1)
+                ServiceIcon(plan, size: 46).growsIntoPage("row-\(plan.id)", corner: ServiceIcon.corner(46)).saturation(status == .ended ? 0 : 1).opacity(status == .ended ? 0.6 : 1)
                 line {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(plan.name).font(Theme.Typography.rowTitle).foregroundStyle(status == .ended ? Theme.Colors.inkSoft : Theme.Colors.ink)

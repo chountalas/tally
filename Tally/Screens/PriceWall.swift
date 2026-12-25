@@ -33,7 +33,7 @@ struct PriceWall: View {
                     let sizes = shown.map { pow(max($0.monthlyAmount.doubleValue, 1), 0.75) }
                     let places = Self.places(for: sizes, in: CGSize(width: space.size.width + Self.gap, height: Self.height + Self.gap))
                     ForEach(Array(zip(shown, places)), id: \.0.id) { plan, place in
-                        Button { navigator.planID = plan.id } label: { PriceBlock(plan: plan, size: CGSize(width: place.width - Self.gap, height: place.height - Self.gap)) }
+                        Button { navigator.open(plan) } label: { PriceBlock(plan: plan, size: CGSize(width: place.width - Self.gap, height: place.height - Self.gap)) }
                             .buttonStyle(BlockButtonStyle())
                             .offset(x: place.minX, y: place.minY)
                     }

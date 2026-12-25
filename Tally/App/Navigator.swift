@@ -62,7 +62,9 @@ final class Navigator {
     static let shared = Navigator()
 
     var screen = Screen.home
-    var planID: UUID?
+    var planID: UUID? { didSet { openedFrom = nil } }
+    /// What was pressed to open the subscription, so its page can grow out of it.
+    private(set) var openedFrom: String?
     /// The month the calendar shows, counted from this one. Kept while a
     /// subscription is open over it.
     var month = 0
@@ -70,6 +72,11 @@ final class Navigator {
     var isPickingFile = false
     /// The Mac's Settings window is the one in front.
     var isUsingSettings = false
+
+    func open(_ plan: Plan, from source: String? = nil) {
+        planID = plan.id
+        openedFrom = source
+    }
 
     func go(to screen: Screen) {
         planID = nil

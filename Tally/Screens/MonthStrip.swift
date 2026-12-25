@@ -7,7 +7,7 @@ import TallyLibrary
 struct MonthStrip: View {
     let due: [Library.Due]
     let today: Day
-    let open: (Plan) -> Void
+    let open: (Plan, String?) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDrawn = false
 
@@ -81,14 +81,15 @@ struct MonthStrip: View {
 
     /// Opens the subscription, or asks which one when a day has several.
     private func charge(_ due: [Library.Due], height: CGFloat, iconSize: CGFloat, delay: Double) -> some View {
-        let stroke = ChargeStroke(services: due.map { ($0.plan.name, $0.plan.brandID) }, height: isDrawn ? height : 10, iconSize: iconSize)
+        let id = due.count == 1 ? "strip-\(due[0].id)" : nil
+        let stroke = ChargeStroke(services: due.map { ($0.plan.name, $0.plan.brandID) }, height: isDrawn ? height : 10, iconSize: iconSize, id: id)
             .animation(Theme.Animation.whenAllowed(Theme.Animation.smooth.delay(delay), reduceMotion: reduceMotion), value: isDrawn)
         return Group {
             if due.count == 1 {
-                Button { open(due[0].plan) } label: { stroke }
+                Button { open(due[0].plan, id) } label: { stroke }
             } else {
                 Menu {
-                    ForEach(due) { item in Button([item.plan.name, item.plan.amount?.money(item.plan.currency)].compactMap(\.self).joined(separator: ", ")) { open(item.plan) } }
+                    ForEach(due) { item in Button([item.plan.name, item.plan.amount?.money(item.plan.currency)].compactMap(\.self).joined(separator: ", ")) { open(item.plan, nil) } }
                 } label: {
                     stroke
                 }
