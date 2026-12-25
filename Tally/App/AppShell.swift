@@ -181,8 +181,11 @@ private struct MainView: View {
                     NavigationStack(path: openPlan(on: screen)) {
                         ScreenView(screen: screen)
                             .safeAreaInset(edge: .bottom, spacing: 0) { RemovedNote() }
-                            .navigationDestination(for: UUID.self) { PlanPage(id: $0) }
+                            .navigationDestination(for: UUID.self) { PlanPage(id: $0).tint(Theme.Colors.coralText) }
+                            .tint(Theme.Colors.coralText)
                     }
+                    // The bar's buttons sit on coral or on a service's colour, where coral wouldn't show.
+                    .tint(Theme.Colors.ink)
                 }
             }
         }
@@ -224,11 +227,14 @@ private struct ScreenView: View {
         }
         .navigationTitle(screen.title)
         #if os(macOS)
-        .navigationSubtitle(store.isUpdating ? "Checking for new charges…" : "")
+        .toolbar {
+            ToolbarSpacer(.flexible)
+            if store.isUpdating { ToolbarItem { ProgressView().controlSize(.small).help("Checking for new charges…").accessibilityLabel("Checking for new charges") } }
+        }
         #else
         .toolbarTitleDisplayMode(screen == .settings ? .large : .inline)
         .toolbar {
-            if screen != .settings { ToolbarItem(placement: .primaryAction) { AddButton() } }
+            if screen != .settings { ToolbarItem(placement: .primaryAction) { AddButton().tint(Theme.Colors.ink) } }
         }
         #endif
     }

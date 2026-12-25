@@ -102,9 +102,6 @@ enum Theme {
         /// What goes on top of coral.
         static let onCoral = Color(hex: 0x3A0F09)
 
-        /// A charge with several services, in the old strip.
-        static let plainIcon = Color(lightHex: 0xF3E7E4, darkHex: 0x3B2D2E)
-
         /// Coral text on `ink`, which is dark when the page is light.
         static let coralOnInk = Color(lightHex: 0xFF8B79, darkHex: 0xC43722)
 
