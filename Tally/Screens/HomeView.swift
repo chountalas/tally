@@ -73,6 +73,12 @@ struct HomeView: View {
         )
     }
 
+    #if os(macOS)
+    private var wall: PriceWall {
+        PriceWall(plans: store.library.plans.filter { $0.isRunning(on: store.today) && $0.isBill == false }, currency: store.overview.currency)
+    }
+    #endif
+
     @ViewBuilder private var rest: some View {
         if isEmpty {
             Troubles(sources: troubled)
@@ -82,7 +88,22 @@ struct HomeView: View {
             attention
             PlanSections(search: "")
             #else
-            attention
+            let asks = attention
+            if asks.isEmpty || wall.isEmpty {
+                asks
+                wall
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 36) {
+                        asks.frame(minWidth: 320, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
+                        wall.frame(minWidth: 320, idealWidth: 320, maxWidth: .infinity)
+                    }
+                    VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                        asks
+                        wall
+                    }
+                }
+            }
             #endif
         }
     }
