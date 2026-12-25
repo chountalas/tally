@@ -23,11 +23,14 @@ enum Theme {
 
     enum Layout {
         /// Rows and sentences get hard to follow when they run wider than this.
-        static let contentWidth: CGFloat = 760
+        static let contentWidth: CGFloat = 860
         #if os(macOS)
-        static let margin: CGFloat = 32
+        static let margin: CGFloat = 36
+        /// Above the first line on a colour, under the toolbar.
+        static let fieldTop: CGFloat = 4
         #else
-        static let margin: CGFloat = 16
+        static let margin: CGFloat = 20
+        static let fieldTop: CGFloat = 8
         #endif
     }
 
@@ -39,14 +42,16 @@ enum Theme {
         /// Between things in the same group.
         static let row: CGFloat = 12
         /// Inside a panel.
-        static let panel: CGFloat = 16
+        static let panel: CGFloat = 18
         /// Between groups.
         static let section: CGFloat = 36
     }
 
     enum Radius {
         static let field: CGFloat = 8
-        static let panel: CGFloat = 14
+        static let panel: CGFloat = 24
+        /// The top of the sheet over a colour.
+        static let sheet: CGFloat = 32
     }
 
     // MARK: Animation
@@ -74,9 +79,11 @@ enum Theme {
         static let ground = Color(lightHex: 0xFFFFFF, darkHex: 0x1A1415)
         /// Behind grouped lists, such as Settings.
         static let blush = Color(lightHex: 0xFDF4F1, darkHex: 0x1A1415)
+        /// A Mac's sidebar.
+        static let sidebar = Color(lightHex: 0xFDF4F1, darkHex: 0x231B1C)
         /// A row on `blush`, or a panel that asks something on `ground`.
         static let row = Color(lightHex: 0xFFFFFF, darkHex: 0x261D1E)
-        static let panel = Color(lightHex: 0xFFF0EC, darkHex: 0x2C2021)
+        static let panel = Color(lightHex: 0xFFEAE4, darkHex: 0x35231F)
 
         static let ink = Color(lightHex: 0x2A1816, darkHex: 0xF8ECE9)
         static let inkSoft = Color(lightHex: 0x735E5B, darkHex: 0xBFAAA6)
@@ -84,6 +91,10 @@ enum Theme {
         static let inkFaint = Color(lightHex: 0x806A67, darkHex: 0x9E8986)
         static let hairline = Color(light: Color(hex: 0x2A1816).opacity(0.10), dark: Color(hex: 0xF8ECE9).opacity(0.11))
 
+        /// Coral filling the top of a screen. A little deeper in the dark, where it is the brightest thing there.
+        static let coralField = Color(lightHex: 0xF85F49, darkHex: 0xF0573F)
+        /// Strokes on coral.
+        static let cream = Color(hex: 0xFFF3EF)
         /// Coral. For strokes and fills, never for small text.
         static let coral = Color(lightHex: 0xF85F49, darkHex: 0xFF7A66)
         /// Coral dark enough to read as text or an icon.
@@ -91,8 +102,11 @@ enum Theme {
         /// What goes on top of coral.
         static let onCoral = Color(hex: 0x3A0F09)
 
-        /// The icon of a business Tally has no colour for.
+        /// A charge with several services, in the old strip.
         static let plainIcon = Color(lightHex: 0xF3E7E4, darkHex: 0x3B2D2E)
+
+        /// Coral text on `ink`, which is dark when the page is light.
+        static let coralOnInk = Color(lightHex: 0xFF8B79, darkHex: 0xC43722)
 
         static let destructive = Color(lightHex: 0xC0202B, darkHex: 0xFF8088)
         static let warning = Color(lightHex: 0x9A5A00, darkHex: 0xF2B45C)
@@ -100,25 +114,37 @@ enum Theme {
 
     // MARK: Typography
 
-    /// Titles and money are in heavy rounded type, Tally's own voice.
-    /// Everything else is the system font in its own text styles.
+    /// Everything is in the system's rounded type, set once on each window with
+    /// `tallyType()`. Titles and money are heavy, the rest is medium or lighter.
     enum Typography {
-        static func money(_ style: Font.TextStyle = .body, _ weight: Font.Weight = .bold) -> Font {
+        static func money(_ style: Font.TextStyle = .body, _ weight: Font.Weight = .heavy) -> Font {
             .system(style, design: .rounded, weight: weight).monospacedDigit()
         }
 
         #if os(macOS)
         /// The second line of a row. The Mac's own subheadline is tiny.
         static let detail = Font.callout
+        /// The biggest type on a screen. See `Headline`.
+        static let headline: CGFloat = 76
+        static let lead = Font.system(size: 16, weight: .bold, design: .rounded)
         static let total = Font.system(size: 44, weight: .heavy, design: .rounded)
         static let pageTitle = Font.system(size: 28, weight: .heavy, design: .rounded)
+        static let sectionTitle = Font.system(size: 20, weight: .heavy, design: .rounded)
+        /// Under a stroke: a day, a month.
+        static let strokeLabel = Font.system(size: 13, weight: .heavy, design: .rounded)
         #else
         static let detail = Font.subheadline
+        static let headline: CGFloat = 72
+        /// The sentence under it.
+        static let lead = Font.system(.body, design: .rounded, weight: .bold)
         static let total = Font.system(.largeTitle, design: .rounded, weight: .heavy)
         static let pageTitle = Font.system(.title, design: .rounded, weight: .heavy)
+        static let sectionTitle = Font.system(.title2, design: .rounded, weight: .heavy)
+        static let strokeLabel = Font.system(.footnote, design: .rounded, weight: .heavy)
         #endif
-        static let welcome = Font.system(.largeTitle, design: .rounded, weight: .heavy)
-        static let sectionTitle = Font.system(.title3, design: .rounded, weight: .bold)
+        static let rowTitle = Font.system(.body, design: .rounded, weight: .bold)
+        static let barTitle = Font.system(.headline, design: .rounded, weight: .bold)
+        static let welcome = Font.system(.largeTitle, design: .rounded, weight: .black)
 
         #if os(iOS)
         /// Titles in the system bars, which SwiftUI can't set a font on.
@@ -136,4 +162,9 @@ enum Theme {
         }
         #endif
     }
+}
+
+extension View {
+    /// Tally's type and accent, for the top of each window and sheet.
+    func tallyType() -> some View { fontDesign(.rounded).tint(Theme.Colors.coralText) }
 }

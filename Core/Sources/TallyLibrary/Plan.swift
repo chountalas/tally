@@ -77,9 +77,11 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     public var cadence: Cadence { edits.cadence ?? detection?.cadence ?? .monthly }
     public var isBill: Bool { edits.isBill ?? (detection?.verdict == .bill) }
     public var serviceID: String? { detection?.serviceID }
+    /// Whose logo and colour to show: the service on the statement, or the one a person's own name for it means.
+    public var brandID: String? { serviceID ?? edits.name.flatMap { ServiceCatalog.standard.service(typed: $0)?.id } }
     /// One typed in by hand gets the link its name is known by.
     public var manageURL: URL? {
-        guard let detection else { return ServiceCatalog.standard.service(named: name)?.manageURL }
+        guard let detection else { return ServiceCatalog.standard.service(typed: name)?.manageURL }
         return detection.manageURL
     }
     public var isManual: Bool { detection == nil }

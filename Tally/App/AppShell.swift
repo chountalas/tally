@@ -23,7 +23,7 @@ struct AppShell: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.Colors.ground.ignoresSafeArea())
-        .tint(Theme.Colors.coralText)
+        .tallyType()
         .overlay { if isDropTarget { DropHint() } }
         .dropDestination(for: URL.self) { urls, _ in
             guard store.phase == .ready else { return false }
@@ -55,13 +55,16 @@ struct SheetContent: View {
     @Environment(LibraryStore.self) private var store
 
     var body: some View {
-        switch sheet {
-        case let .newPlan(name): PlanEditor(plan: nil, name: name)
-        case let .editPlan(id): PlanEditor(plan: store.library.plans.first { $0.id == id })
-        case .mail: ConnectMailSheet(address: "", host: nil)
-        case let .reconnectMail(host, address): ConnectMailSheet(address: address, host: host)
-        case .bank: ConnectBankSheet()
+        Group {
+            switch sheet {
+            case let .newPlan(name): PlanEditor(plan: nil, name: name)
+            case let .editPlan(id): PlanEditor(plan: store.library.plans.first { $0.id == id })
+            case .mail: ConnectMailSheet(address: "", host: nil)
+            case let .reconnectMail(host, address): ConnectMailSheet(address: address, host: host)
+            case .bank: ConnectBankSheet()
+            }
         }
+        .tallyType()
     }
 }
 
@@ -143,7 +146,9 @@ private struct MainView: View {
                 }
                 // The list scrolls under Settings, so it needs a clear edge there.
                 .scrollEdgeEffectStyle(.hard, for: .bottom)
-                .navigationSplitViewColumnWidth(min: 250, ideal: 270, max: 360)
+                // Its own, or the colour of the page shines through behind the small text.
+                .background(Theme.Colors.sidebar, ignoresSafeAreaEdges: .all)
+                .navigationSplitViewColumnWidth(min: 264, ideal: 290, max: 380)
         } detail: {
             // Not a navigation stack: picking a row in the sidebar empties it, which would close the page that row opens.
             Group {

@@ -45,7 +45,7 @@ extension PageSection where Trailing == EmptyView {
     }
 }
 
-/// Rows with a hairline between them.
+/// Rows with a hairline between them, for lists of plain facts. Rows with an icon don't need one.
 struct Rows<Item: Identifiable, Row: View>: View {
     let items: [Item]
     /// Where the line starts, so it lines up with the text and not the icon.

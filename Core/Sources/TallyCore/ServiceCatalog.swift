@@ -39,6 +39,7 @@ public struct ServiceCatalog: Sendable {
         return services.map(\.category).filter { $0 != "Everyday spending" && seen.insert($0).inserted } + ["Other"]
     }
     private let byID: [String: Service]
+    private let byName: [String: Service]
     private let byDomain: [String: Service]
     /// Names too short to search for inside other text, like `X`.
     private let exact: [String: Service]
@@ -77,6 +78,7 @@ public struct ServiceCatalog: Sendable {
         }
         self.services = services
         byID = Dictionary(services.map { ($0.id, $0) }) { first, _ in first }
+        byName = Dictionary(services.filter { $0.isGeneric == false }.map { (Descriptor.squash($0.name.uppercased()), $0) }) { first, _ in first }
         byDomain = Dictionary(services.flatMap { service in service.domains.map { ($0, service) } }) { first, _ in first }
         var index: [Substring: [(pattern: String, service: Service)]] = [:]
         var exact: [String: Service] = [:]
@@ -107,6 +109,12 @@ public struct ServiceCatalog: Sendable {
     /// Matches free text such as an email's sender name or plan title.
     public func service(named text: String) -> Service? {
         exact[Descriptor.squash(text.uppercased())] ?? match(in: Descriptor.squash(text.uppercased()))
+    }
+
+    /// What a person typed. For them "Ring" is the one everybody knows. In a bank's
+    /// line or an email it can be any shop, so only use this for their own words.
+    public func service(typed name: String) -> Service? {
+        service(named: name) ?? byName[Descriptor.squash(name.uppercased())]
     }
 
     public func service(domain: String) -> Service? {

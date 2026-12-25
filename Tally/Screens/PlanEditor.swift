@@ -45,13 +45,18 @@ struct PlanEditor: View {
 
     private var isNamed: Bool { name.trimmingCharacters(in: .whitespaces).isEmpty == false }
 
+    /// The one on the statement stays, whatever it is called here.
+    private var iconID: String? {
+        if let plan, name == plan.name { return plan.brandID }
+        return plan?.serviceID ?? ServiceCatalog.standard.service(typed: name)?.id
+    }
     private var isEnding: Bool { plan?.status(on: store.today) == .ending }
 
     var body: some View {
         SheetFrame(title: plan == nil ? "Add a subscription" : "Edit \(plan?.name ?? "")", action: plan == nil ? "Add" : "Save", isReady: canSave, perform: save) {
             Section {
                 HStack(spacing: 12) {
-                    ServiceIcon(name: name.isEmpty ? "?" : name, serviceID: plan?.serviceID, size: 32)
+                    ServiceIcon(name: name.isEmpty ? "?" : name, serviceID: iconID, size: 32)
                     TextField("Name", text: $name, prompt: Text("Netflix, a gym, a newsletter…"))
                         .labelsHidden()
                         .focused($isNaming)
@@ -155,7 +160,7 @@ struct PlanEditor: View {
             }
         } else {
             store.leaveSample()
-            let known = ServiceCatalog.standard.service(named: name)?.category
+            let known = ServiceCatalog.standard.service(typed: name)?.category
             let new = Plan(name: name, amount: amount ?? 0, currency: currency, cadence: cadence, nextDay: day, category: known ?? "Other", isBill: isBill, added: store.today)
             store.changeAndFind { $0.add(new) }
         }
