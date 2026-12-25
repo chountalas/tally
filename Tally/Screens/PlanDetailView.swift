@@ -180,6 +180,8 @@ struct PlanDetailView: View {
         } message: { _ in
             Text("Tally keeps watching and warns you if it charges you again.")
         }
+        // The pop-up is on the system's own ground, where the page's white text would be lost.
+        .tint(Theme.Colors.ink)
     }
 
     private func end(on day: Day, insteadOfChargeAsOf today: Day? = nil) {
