@@ -47,6 +47,49 @@ struct TallyMarks: View {
     }
 }
 
+/// A stroke that carries the icon of whoever charges, like a sign on a stick.
+/// The taller it is, the more it takes.
+struct ChargeStroke: View {
+    typealias Service = (name: String, id: String?)
+
+    let services: [Service]
+    let height: CGFloat
+    let iconSize: CGFloat
+
+    private static let rim: CGFloat = 2.5
+    /// How much of the second icon the first one covers.
+    private static let overlap: CGFloat = 0.4
+
+    /// What the icons add to the stroke's height.
+    static func top(of count: Int, iconSize: CGFloat) -> CGFloat {
+        let one = iconSize + 2 * rim
+        return count > 1 ? 2 * one - overlap * iconSize : one
+    }
+
+    var body: some View {
+        VStack(spacing: -1) {
+            VStack(spacing: -iconSize * Self.overlap) {
+                ForEach(services.indices.prefix(services.count > 2 ? 1 : 2), id: \.self) { index in
+                    rimmed { ServiceIcon(name: services[index].name, serviceID: services[index].id, size: iconSize) }
+                }
+                if services.count > 2 {
+                    rimmed {
+                        Text("+\(services.count - 1)").font(.system(size: iconSize * 0.48, weight: .heavy, design: .rounded)).foregroundStyle(Theme.Colors.onCoral).frame(width: iconSize, height: iconSize)
+                    }
+                }
+            }
+            UnevenRoundedRectangle(bottomLeadingRadius: iconSize * 0.18, bottomTrailingRadius: iconSize * 0.18, style: .continuous)
+                .fill(Theme.Colors.cream)
+                .frame(width: iconSize * 0.36, height: height)
+        }
+        .contentShape(.rect)
+    }
+
+    private func rimmed(@ViewBuilder _ icon: () -> some View) -> some View {
+        icon().padding(Self.rim).background(Theme.Colors.cream, in: .rect(cornerRadius: ServiceIcon.corner(iconSize) + Self.rim, style: .continuous))
+    }
+}
+
 // MARK: - Buttons
 
 /// A flat capsule. One `main` button to a screen. On a coloured field it takes the field's colours.

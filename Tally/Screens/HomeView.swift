@@ -8,8 +8,8 @@ struct HomeView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @State private var isPermissionUndecided = false
-    @AppStorage("hidesSourceOffer") private var hidesSourceOffer = false
     @State private var search = ""
+    @AppStorage("hidesSourceOffer") private var hidesSourceOffer = false
 
     /// Once there is something to remind about.
     private var canOfferReminders: Bool {
@@ -24,37 +24,65 @@ struct HomeView: View {
     /// Reading a source for the first time takes minutes. Later checks take seconds, so those go unannounced.
     private var firstReads: [Source] { store.library.sources.filter { $0.lastChecked == nil && store.activity[$0.id] != nil } }
 
-    var body: some View {
-        #if os(iOS)
-        Page { if search.isEmpty { content } else { PlanSections(search: search) } }
-            .searchable(text: $search, prompt: "Search")
-            .searchToolbarBehavior(.minimize)
-            .refreshable { await store.update()?.value }
-            .task(id: canOfferReminders) { isPermissionUndecided = await Reminders.isUndecided() }
-        #else
-        Page { content }.task(id: canOfferReminders) { isPermissionUndecided = await Reminders.isUndecided() }
-        #endif
+    private var isEmpty: Bool {
+        store.library.plans.contains(where: \.isListed) == false && store.overview.questions.isEmpty && store.overview.notices.isEmpty
     }
 
-    @ViewBuilder private var content: some View {
-        let overview = store.overview
-        if store.isSample { SampleNote() }
-        if firstReads.isEmpty == false { FirstReads(sources: firstReads) }
-        if store.library.plans.contains(where: \.isListed) == false, overview.questions.isEmpty, overview.notices.isEmpty {
-            Troubles(sources: troubled)
-            if firstReads.isEmpty { NothingFoundYet() }
-        } else {
-            VStack(alignment: .leading, spacing: 28) {
-                Total(overview: overview)
-                if overview.nextMonth.isEmpty == false { MonthStrip(due: overview.nextMonth, today: store.today) { navigator.planID = $0 } }
-            }
-            NeedsAttention(
-                troubled: troubled, questions: overview.questions, notices: overview.notices,
-                offersSource: canOfferSource && hidesSourceOffer == false, offersReminders: canOfferReminders && isPermissionUndecided,
-                hideSourceOffer: { hidesSourceOffer = true }, onAnswerReminders: { isPermissionUndecided = false }
-            )
+    var body: some View {
+        Group {
             #if os(iOS)
+            if search.isEmpty { page.refreshable { await store.update()?.value } } else { Page { PlanSections(search: search) } }
+            #else
+            page
+            #endif
+        }
+        #if os(iOS)
+        .searchable(text: $search, prompt: "Search")
+        .searchToolbarBehavior(.minimize)
+        #endif
+        .task(id: canOfferReminders) { isPermissionUndecided = await Reminders.isUndecided() }
+    }
+
+    private var page: some View {
+        FieldPage(field: .coral, title: navigator.screen.title) { top } content: { rest }
+    }
+
+    /// What it costs and what is next.
+    @ViewBuilder private var top: some View {
+        let overview = store.overview
+        if store.isSample { SampleNote().padding(.bottom, 18) }
+        if firstReads.isEmpty == false { FirstReads(sources: firstReads).padding(.bottom, 28) }
+        if isEmpty {
+            if firstReads.isEmpty {
+                Text("No subscriptions found yet").font(Theme.Typography.welcome).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text("Your email and your bank each see things the other misses.").font(Theme.Typography.lead).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+            }
+        } else {
+            Total(overview: overview)
+            if overview.nextMonth.isEmpty == false {
+                MonthStrip(due: overview.nextMonth, today: store.today) { navigator.planID = $0.id }.padding(.top, 26)
+            }
+        }
+    }
+
+    private var attention: NeedsAttention {
+        NeedsAttention(
+            troubled: troubled, questions: store.overview.questions, notices: store.overview.notices,
+            offersSource: canOfferSource && hidesSourceOffer == false, offersReminders: canOfferReminders && isPermissionUndecided, hideSourceOffer: { hidesSourceOffer = true },
+            onAnswerReminders: { isPermissionUndecided = false }
+        )
+    }
+
+    @ViewBuilder private var rest: some View {
+        if isEmpty {
+            Troubles(sources: troubled)
+            if firstReads.isEmpty { MoreWays() }
+        } else {
+            #if os(iOS)
+            attention
             PlanSections(search: "")
+            #else
+            attention
             #endif
         }
     }
@@ -71,29 +99,31 @@ private struct Total: View {
     private var total: Decimal { isBills ? overview.billTotals[overview.currency] ?? 0 : overview.subscriptions }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("\(Text(total.money(overview.currency)).foregroundStyle(Theme.Colors.ink)) a month")
-                .font(Theme.Typography.total)
-                .foregroundStyle(Theme.Colors.inkFaint)
+        VStack(alignment: .leading, spacing: 8) {
+            Headline(total.money(overview.currency))
                 .contentTransition(.numericText(value: total.doubleValue))
                 .animation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion), value: total)
                 .accessibilityAddTraits(.isHeader)
-            Text(detail).foregroundStyle(Theme.Colors.inkSoft).fixedSize(horizontal: false, vertical: true)
+            // Each sentence on its own line where they don't fit on one.
+            ViewThatFits(in: .horizontal) {
+                Text(details.joined(separator: " ")).lineLimit(1)
+                Text(details.joined(separator: "\n")).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(Theme.Typography.lead)
         }
         .accessibilityElement(children: .combine)
     }
 
-    private var detail: String {
+    private var details: [String] {
         let year = (total * 12).money(overview.currency, rounded: true)
         if isBills {
             let others = overview.billTotals.filter { [overview] in $0.key != overview.currency && $0.value > 0 }
-            let text = "In bills, \(year) a year. No paid subscriptions right now."
-            return others.isEmpty ? text : "\(text) Plus \(others.listed) a month in other currencies."
+            return ["a month in bills, or \(year) a year.", "No paid subscriptions right now."] + (others.isEmpty ? [] : ["Plus \(others.listed) a month in other currencies."])
         }
-        var text = overview.subscriptionCount == 0 ? "No paid subscriptions right now." : "\(year) a year."
-        if overview.billCount > 0 { text += " Bills are another \(overview.billTotals.sum(mainly: overview.currency, rounded: true)) a month." }
-        if overview.otherCurrencies.isEmpty == false { text += " Plus \(overview.otherCurrencies.listed) a month in other currencies." }
-        return text
+        var details = overview.subscriptionCount == 0 ? ["a month. No paid subscriptions right now."] : ["a month, or \(year) a year."]
+        if overview.billCount > 0 { details.append("Bills are another \(overview.billTotals.sum(mainly: overview.currency, rounded: true)) a month.") }
+        if overview.otherCurrencies.isEmpty == false { details.append("Plus \(overview.otherCurrencies.listed) a month in other currencies.") }
+        return details
     }
 }
 
@@ -107,12 +137,12 @@ private struct SampleNote: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) { note }
             VStack(alignment: .leading, spacing: 4) { note }
         }
-        .padding(.bottom, -20)
+        .font(.system(.callout, design: .rounded, weight: .semibold))
     }
 
     @ViewBuilder private var note: some View {
-        Text("This is made-up data.").foregroundStyle(Theme.Colors.inkSoft)
-        Button("Use my own") { store.leaveSample() }.buttonStyle(.plain).foregroundStyle(Theme.Colors.coralText)
+        Text("This is made-up data.")
+        Button { store.leaveSample() } label: { Text("Use my own").underline().contentShape(.rect) }.buttonStyle(.plain)
     }
 }
 
@@ -126,38 +156,32 @@ private struct FirstReads: View {
                 let activity = store.activity[source.id]
                 ProgressView(value: activity?.fraction) {
                     HStack {
-                        Text(source.name).foregroundStyle(Theme.Colors.ink)
+                        Text(source.name)
                         Spacer()
-                        Text(activity?.text ?? "").monospacedDigit().foregroundStyle(Theme.Colors.inkSoft)
+                        Text(activity?.text ?? "").monospacedDigit()
                     }
+                    .font(Theme.Typography.lead)
                 }
                 .progressViewStyle(.linear)
-                .tint(Theme.Colors.coral)
+                .tint(Theme.Colors.cream)
             }
         }
     }
 }
 
-private struct NothingFoundYet: View {
+/// Other places to look when the first came up empty.
+private struct MoreWays: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.row) {
-            Text("No subscriptions found yet").font(Theme.Typography.pageTitle).foregroundStyle(Theme.Colors.ink)
-            Text("Your email and your bank each see things the other misses.").foregroundStyle(Theme.Colors.inkSoft)
-            ButtonRow {
-                // Whichever is still missing.
-                if store.library.sources.contains(where: { $0.kind.isMail }) == false {
-                    Button("Connect your email") { navigator.sheet = .mail }.buttonStyle(.tallyMain)
-                } else if store.library.sources.contains(where: { $0.kind == .bank }) == false {
-                    Button("Connect your bank") { navigator.sheet = .bank }.buttonStyle(.tallyMain)
-                }
-                Button("Type one in") { navigator.sheet = .newPlan() }.buttonStyle(.tally)
-            }
-            .padding(.top, 8)
+        let sources = store.library.sources
+        VStack(spacing: 0) {
+            if sources.contains(where: { $0.kind.isMail }) == false { WayRow.mail { navigator.sheet = .mail } }
+            if sources.contains(where: { $0.kind == .bank }) == false { WayRow.bank { navigator.sheet = .bank } }
+            WayRow.file { navigator.isPickingFile = true }
+            WayRow.typing { navigator.sheet = .newPlan() }
         }
-        .padding(.vertical, 40)
     }
 }
 

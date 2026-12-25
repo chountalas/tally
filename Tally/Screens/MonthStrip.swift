@@ -2,36 +2,42 @@ import SwiftUI
 import TallyCore
 import TallyLibrary
 
-/// The next month in tally strokes: a short one for each quiet day, a tall
-/// coral one for each day that charges, taller the more it takes.
+/// The next month in tally strokes: a short one for each quiet day, and for each
+/// day that charges a tall one with the service on top, taller the more it takes.
 struct MonthStrip: View {
     let due: [Library.Due]
     let today: Day
-    let open: (UUID) -> Void
+    let open: (Plan) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDrawn = false
 
-    private static let dayWidth: CGFloat = 23
-    private static let tallest: CGFloat = 64
+    /// How wide a day is, and the icon on it. With its rim the icon is no wider, so two days in a row stay apart.
+    private struct Size { let day, icon: CGFloat }
+    private static let full = Size(day: 29, icon: 23)
+    /// To show the whole month at once, in a window or on an iPad.
+    private static let whole = [Size(day: 26, icon: 21), Size(day: 21, icon: 16)]
+    private static let todayWidth: CGFloat = 44
+    private static let tallest: CGFloat = 118
+    private static let shortest: CGFloat = 26
 
     var body: some View {
         let byDay = Dictionary(grouping: due) { $0.day - today }
         let heights = Self.heights(byDay)
         let first = byDay.keys.min() ?? 0
         ViewThatFits(in: .horizontal) {
-            strokes(byDay, heights: heights)
+            ForEach(Self.whole, id: \.day) { strokes(byDay, heights: heights, size: $0) }
             // A phone shows half the month and scrolls to the rest. It opens on the
             // first charge when that one is further off than the narrowest phone shows,
             // and opens again when another list or a new day brings another first charge.
-            ScrollView(.horizontal) { strokes(byDay, heights: heights).padding(.horizontal, Theme.Layout.margin) }
-                .defaultScrollAnchor(UnitPoint(x: first > 12 ? Double(first) / 31 : 0, y: 0), for: .initialOffset)
+            ScrollView(.horizontal) { strokes(byDay, heights: heights, size: Self.full).padding(.horizontal, Theme.Layout.margin) }
+                .defaultScrollAnchor(UnitPoint(x: first > 10 ? Double(first) / 31 : 0, y: 0), for: .initialOffset)
                 .id(first)
                 #if os(iOS)
                 .scrollIndicators(.hidden)
                 #endif
                 .padding(.horizontal, -Theme.Layout.margin)
         }
-        .onAppear { withAnimation(Theme.Animation.whenAllowed(Theme.Animation.smooth, reduceMotion: reduceMotion)) { isDrawn = true } }
+        .onAppear { isDrawn = true }
     }
 
     /// Each day against the biggest day in the same currency, because Tally never
@@ -41,48 +47,50 @@ struct MonthStrip: View {
         let largest = totals.values.reduce(into: [:]) { $0.merge($1, uniquingKeysWith: max) }
         return totals.mapValues { day in
             let share = day.map { $0.value / max(largest[$0.key] ?? 0, 0.01) }.max() ?? 0
-            return 20 + (tallest - 20) * share.squareRoot()
+            return shortest + (tallest - shortest) * share.squareRoot()
         }
     }
 
-    private func strokes(_ byDay: [Int: [Library.Due]], heights: [Int: CGFloat]) -> some View {
+    private func strokes(_ byDay: [Int: [Library.Due]], heights: [Int: CGFloat], size: Size) -> some View {
         HStack(alignment: .bottom, spacing: 0) {
             ForEach(0...31, id: \.self) { offset in
                 let day = today.adding(days: offset)
                 let due = byDay[offset] ?? []
-                VStack(spacing: 6) {
+                let width = offset == 0 ? Self.todayWidth : size.day
+                VStack(spacing: 8) {
                     if due.isEmpty {
-                        Capsule().fill(Theme.Colors.ink.opacity(0.16)).frame(width: 2.5, height: 12)
+                        Capsule().fill(Theme.Colors.cream.opacity(0.45)).frame(width: 5, height: 18)
                     } else {
-                        charge(due, height: heights[offset] ?? 0)
+                        charge(due, height: heights[offset] ?? 0, iconSize: size.icon, delay: Double(offset) * 0.012)
                     }
                     Text(label(for: day, offset: offset, isCharged: due.isEmpty == false))
-                        .font(.caption2.weight(due.isEmpty ? .regular : .semibold).monospacedDigit())
-                        .foregroundStyle(due.isEmpty ? Theme.Colors.inkFaint : Theme.Colors.ink)
+                        .font(Theme.Typography.strokeLabel.weight(due.isEmpty ? .bold : .heavy).monospacedDigit())
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .fixedSize()
-                        .frame(width: Self.dayWidth, height: 14, alignment: offset == 0 ? .leading : .center)
+                        .frame(width: width, height: 16, alignment: offset == 0 ? .leading : .center)
                         .accessibilityHidden(true)
                 }
                 // The word "Today" is wider than a number, so its day is too.
-                .frame(minWidth: offset == 0 ? 36 : Self.dayWidth, idealWidth: offset == 0 ? 36 : Self.dayWidth, maxWidth: .infinity, alignment: offset == 0 ? .bottomLeading : .bottom)
+                .frame(minWidth: width, idealWidth: width, maxWidth: .infinity, alignment: offset == 0 ? .bottomLeading : .bottom)
                 .accessibilityHidden(due.isEmpty)
             }
         }
         // Set ahead of time, so nothing below moves while the strokes grow.
-        .frame(height: 20 + (byDay.map { (heights[$0.key] ?? 0) + ($0.value.count > 1 ? 45 : 29) }.max() ?? 12), alignment: .bottom)
+        .frame(height: 24 + (byDay.map { (heights[$0.key] ?? 0) + ChargeStroke.top(of: $0.value.count, iconSize: size.icon) }.max() ?? 18), alignment: .bottom)
     }
 
     /// Opens the subscription, or asks which one when a day has several.
-    private func charge(_ due: [Library.Due], height: CGFloat) -> some View {
-        Group {
+    private func charge(_ due: [Library.Due], height: CGFloat, iconSize: CGFloat, delay: Double) -> some View {
+        let stroke = ChargeStroke(services: due.map { ($0.plan.name, $0.plan.brandID) }, height: isDrawn ? height : 10, iconSize: iconSize)
+            .animation(Theme.Animation.whenAllowed(Theme.Animation.smooth.delay(delay), reduceMotion: reduceMotion), value: isDrawn)
+        return Group {
             if due.count == 1 {
-                Button { open(due[0].plan.id) } label: { mark(due, height: height) }
+                Button { open(due[0].plan) } label: { stroke }
             } else {
                 Menu {
-                    ForEach(due) { item in Button([item.plan.name, item.plan.amount?.money(item.plan.currency)].compactMap(\.self).joined(separator: ", ")) { open(item.plan.id) } }
+                    ForEach(due) { item in Button([item.plan.name, item.plan.amount?.money(item.plan.currency)].compactMap(\.self).joined(separator: ", ")) { open(item.plan) } }
                 } label: {
-                    mark(due, height: height)
+                    stroke
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
@@ -91,24 +99,6 @@ struct MonthStrip: View {
         .buttonStyle(.plain)
         .help(due.map(describe).joined(separator: "\n"))
         .accessibilityLabel(due.map(describe).joined(separator: ", "))
-    }
-
-    private func mark(_ due: [Library.Due], height: CGFloat) -> some View {
-        VStack(spacing: 5) {
-            VStack(spacing: -8) {
-                ForEach(due.prefix(due.count > 2 ? 1 : 2)) { item in ServiceIcon(item.plan, size: 21).iconEdge() }
-                if due.count > 2 {
-                    Text("+\(due.count - 1)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.Colors.inkSoft)
-                        .frame(width: 21, height: 21)
-                        .background(Theme.Colors.plainIcon, in: .rect(cornerRadius: 5, style: .continuous))
-                        .iconEdge()
-                }
-            }
-            Capsule().fill(Theme.Colors.coral).frame(width: 4, height: isDrawn ? height : 12)
-        }
-        .contentShape(.rect)
     }
 
     private func describe(_ due: Library.Due) -> String {
@@ -121,13 +111,6 @@ struct MonthStrip: View {
         if offset == 0 { return "Today" }
         if number == 1 { return day.date().formatted(.dateTime.month(.abbreviated)) }
         return isCharged ? "\(number)" : ""
-    }
-}
-
-private extension View {
-    /// A thin edge in the page's colour, so icons can overlap.
-    func iconEdge() -> some View {
-        padding(1.5).background(Theme.Colors.ground, in: .rect(cornerRadius: 6.5, style: .continuous))
     }
 }
 
