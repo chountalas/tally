@@ -1,0 +1,240 @@
+import SwiftUI
+import TallyCore
+import TallyLibrary
+
+/// Picks subscriptions off a wall of logos, then asks what they cost. Nothing has to be connected for it.
+struct ServicePicker: View {
+    private struct Pick: Identifiable {
+        let id: String
+        let name: String
+        var serviceID: String?
+        let category: String
+        let usualPrice: ClosedRange<Double>?
+        var amount: Decimal?
+        var cadence = Cadence.monthly
+        /// Unknown until the person says. A made-up day would bring made-up reminders.
+        var nextDate: Date?
+
+        init(_ service: Service) {
+            (id, name, serviceID, category, usualPrice) = (service.id, service.name, service.id, service.category, service.monthlyPrice)
+        }
+
+        init(typed name: String) {
+            (id, self.name, category, usualPrice) = ("typed-\(name.lowercased())", name, "Other", nil)
+        }
+    }
+
+    @Environment(LibraryStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.dismiss) private var dismiss
+    @State private var picks: [Pick] = []
+    @State private var search = ""
+    @State private var isPricing = false
+    @State private var isSaved = false
+
+    private let currency = Locale.current.currency?.identifier ?? "USD"
+
+    var body: some View {
+        SheetFrame(title: title, action: isPricing ? "Add \(picks.count)" : "Next", isReady: picks.isEmpty == false, width: 620, perform: goOn) {
+            VStack(alignment: .leading, spacing: 4) {
+                SheetTitle(text: title)
+                Text(line).font(Theme.Typography.lead).contentTransition(.numericText())
+                if isPricing == false { SearchField(text: $search).padding(.top, 10) }
+            }
+        } content: {
+            if isPricing { prices } else { wall }
+        }
+        #if os(macOS)
+        .frame(height: 640)
+        #endif
+    }
+
+    private var title: String { isPricing ? "What do they cost?" : "What do you pay for?" }
+
+    private var line: String {
+        if isPricing { return "Skip what you don’t know. Your email or bank can fill it in later." }
+        return picks.isEmpty ? "Tap everything you have." : "\(picks.count) picked."
+    }
+
+    private func goOn() {
+        guard picks.isEmpty == false else { return }
+        // Return in the search field picks what it found.
+        if isPricing == false, typed.isEmpty == false {
+            if let first = found.first { pick(Pick(first)) } else { pick(Pick(typed: typed)) }
+            search = ""
+        } else if isPricing { save() } else { isPricing = true }
+    }
+
+    // MARK: Picking
+
+    private var typed: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Not what is in the list already.
+    private var offered: [Service] {
+        let listed = Set(store.isSample ? [] : store.library.plans.filter(\.isListed).compactMap(\.brandID))
+        return ServiceCatalog.standard.services.filter { $0.isGeneric == false && listed.contains($0.id) == false }
+    }
+
+    private var found: [Service] { offered.filter { $0.kind != .spending && $0.name.localizedStandardContains(typed) } }
+
+    @ViewBuilder private var wall: some View {
+        if typed.isEmpty {
+            let offered = offered.filter { $0.kind == .subscription }
+            let popular = Self.popular.compactMap { name in offered.first { $0.name == name } }
+            tiles("Popular", popular.map(Pick.init) + picks.filter { $0.serviceID == nil })
+            let rest = Dictionary(grouping: offered.filter { Self.popular.contains($0.name) == false }, by: \.category)
+            ForEach(ServiceCatalog.standard.categories.filter { rest[$0] != nil }, id: \.self) { category in
+                tiles(category, (rest[category] ?? []).map(Pick.init))
+            }
+        } else {
+            let found = found
+            let isKnown = found.contains { $0.name.localizedCaseInsensitiveCompare(typed) == .orderedSame }
+            tiles(nil, found.map(Pick.init) + (isKnown ? [] : [Pick(typed: typed)]))
+        }
+    }
+
+    private func tiles(_ title: String?, _ choices: [Pick]) -> some View {
+        Section {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6, alignment: .top)], spacing: 14) {
+                ForEach(choices) { choice in
+                    Tile(name: choice.name, serviceID: choice.serviceID, isPicked: picks.contains { $0.id == choice.id }) { pick(choice) }
+                }
+            }
+            .padding(.vertical, 8)
+        } header: {
+            if let title { FormTitle(title) }
+        }
+        .listRowBackground(Theme.Colors.row)
+    }
+
+    /// Once to pick it, once more to put it back.
+    private func pick(_ choice: Pick) {
+        if picks.contains(where: { $0.id == choice.id }) { picks.removeAll { $0.id == choice.id } } else { picks.append(choice) }
+    }
+
+    // MARK: Prices
+
+    @ViewBuilder private var prices: some View {
+        Section {
+            ForEach($picks) { $pick in
+                VStack(spacing: 6) {
+                    HStack(spacing: 12) {
+                        ServiceIcon(name: pick.name, serviceID: pick.serviceID, size: 38)
+                        Text(pick.name).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink).lineLimit(2)
+                        Spacer(minLength: 8)
+                        TextField("Price of \(pick.name)", value: $pick.amount, format: .number.precision(.fractionLength(0...2)), prompt: Text("0.00"))
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 72)
+                        #if os(iOS)
+                            .keyboardType(.decimalPad)
+                        #endif
+                        Picker("How often \(pick.name) charges", selection: $pick.cadence) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
+                    }
+                    HStack {
+                        if let usual = usual(pick) { Text(usual).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
+                        Spacer(minLength: 8)
+                        if let date = Binding($pick.nextDate) {
+                            DatePicker("Next charge", selection: date, displayedComponents: .date).font(Theme.Typography.detail).fixedSize()
+                        } else {
+                            Button("Add next charge…") { pick.nextDate = pick.cadence.next(after: store.today).date() }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(Theme.Colors.coralText)
+                                .accessibilityLabel("Add the next charge of \(pick.name)")
+                        }
+                    }
+                    .padding(.leading, 50)
+                }
+                .padding(.vertical, 4)
+            }
+        } footer: {
+            Text("With a date, Tally reminds you before it charges.").font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .listRowBackground(Theme.Colors.row)
+        Button("Pick more…") { isPricing = false }.rowButton().foregroundStyle(Theme.Colors.coralText).listRowBackground(Theme.Colors.row)
+    }
+
+    /// The table's prices are in dollars.
+    private func usual(_ pick: Pick) -> String? {
+        guard currency == "USD", let price = pick.usualPrice else { return nil }
+        return "Usually \(Decimal(price.lowerBound).money(currency, rounded: true)) to \(Decimal(price.upperBound).money(currency, rounded: true)) a month"
+    }
+
+    private func save() {
+        // A second Return while the sheet closes would add them twice.
+        guard isSaved == false else { return }
+        isSaved = true
+        store.leaveSample()
+        let plans = picks.map { pick in
+            Plan(
+                name: pick.name, amount: pick.amount.flatMap { $0 > 0 ? $0 : nil }, currency: currency, cadence: pick.cadence,
+                nextDay: pick.nextDate.map { Day($0) }, category: pick.category, added: store.today
+            )
+        }
+        store.changeAndFind { library in plans.forEach { library.add($0) } }
+        navigator.go(to: .home)
+        dismiss()
+    }
+
+    /// What most people have, so that a first list takes a few taps.
+    private static let popular = [
+        "Netflix", "Spotify", "Amazon Prime", "YouTube Premium", "Disney+", "Hulu", "HBO Max", "Apple Music", "iCloud+", "ChatGPT", "Claude", "Google One",
+        "Microsoft 365", "Adobe", "Apple TV+", "Peacock", "Paramount+", "Apple One", "Audible", "PlayStation Plus", "Xbox Game Pass", "New York Times", "Dropbox",
+        "1Password", "DashPass", "Uber One", "Instacart+", "Walmart+", "Costco membership", "Planet Fitness", "Strava", "Duolingo", "Canva", "Notion", "Patreon"
+    ]
+}
+
+private struct Tile: View {
+    let name: String
+    let serviceID: String?
+    let isPicked: Bool
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let size: CGFloat = 54
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                ServiceIcon(name: name, serviceID: serviceID, size: Self.size)
+                    .padding(4)
+                    .overlay { RoundedRectangle(cornerRadius: ServiceIcon.corner(Self.size) + 4, style: .continuous).strokeBorder(Theme.Colors.coral, lineWidth: 3).opacity(isPicked ? 1 : 0) }
+                    .overlay(alignment: .bottomTrailing) {
+                        if isPicked {
+                            Image(systemName: "checkmark").font(.system(size: 11, weight: .black)).foregroundStyle(Theme.Colors.onCoral)
+                                .frame(width: 22, height: 22).background(Theme.Colors.coral, in: .circle).padding(2).background(Theme.Colors.row, in: .circle).offset(x: 6, y: 6)
+                        }
+                    }
+                Text(name).font(.system(.caption, design: .rounded, weight: .semibold)).foregroundStyle(Theme.Colors.ink).multilineTextAlignment(.center).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
+            .animation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion), value: isPicked)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+}
+
+/// A search field that belongs on a colour.
+private struct SearchField: View {
+    @Binding var text: String
+    @Environment(\.field) private var field
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .bold)).accessibilityHidden(true)
+            TextField("Search", text: $text, prompt: Text("Search, or type any name").foregroundStyle((field?.ink ?? Theme.Colors.ink).opacity(0.8)))
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+            if text.isEmpty == false {
+                Button("Clear", systemImage: "xmark.circle.fill") { text = "" }.labelStyle(.iconOnly).buttonStyle(.plain)
+            }
+        }
+        .foregroundStyle(field?.ink ?? Theme.Colors.ink)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 36)
+        .background(field?.soft ?? Theme.Colors.panel, in: .capsule)
+    }
+}

@@ -82,6 +82,7 @@ private struct TallyCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Group {
                 Button("New Subscription…") { navigator.sheet = .newPlan() }.keyboardShortcut("n")
+                Button("Pick Subscriptions…") { navigator.sheet = .picker }
                 Divider()
                 Button("Use Apple Mail…") { AppleMailFolder.ask() }
                 Button("Connect Email…") { navigator.sheet = .mail }

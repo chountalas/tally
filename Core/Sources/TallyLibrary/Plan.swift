@@ -52,8 +52,8 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         self.added = added
     }
 
-    /// Something the person adds by hand.
-    public init(name: String, amount: Decimal, currency: String, cadence: Cadence, nextDay: Day, category: String, isBill: Bool = false, added: Day) {
+    /// Something the person adds by hand. They may not know the price or the day yet.
+    public init(name: String, amount: Decimal?, currency: String, cadence: Cadence, nextDay: Day?, category: String, isBill: Bool = false, added: Day) {
         id = UUID()
         detection = nil
         edits = Edits()
@@ -61,7 +61,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         self.added = added
         edits.name = name
         edits.amount = amount
-        edits.amountSetOn = added
+        edits.amountSetOn = amount == nil ? nil : added
         edits.currency = currency
         edits.cadence = cadence
         edits.nextDay = nextDay

@@ -39,6 +39,7 @@ struct WelcomeView: View {
             #else
             Button { navigator.sheet = .mail } label: { Text("Connect your email").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
             #endif
+            Button { navigator.sheet = .picker } label: { Text("Pick them from a list").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tally).padding(.top, -10)
             // Two side by side on a Mac.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 36, alignment: .topLeading)], spacing: 0) {
                 #if os(macOS)
@@ -46,7 +47,6 @@ struct WelcomeView: View {
                 #endif
                 WayRow.bank { navigator.sheet = .bank }
                 WayRow.file { navigator.isPickingFile = true }
-                WayRow.typing { navigator.sheet = .newPlan() }
                 WayRow(title: "Look around first", detail: "With made-up data", icon: "eyes") { store.showSample() }
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -91,7 +91,7 @@ struct WayRow: View {
         WayRow(title: "Connect your bank", detail: "Read-only, through SimpleFIN, about $1.50 a month", icon: "building.columns.fill", action: action)
     }
     static func file(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Open a bank file", detail: "Exported from your bank’s site, free", icon: "doc.fill", action: action) }
-    static func typing(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Type one in", detail: "Only the ones you remember", icon: "pencil", action: action) }
+    static func picking(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Pick them from a list", detail: "Tap the ones you have", icon: "square.grid.3x3.fill", action: action) }
 
     var body: some View {
         Button(action: action) {

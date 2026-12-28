@@ -204,7 +204,7 @@ private struct MoreWays: View {
             if sources.contains(where: { $0.kind.isMail }) == false { WayRow.mail { navigator.sheet = .mail } }
             if sources.contains(where: { $0.kind == .bank }) == false { WayRow.bank { navigator.sheet = .bank } }
             WayRow.file { navigator.isPickingFile = true }
-            WayRow.typing { navigator.sheet = .newPlan() }
+            WayRow.picking { navigator.sheet = .picker }
         }
     }
 }
