@@ -133,7 +133,7 @@ public struct MailScanner: Sendable {
 
     private static let mostMessages = 4000
     /// Receipts put the facts near the top; the rest is footer and pictures.
-    private static let mostBytes = 160_000
+    static let mostBytes = 160_000
 
     /// One folder holding everything if there is one, otherwise the inbox and archive.
     static func worthSearching(_ mailboxes: [(name: String, attributes: String)]) -> [String] {
@@ -148,6 +148,19 @@ public struct MailScanner: Sendable {
         "price", "canceled", "cancelled", "cancellation", "expiring", "expired", "plan", "order", "thanks", "paid", "ended", "sorry", "pricing"
     ]
 
+    /// The same choice for emails that are already on the Mac, with no server to do the searching.
+    static func isWanted(subject: String, sender: String) -> Bool {
+        let subject = " " + subject.lowercased()
+        let domain = sender.split(separator: "@").last.map(String.init) ?? ""
+        guard subjectStems.contains(where: subject.contains) || BillingEmailParser.billingSenders.contains(where: { domain == $0 || domain.hasSuffix("." + $0) }) else { return false }
+        return BillingEmailParser().isWorthOpening(subject: subject.trimmingCharacters(in: .whitespaces), sender: sender)
+    }
+
+    /// Searching for "renew" also finds "renewal".
+    private static let subjectStems = subjectWords.filter { word in subjectWords.contains { $0 != word && word.contains($0) } == false }
+        // "Recommended" ends in "ended".
+        .map { $0 == "ended" ? " ended" : $0 }
+
     /// Gmail's own search matches whole words and is far quicker than IMAP's.
     static func gmailCriteria(since start: Day) -> String {
         let (year, month, day) = start.components
@@ -158,15 +171,12 @@ public struct MailScanner: Sendable {
     static func standardCriteria(since start: Day) -> String {
         let (year, month, day) = start.components
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-        // IMAP matches parts of words, so "renew" also covers "renewal".
-        let stems = subjectWords.filter { word in subjectWords.contains { $0 != word && word.contains($0) } == false }
-        // "Recommended" ends in "ended".
-        let terms = stems.map { "SUBJECT \"\($0 == "ended" ? " ended" : $0)\"" } + BillingEmailParser.billingSenders.map { "FROM \"\($0)\"" }
+        let terms = subjectStems.map { "SUBJECT \"\($0)\"" } + BillingEmailParser.billingSenders.map { "FROM \"\($0)\"" }
         return "SINCE \(day)-\(months[month - 1])-\(year) " + String(repeating: "OR ", count: terms.count - 1) + terms.joined(separator: " ")
     }
 }
 
-private extension Array {
+extension Array {
     func split(every size: Int) -> [[Element]] {
         stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
     }

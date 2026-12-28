@@ -50,7 +50,8 @@ enum Sheet: Identifiable, Equatable {
         return switch source.kind {
         case let .mail(host, address): .reconnectMail(host: host, address: address)
         case .bank: .bank
-        case .file: nil
+        // A folder is picked in the system's own window.
+        case .appleMail, .file: nil
         }
     }
 }

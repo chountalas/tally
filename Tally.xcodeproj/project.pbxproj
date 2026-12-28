@@ -18,6 +18,7 @@
 		22EABE091A135269B40547C4 /* SourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C60F8F907D4553D29F4DEC31 /* SourcesView.swift */; };
 		26B197E04D1DCF22BF4CCE37 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1191FE370C013A4E15051CC8 /* Reminders.swift */; };
 		2B0365C198F25A9092788B66 /* ole.c in Sources */ = {isa = PBXBuildFile; fileRef = 9611AB6C3562DBAD8537DE39 /* ole.c */; };
+		2B2D96BAC48BDEAE32B44E00 /* AppleMailFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D56027419302B654D2CBD9 /* AppleMailFolder.swift */; };
 		2DED9D317F967653B2FF0FBA /* Page.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3524015B59B8E5A503B4D99 /* Page.swift */; };
 		2F180A5522A60659CBB5A068 /* TallyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 803D50E8453971DD701C984F /* TallyCore */; };
 		33FC09757BC69E17B8BC5319 /* ole.c in Sources */ = {isa = PBXBuildFile; fileRef = 9611AB6C3562DBAD8537DE39 /* ole.c */; };
@@ -76,6 +77,7 @@
 		3C889043F96C76E0C188B1CB /* LegacyXLSBridge.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = LegacyXLSBridge.c; sourceTree = "<group>"; };
 		3DBFE4FB69ADD3AC022B4FFA /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
 		4DCF1A5BC6FA366C4B658D35 /* Tally.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Tally.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		55D56027419302B654D2CBD9 /* AppleMailFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleMailFolder.swift; sourceTree = "<group>"; };
 		6060E63B4567D02D76BD32AF /* BrandLogos.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = BrandLogos.xcassets; sourceTree = "<group>"; };
 		68B413585F338D073676D85C /* xlstool.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = xlstool.c; sourceTree = "<group>"; };
 		6DAE91476E0880701F524DEC /* MonthStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthStrip.swift; sourceTree = "<group>"; };
@@ -231,6 +233,7 @@
 		9A2F72C39DB705F7BB237887 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				55D56027419302B654D2CBD9 /* AppleMailFolder.swift */,
 				B8506B981B6523B45D535DCF /* AppShell.swift */,
 				3DBFE4FB69ADD3AC022B4FFA /* LibraryStore.swift */,
 				FFF65D75591B06967DAC5046 /* Navigator.swift */,
@@ -442,6 +445,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C84B2D1AF6E3AAF0617BF56B /* AppShell.swift in Sources */,
+				2B2D96BAC48BDEAE32B44E00 /* AppleMailFolder.swift in Sources */,
 				00FB9E20D3FC3BC328DD63C1 /* Attention.swift in Sources */,
 				5016953066743FD483C24181 /* BrandTable.swift in Sources */,
 				93AF987586F3C958873164ED /* CalendarScreen.swift in Sources */,

@@ -6,6 +6,8 @@ import TallyCore
 public struct Source: Identifiable, Codable, Sendable, Equatable {
     public enum Kind: Codable, Sendable, Equatable {
         case mail(host: String, address: String)
+        /// Every account in Apple Mail, read from this Mac.
+        case appleMail
         case bank
         case file
     }
