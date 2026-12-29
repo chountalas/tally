@@ -232,6 +232,14 @@ struct LibraryTests {
         #expect(library.plans.map { "\($0.name) \($0.detection.map { "\($0.amount)" } ?? "-")" }.sorted() == ["State Farm Honda 110", "State Farm home 101"])
     }
 
+    /// By price alone, the cabin's bill goes to the house and the other one is listed twice.
+    @Test func twoBillsWithNamesOfTheirOwnGoByThoseFirst() {
+        var (library, source) = library([])
+        library.add(picked: [pick("SoCalGas cabin", "100"), pick("SoCalGas home", "112")], today: today)
+        library.record(charges: monthly(5, ending: Day(2026, 6, 3), "90", "SOCALGAS CABIN") + monthly(5, ending: Day(2026, 6, 20), "101", "SOCALGAS HOME"), from: source, today: today)
+        #expect(library.plans.map { "\($0.name) \($0.detection.map { "\($0.amount)" } ?? "-")" }.sorted() == ["SoCalGas cabin 90", "SoCalGas home 101"])
+    }
+
     /// The person has it now, whatever an old statement says. What runs is what they mean, also when it turns up last.
     @Test func anOldHistoryDoesNotEndAPick() throws {
         var (library, source) = library([])
