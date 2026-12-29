@@ -119,9 +119,11 @@ struct Contender {
         for isOver in [false, true] {
             var left = Set(others.indices.filter { others[$0].isOver == isOver })
             let open = named.indices.filter { result[$0] == nil }
-            // Two bills from one insurance go by their prices.
-            let fits = open.flatMap { mine in left.compactMap { other in named[mine].fit(others[other]).map { (mine: mine, other: other, fit: $0, gap: named[mine].gap(to: others[other])) } } }
-            for pair in fits.sorted(by: { ($0.fit, $1.gap, $1.mine, $1.other) > ($1.fit, $0.gap, $0.mine, $0.other) }) where result[pair.mine] == nil && left.contains(pair.other) {
+            // Two bills from one company go by their names, "SoCalGas home" and "SoCalGas cabin", and then by their prices.
+            let fits = open.flatMap { mine in left.compactMap { other in
+                named[mine].fit(others[other]).map { (mine: mine, other: other, fit: $0, name: named[mine].hasSameName(as: others[other]) ? 1 : 0, gap: named[mine].gap(to: others[other])) }
+            } }
+            for pair in fits.sorted(by: { ($0.fit, $0.name, $1.gap, $1.mine, $1.other) > ($1.fit, $1.name, $0.gap, $0.mine, $0.other) }) where result[pair.mine] == nil && left.contains(pair.other) {
                 result[pair.mine] = pair.other
                 left.remove(pair.other)
             }
@@ -145,9 +147,11 @@ struct Contender {
 
     private func gap(to other: Contender) -> Decimal { amount.flatMap { mine in other.amount.map { abs(mine - $0) } } ?? 0 }
 
+    private func hasSameName(as other: Contender) -> Bool { identities.contains { mine in other.identities.contains(where: mine.hasSameName) } }
+
     func likeness(to other: Contender) -> Identity.Likeness? {
         // Someone who types "SoCalGas home" and "SoCalGas cabin" means two.
-        if isTyped, other.isTyped, identities.contains(where: { mine in other.identities.contains(where: mine.hasSameName) }) == false { return nil }
+        if isTyped, other.isTyped, hasSameName(as: other) == false { return nil }
         return identities.flatMap { mine in other.identities.compactMap { mine.likeness(to: $0) } }.max { $0.rawValue < $1.rawValue }
     }
 

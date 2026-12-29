@@ -145,7 +145,11 @@ private struct Total: View {
         var details = overview.subscriptionCount == 0 ? ["a month. No paid subscriptions right now."]
             : unpriced == overview.subscriptionCount ? ["a month so far."] : ["a month, or \(year) a year."]
         if unpriced > 0 { details.append("\(unpriced) \(unpriced == 1 ? "has" : "have") no price yet.") }
-        if overview.billCount > 0 { details.append("Bills are another \(overview.billTotals.sum(mainly: overview.currency, rounded: true)) a month.") }
+        if overview.billTotals.values.contains(where: { $0 > 0 }) {
+            details.append("Bills are another \(overview.billTotals.sum(mainly: overview.currency, rounded: true)) a month.")
+        } else if overview.billCount > 0 {
+            details.append("\(overview.billCount) \(overview.billCount == 1 ? "bill has" : "bills have") no price yet.")
+        }
         if overview.otherCurrencies.isEmpty == false { details.append("Plus \(overview.otherCurrencies.listed) a month in other currencies.") }
         return details
     }
