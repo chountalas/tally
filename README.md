@@ -33,7 +33,7 @@ brew upgrade --cask tally
 | Apple Mail | One press. No password | Receipts, trials, price changes, cancellations, and the names behind Apple and PayPal charges, from every account you have in Mail |
 | Another mailbox (Gmail, iCloud, Yahoo, Fastmail, or any IMAP server) | An app password from your mail provider | The same, from one mailbox |
 | Bank, through [SimpleFIN](https://bridge.simplefin.org) | A SimpleFIN account, which costs about $1.50 a month | Every charge as it lands, read-only |
-| A bank file | A CSV, Excel, OFX, QFX or QBO export | Everything in the file |
+| A bank file | A PDF statement, or a CSV, Excel, OFX, QFX or QBO export | Everything in the file |
 
 Business names Tally has never heard of can be looked up with Claude, using your own API key. It's off until you turn it on in Settings, and only the names are sent.
 

@@ -315,6 +315,8 @@ final class LibraryStore {
                 }
                 if statement.unreadable > 0 {
                     message = "\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing."
+                } else if statement.isWhole == false {
+                    message = "\(url.lastPathComponent): Tally couldn’t check what it read against the statement’s own balances, so a charge may be missing."
                 }
             } catch {
                 message = "\(url.lastPathComponent): \(error.localizedDescription)"

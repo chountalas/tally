@@ -7,6 +7,8 @@ public struct Statement: Sendable, Equatable {
     public internal(set) var charges: [Charge] = []
     /// Lines that looked like transactions but had no readable date or amount.
     public internal(set) var unreadable = 0
+    /// The balances on a printed statement account for every line.
+    public internal(set) var isWhole = true
 
     public var days: ClosedRange<Day>? {
         guard let first = charges.map(\.day).min(), let last = charges.map(\.day).max() else { return nil }
@@ -19,13 +21,15 @@ public struct Statement: Sendable, Equatable {
 /// from what is in them.
 public enum StatementReader {
     public enum Failure: LocalizedError, Equatable {
-        case notAStatement, empty, unreadable, tooLarge
+        case notAStatement, noCharges, noText, empty, unreadable, tooLarge
 
         public var errorDescription: String? {
             switch self {
             case .notAStatement: "Tally couldn’t find dates and amounts in that file. Export your transactions as CSV and try again."
+            case .noCharges: "Tally couldn’t read the charges in that PDF. Export your transactions as CSV and try that instead."
+            case .noText: "That PDF is a picture, and Tally can only read text. Download the statement from your bank’s website and try that instead."
             case .empty: "That file has no transactions in it."
-            case .unreadable: "That file is damaged or password protected. Export it again as CSV."
+            case .unreadable: "That file is damaged or password protected. Export your transactions as CSV and try that instead."
             case .tooLarge: "That file is too big. Export a shorter period and try again."
             }
         }
@@ -117,7 +121,7 @@ public enum StatementReader {
     }
 
     /// Two files that overlap give the same line the same id, so it counts once.
-    private static func charge(
+    static func charge(
         day: Day, amount: Decimal, currency: String, descriptor: String, memo: String?, category: String?, account: String, counts: inout [String: Int]
     ) -> Charge {
         let line = "\(day.number)|\(amount)|\(currency)|\(descriptor.lowercased())|\(account.lowercased())"

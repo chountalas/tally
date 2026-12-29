@@ -1,0 +1,65 @@
+import Foundation
+
+/// An amount the way a statement prints it.
+struct Figure {
+    enum Mark { case none, minus, plus, credit, debit }
+
+    let cents: Int
+    let mark: Mark
+    /// "€", when the statement prints one.
+    let sign: String
+    /// "CAD", when the statement prints it by the amount.
+    let currency: String
+    /// "- 2,000.00" can be a minus, or a dash in the empty column before it.
+    let isLoose: Bool
+
+    /// As a balance. One with a mark is the other way round: overdrawn, or money back on a card.
+    var balance: Int { mark == .none || mark == .plus ? cents : -cents }
+    /// As an amount, below zero with a minus or for a credit on a list of charges.
+    var signed: Int { mark == .minus || mark == .credit ? -cents : cents }
+
+    /// Whether it adds to a balance, when it has a sign that says so.
+    var says: Bool? { mark == .plus ? true : mark == .minus && isLoose == false ? false : nil }
+
+    /// One on a line, with the words between it and the one before.
+    struct Placed {
+        let figure: Figure
+        let label: Substring
+        /// Everything on the line before it.
+        let before: Substring
+        let end: String.Index
+    }
+
+    private static let codes = ["USD", "CAD", "EUR", "GBP", "AUD", "NZD", "CHF"]
+
+    // Made once, since making one takes far longer than using it.
+    nonisolated(unsafe) private static let pattern = /(?:[-−–—+(]\s?)?(?:(?:[$€£]|USD|CAD|EUR|GBP|AUD|NZD|CHF)\s?)?[-−–—]?\d{1,3}(?:[.,]?\d{3})*[.,]\d{2}\)?[-−]?(?:\s?(?:€|EUR))?(?:\s?(?:CR|DR|OD|D)\b)?(?=\s|$)/
+
+    static func all(in text: Substring) -> [Placed] {
+        guard text.contains(where: \.isNumber) else { return [] }
+        var end = text.startIndex
+        return text.matches(of: pattern).compactMap { match in
+            let written = match.output, digits = written.filter(\.isNumber)
+            // Not the end of a longer number, or of a date.
+            guard match.range.lowerBound == text.startIndex || text[text.index(before: match.range.lowerBound)].isWhitespace, digits.count <= 11, let cents = Int(digits) else { return nil }
+            let mark: Mark = written.hasSuffix("CR") ? .credit : written.hasSuffix("OD") ? .minus : written.hasSuffix(" D") || written.hasSuffix("DR") ? .debit : written.contains("+") ? .plus : written.contains { "-−–—(".contains($0) } ? .minus : .none
+            defer { end = match.range.upperBound }
+            return Placed(
+                figure: Figure(
+                    cents: cents, mark: mark, sign: written.first { "€£".contains($0) }.map(String.init) ?? "",
+                    currency: codes.first(where: written.contains) ?? "", isLoose: written.contains(/^\S\s/)
+                ),
+                label: text[end..<match.range.lowerBound], before: text[..<match.range.lowerBound], end: match.range.upperBound
+            )
+        }
+    }
+
+    /// The amounts a line ends with.
+    static func trailing(_ all: [Placed], in text: Substring) -> [Placed] {
+        var end = text.endIndex
+        return all.reversed().prefix { one in
+            defer { end = one.before.endIndex }
+            return text[one.end..<end].allSatisfy(\.isWhitespace)
+        }.reversed()
+    }
+}
