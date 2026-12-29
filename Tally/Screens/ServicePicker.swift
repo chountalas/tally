@@ -120,7 +120,7 @@ struct ServicePicker: View {
                 VStack(spacing: 6) {
                     HStack(spacing: 12) {
                         ServiceIcon(name: pick.name, serviceID: pick.serviceID, size: 38)
-                        Text(pick.name).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink).lineLimit(2)
+                        Text(pick.name).font(Theme.Typography.rowTitle).foregroundStyle(Theme.Colors.ink).lineLimit(3)
                         Spacer(minLength: 8)
                         TextField("Price of \(pick.name)", value: $pick.amount, format: .number.precision(.fractionLength(0...2)), prompt: Text("0.00"))
                             .labelsHidden()
@@ -131,18 +131,21 @@ struct ServicePicker: View {
                         #endif
                         Picker("How often \(pick.name) charges", selection: $pick.cadence) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
                     }
-                    // Side by side where there is room, which an iPhone with a date doesn't have.
-                    ViewThatFits(in: .horizontal) {
+                    Group {
+                        #if os(macOS)
                         HStack {
                             usualPrice(of: pick)
                             Spacer(minLength: 8)
                             nextCharge(of: $pick)
                         }
+                        #else
+                        // A phone is too narrow for both on one line.
                         VStack(alignment: .leading, spacing: 6) {
                             usualPrice(of: pick)
                             nextCharge(of: $pick)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        #endif
                     }
                     .padding(.leading, 50)
                 }
