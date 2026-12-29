@@ -30,10 +30,13 @@ final class LibraryStore {
     private(set) var isSample = false
     /// Sources being checked right now.
     private(set) var activity: [UUID: Activity] = [:]
+    /// Screenshots being read right now.
+    private(set) var pictureReading: Task<(found: [SeenSubscription], problems: [String]), Never>?
     private(set) var isLookingUpNames = false
     private(set) var lookupProblem: String?
     /// Something the person should know, shown once.
     var message: String?
+    static let nothingNew = "Everything in that picture is on your list already."
     /// What was taken off the list last, while it can still be put back.
     private(set) var removed: Plan?
 
@@ -303,7 +306,11 @@ final class LibraryStore {
         // is read would replace that list.
         await open()
         guard phase == .ready else { return }
-        for url in urls {
+        let pictures = urls.filter(StatementFile.isPicture)
+        await openPictures(pictures.map { url in { try await StatementFile.readPicture(url) } })
+        guard pictures.count < urls.count else { return }
+        var notes: [String] = []
+        for url in urls where StatementFile.isPicture(url) == false {
             do {
                 let era = era
                 let statement = try await StatementFile.read(url)
@@ -316,14 +323,60 @@ final class LibraryStore {
                     library.updateSource(source.id) { $0.lastChecked = .now }
                 }
                 if statement.unreadable > 0 {
-                    message = "\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing."
+                    notes.append("\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing.")
                 }
             } catch {
-                message = "\(url.lastPathComponent): \(error.localizedDescription)"
+                notes.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
+        if notes.isEmpty == false { message = ([message].compactMap(\.self) + notes).joined(separator: "\n\n") }
         await find()
         await lookUpNames()
+    }
+
+    /// Shows what screenshots have in them, to look over before any of it counts.
+    func openPictures(_ readers: [@Sendable () async throws -> [SeenSubscription]]) async {
+        guard readers.isEmpty == false else { return }
+        stopReadingPictures()
+        let task = Task { await Self.read(readers) }
+        pictureReading = task
+        let (found, problems) = await task.value
+        guard task.isCancelled == false else { return }
+        pictureReading = nil
+        let new = found.filter { seen in
+            guard isSample == false, let plan = library.current(named: seen.name, on: today) else { return true }
+            // What is still missing is worth having.
+            return plan.amount == nil && seen.amount != nil
+        }
+        if new.isEmpty == false {
+            Navigator.shared.sheet = .seen(new, unread: problems.count)
+        } else if let problem = problems.first {
+            message = problem
+        } else {
+            message = Self.nothingNew
+        }
+    }
+
+    /// The first time, a device can take a while to get ready for it.
+    func stopReadingPictures() {
+        pictureReading?.cancel()
+        pictureReading = nil
+    }
+
+    private static func read(_ pictures: [@Sendable () async throws -> [SeenSubscription]]) async -> (found: [SeenSubscription], problems: [String]) {
+        var found: [SeenSubscription] = [], problems: [String] = []
+        for read in pictures where Task.isCancelled == false {
+            do {
+                // A long list takes a few screenshots, and those overlap.
+                for seen in try await read() {
+                    guard let index = found.firstIndex(where: { $0.name.lowercased() == seen.name.lowercased() }) else { found.append(seen); continue }
+                    if found[index].amount == nil { found[index] = seen }
+                }
+            } catch {
+                problems.append(error.localizedDescription)
+            }
+        }
+        return (found, problems)
     }
 
     func removeSource(_ id: UUID) {

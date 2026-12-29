@@ -1,5 +1,6 @@
 import SwiftUI
 import TallyLibrary
+import TallySources
 
 enum Screen: String, CaseIterable, Identifiable {
     case home, calendar, settings
@@ -39,6 +40,7 @@ enum Sheet: Identifiable, Equatable {
     case newPlan(named: String = "")
     case editPlan(UUID)
     case picker
+    case seen([SeenSubscription], unread: Int)
     case mail
     case reconnectMail(host: String, address: String)
     case bank
@@ -72,6 +74,7 @@ final class Navigator {
     var month = 0
     var sheet: Sheet?
     var isPickingFile = false
+    var isPickingPicture = false
     /// The Mac's Settings window is the one in front.
     var isUsingSettings = false
 

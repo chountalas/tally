@@ -24,6 +24,7 @@ struct AppShell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.Colors.ground.ignoresSafeArea())
         .tallyType()
+        .overlay { if store.pictureReading != nil { ReadingNote() } }
         .overlay { if isDropTarget { DropHint() } }
         .dropDestination(for: URL.self) { urls, _ in
             guard store.phase == .ready else { return false }
@@ -42,6 +43,7 @@ struct AppShell: View {
         .fileImporter(isPresented: $navigator.isPickingFile, allowedContentTypes: StatementFile.types, allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { open(urls) }
         }
+        .screenshotPicker(isPresented: $navigator.isPickingPicture)
         .modifier(ProblemAlert())
     }
 
@@ -60,6 +62,7 @@ struct SheetContent: View {
             case let .newPlan(name): PlanEditor(plan: nil, name: name)
             case let .editPlan(id): PlanEditor(plan: store.library.plans.first { $0.id == id })
             case .picker: ServicePicker()
+            case let .seen(found, unread): ServicePicker(seen: found, unread: unread)
             case .mail: ConnectMailSheet(address: "", host: nil)
             case let .reconnectMail(host, address): ConnectMailSheet(address: address, host: host)
             case .bank: ConnectBankSheet()
@@ -81,7 +84,7 @@ struct ProblemAlert: ViewModifier {
                 guard isMine else { return }
                 (message, store.message) = (store.message, nil)
             }
-            .alert("Something went wrong", isPresented: Binding { message != nil } set: { if $0 == false { message = nil } }) {
+            .alert(message == LibraryStore.nothingNew ? "Nothing to add" : "Something went wrong", isPresented: Binding { message != nil } set: { if $0 == false { message = nil } }) {
                 Button("OK") {}
             } message: {
                 Text(message ?? "")
@@ -91,13 +94,28 @@ struct ProblemAlert: ViewModifier {
 
 private struct DropHint: View {
     var body: some View {
-        Text("Drop a bank file to read it")
+        Text("Drop a bank file or screenshot to read it")
             .font(Theme.Typography.pageTitle)
             .foregroundStyle(Theme.Colors.onCoral)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.Colors.coral.opacity(0.94))
             .ignoresSafeArea()
             .allowsHitTesting(false)
+    }
+}
+
+private struct ReadingNote: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        VStack(spacing: Theme.Spacing.row) {
+            ProgressView()
+            Text("Reading your screenshot…").font(Theme.Typography.lead).foregroundStyle(Theme.Colors.ink)
+            Button("Cancel") { store.stopReadingPictures() }.buttonStyle(.tally)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.Colors.ground.opacity(0.94))
+        .ignoresSafeArea()
     }
 }
 

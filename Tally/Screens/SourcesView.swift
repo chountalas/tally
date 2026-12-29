@@ -6,6 +6,7 @@ import TallyLibrary
 struct SourcesSection: View {
     @Binding var sheet: Sheet?
     @Binding var isPickingFile: Bool
+    @Binding var isPickingPicture: Bool
     @Environment(LibraryStore.self) private var store
 
     var body: some View {
@@ -19,6 +20,7 @@ struct SourcesSection: View {
                 add("Email", detail: "Receipts, trials, price rises and cancellations", icon: "envelope.fill") { sheet = .mail }
                 add("Bank", detail: "Every charge as it lands, read-only", icon: "building.columns.fill") { sheet = .bank }
                 add("Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site", icon: "doc.fill") { isPickingFile = true }
+                add("Screenshot", detail: "Like the Subscriptions page in your iPhone’s Settings", icon: "photo.fill") { isPickingPicture = true }
             } else {
                 Menu {
                     #if os(macOS)
@@ -27,6 +29,7 @@ struct SourcesSection: View {
                     Button("Email", systemImage: "envelope") { sheet = .mail }
                     if sources.contains(where: { $0.kind == .bank }) == false { Button("Bank", systemImage: "building.columns") { sheet = .bank } }
                     Button("Bank file", systemImage: "doc") { isPickingFile = true }
+                    Button("Screenshot", systemImage: "photo") { isPickingPicture = true }
                 } label: {
                     Text("Add another…").fillsRow()
                 }

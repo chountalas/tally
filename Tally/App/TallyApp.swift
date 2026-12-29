@@ -88,6 +88,7 @@ private struct TallyCommands: Commands {
                 Button("Connect Email…") { navigator.sheet = .mail }
                 Button("Connect Bank…") { navigator.sheet = .bank }
                 Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
+                Button("Read Screenshot…") { navigator.isPickingPicture = true }
             }
             .disabled(store.phase != .ready)
         }

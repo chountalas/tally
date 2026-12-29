@@ -1,6 +1,7 @@
 import SwiftUI
 import TallyCore
 import TallyLibrary
+import TallySources
 
 /// Picks subscriptions off a wall of logos, then asks what they cost. Nothing has to be connected for it.
 struct ServicePicker: View {
@@ -22,6 +23,11 @@ struct ServicePicker: View {
         init(typed name: String) {
             (id, self.name) = ("typed-\(name.lowercased())", name)
         }
+
+        init(_ seen: SeenSubscription) {
+            if let service = seen.serviceID.flatMap(ServiceCatalog.standard.service(id:)) { self.init(service) } else { self.init(typed: seen.name) }
+            (amount, cadence, nextDate) = (seen.amount, seen.cadence, seen.nextDay?.date())
+        }
     }
 
     @Environment(LibraryStore.self) private var store
@@ -33,6 +39,18 @@ struct ServicePicker: View {
     @State private var isSaved = false
 
     private let currency = Locale.current.currency?.identifier ?? "USD"
+    private let isFromPicture: Bool
+    /// Pictures it found nothing in.
+    private let unread: Int
+
+    init() { (isFromPicture, unread) = (false, 0) }
+
+    /// Starts from what a screenshot had in it.
+    init(seen: [SeenSubscription], unread: Int) {
+        (isFromPicture, self.unread) = (true, unread)
+        _picks = State(initialValue: seen.map(Pick.init))
+        _isPricing = State(initialValue: true)
+    }
 
     var body: some View {
         SheetFrame(title: title, action: isPricing ? "Add \(picks.count)" : "Next", isReady: picks.isEmpty == false, width: 620, perform: goOn) {
@@ -49,9 +67,13 @@ struct ServicePicker: View {
         #endif
     }
 
-    private var title: String { isPricing ? "What do they cost?" : "What do you pay for?" }
+    private var title: String { isPricing ? isFromPicture ? "Is this right?" : "What do they cost?" : "What do you pay for?" }
 
     private var line: String {
+        if isPricing, isFromPicture {
+            let missed = unread == 0 ? "" : unread == 1 ? " It couldn’t find any in one of the pictures." : " It couldn’t find any in \(unread) of the pictures."
+            return "Tally found \(picks.count == 1 ? "one" : "\(picks.count)") in your screenshot. Fix anything it got wrong.\(missed)"
+        }
         if isPricing { return "Skip what you don’t know. Your email or bank can fill it in later." }
         return picks.isEmpty ? "Tap everything you have." : "\(picks.count) picked."
     }
@@ -80,7 +102,7 @@ struct ServicePicker: View {
     private var listed: Set<String> { store.ownLibrary.currentServices(on: store.today) }
 
     private func isListed(_ choice: Pick) -> Bool {
-        choice.serviceID.map(listed.contains) ?? store.ownLibrary.hasCurrent(named: choice.name, on: store.today)
+        choice.serviceID.map(listed.contains) ?? (store.ownLibrary.current(named: choice.name, on: store.today) != nil)
     }
 
     @ViewBuilder private var wall: some View {

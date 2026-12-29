@@ -260,10 +260,10 @@ public struct Library: Codable, Sendable, Equatable {
         Set(plans.filter { $0.isCurrent(on: today) }.flatMap(\.identities).compactMap(\.service))
     }
 
-    /// Whether what someone calls this is on the list now.
-    public func hasCurrent(named name: String, on today: Day) -> Bool {
+    /// The one on the list now that someone calls this.
+    public func current(named name: String, on today: Day) -> Plan? {
         let named = Identity(typed: name)
-        return plans.contains { $0.isCurrent(on: today) && $0.identities.contains { named.likeness(to: $0) == .same } }
+        return plans.first { $0.isCurrent(on: today) && $0.identities.contains { named.likeness(to: $0) == .same } }
     }
 
     public mutating func update(_ id: UUID, _ change: (inout Plan) -> Void) {
