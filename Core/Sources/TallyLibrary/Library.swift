@@ -174,16 +174,34 @@ public struct Library: Codable, Sendable, Equatable {
                 let shared = evidence.isEmpty ? 0 : (detection.chargeIDs + detection.emailIDs).count(where: evidence.contains)
                 var score = shared * 10
                 if plan.detection?.id == detection.id { score += 5 }
-                if plan.isManual ? Self.isSamePlan(plan, detection) : Self.isSamePlan(plan.detection, detection) { score += 3 }
+                if Self.isSamePlan(plan.detection, detection) { score += 3 }
                 if score > 0 { matches.append(Match(plan: planIndex, detection: index, score: score)) }
             }
         }
+        matches.sort { ($0.score, $1.plan) > ($1.score, $0.plan) }
         var taken: Set<Int> = []
         var updated: Set<Int> = []
-        for match in matches.sorted(by: { ($0.score, $1.plan) > ($1.score, $0.plan) }) where !taken.contains(match.detection) && !updated.contains(match.plan) {
-            plans[match.plan].detection = Self.keepingTrial(result.detections[match.detection], of: plans[match.plan], on: today)
-            taken.insert(match.detection)
-            updated.insert(match.plan)
+        func take(_ detection: Int, for plan: Int) {
+            plans[plan].detection = Self.keepingTrial(result.detections[detection], of: plans[plan], on: today)
+            taken.insert(detection)
+            updated.insert(plan)
+        }
+        // What the person says they have may only have an old history so far. That
+        // comes second: something running now is what they mean.
+        let old = matches.filter { plans[$0.plan].hadBefore(result.detections[$0.detection]) }
+        let isWaiting = plans.indices.map { index in plans[index].decision != .dismissed && (plans[index].isManual || plans[index].hadStopped || old.contains { $0.plan == index }) }
+        for takesOld in [false, true] {
+            for match in takesOld ? old : matches where !taken.contains(match.detection) && !updated.contains(match.plan) {
+                if takesOld || plans[match.plan].hadBefore(result.detections[match.detection]) == false { take(match.detection, for: match.plan) }
+            }
+            let waiting = plans.indices.filter { isWaiting[$0] && updated.contains($0) == false }
+            let found = result.detections.indices.filter { taken.contains($0) == false && (result.detections[$0].status == .ended) == takesOld }
+            let (named, others) = (waiting.map { Contender(plans[$0], on: today) }, found.map { Contender(result.detections[$0]) })
+            for (mine, other) in Contender.pairs(named, with: others) {
+                // Their price goes with the monthly they saw next to it.
+                if named[mine].agrees(with: others[other]) == false { plans[waiting[mine]].edits.cadence = plans[waiting[mine]].cadence }
+                take(found[other], for: waiting[mine])
+            }
         }
         // What nobody touched goes when its evidence does.
         plans = plans.enumerated().filter { updated.contains($0.offset) || $0.element.isTouched }.map(\.element)
@@ -210,20 +228,31 @@ public struct Library: Codable, Sendable, Equatable {
         return last - first <= 4 || abs(old.cadence.upcoming(after: first, onOrAfter: last.adding(days: -4), anchor: old.billingDay) - last) <= 4
     }
 
-    /// A plan typed in by hand that the bank or mail now confirms.
-    private static func isSamePlan(_ plan: Plan, _ detection: Detection) -> Bool {
-        guard plan.currency == detection.currency else { return false }
-        let service = ServiceCatalog.standard.service(named: plan.name)?.id
-        guard service.map({ $0 == detection.serviceID }) ?? (Descriptor(plan.name).key == Descriptor(detection.name).key) else { return false }
-        guard let amount = plan.amount, detection.isPriceKnown else { return true }
-        let (mine, theirs) = (NSDecimalNumber(decimal: amount).doubleValue, NSDecimalNumber(decimal: detection.amount).doubleValue)
-        return abs(mine - theirs) <= max(1, mine * 0.15)
-    }
-
     // MARK: Decisions
 
     public mutating func add(_ plan: Plan) {
         plans.append(plan)
+    }
+
+    /// Adds what the person picked by name. When Tally is asking about it, was told no, or
+    /// thinks it has ended, that one comes back: a second copy would count twice.
+    public mutating func add(picked new: [Plan], today: Day = .today()) {
+        let (named, others) = (new.map { Contender($0, on: today) }, plans.map { Contender($0, on: today) })
+        let same = Contender.pairs(named, with: others)
+        for (index, pick) in new.enumerated() {
+            guard let old = same[index] else { add(pick); continue }
+            var plan = plans[old]
+            (plan.decision, plan.saidOn, plan.edits.endedOn, plan.edits.cancelledOn) = (.kept, today, nil, nil)
+            // Their own name for it, or they would look for it in vain.
+            if named[index].likeness(to: others[old]) != .same { plan.edits.name = pick.name }
+            if let amount = pick.edits.amount {
+                (plan.edits.amount, plan.edits.amountSetOn, plan.edits.currency) = (amount, today, pick.edits.currency)
+                if named[index].agrees(with: others[old]) != true { plan.edits.cadence = pick.cadence }
+            }
+            if let cadence = pick.edits.cadence { plan.edits.cadence = cadence }
+            if let day = pick.edits.nextDay { plan.edits.nextDay = day }
+            plans[old] = plan
+        }
     }
 
     public mutating func update(_ id: UUID, _ change: (inout Plan) -> Void) {
@@ -241,15 +270,16 @@ public struct Library: Codable, Sendable, Equatable {
     /// Takes back `remove`. New charges may have come in since, so only what
     /// the person had said is put back. Does nothing if it's back already, so
     /// undoing twice can't lose an edit made in between.
-    public mutating func restore(_ plan: Plan) {
+    public mutating func restore(_ plan: Plan, today: Day = .today()) {
+        let untouched = plans.indices.filter { plans[$0].isTouched == false && plans[$0].isManual == false }
         if let index = plans.firstIndex(where: { $0.id == plan.id }) {
             guard plans[index].decision == .dismissed else { return }
             (plans[index].decision, plans[index].edits) = (plan.decision, plan.edits)
-        } else if let found = plans.firstIndex(where: { $0.isTouched == false && $0.detection.map { Self.isSamePlan(plan, $0) } == true }) {
+        } else if let index = Contender.pairs([Contender(plan, on: today)], with: untouched.map { Contender(plans[$0], on: today) })[0] {
             // Typed in, and the bank or mail has turned up the same one since.
             var plan = plan
-            plan.detection = plans[found].detection
-            plans[found] = plan
+            plan.detection = plans[untouched[index]].detection
+            plans[untouched[index]] = plan
         } else {
             plans.append(plan)
         }

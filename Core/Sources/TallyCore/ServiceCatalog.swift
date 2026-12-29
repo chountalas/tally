@@ -40,6 +40,8 @@ public struct ServiceCatalog: Sendable {
     }
     private let byID: [String: Service]
     private let byName: [String: Service]
+    /// Every way to write a service's own names, without spaces or punctuation.
+    private let byWholeName: [String: Service]
     private let byDomain: [String: Service]
     /// Names too short to search for inside other text, like `X`.
     private let exact: [String: Service]
@@ -79,6 +81,10 @@ public struct ServiceCatalog: Sendable {
         self.services = services
         byID = Dictionary(services.map { ($0.id, $0) }) { first, _ in first }
         byName = Dictionary(services.filter { $0.isGeneric == false }.map { (Descriptor.squash($0.name.uppercased()), $0) }) { first, _ in first }
+        let companies = services.filter { $0.isGeneric == false && $0.kind != .spending }
+        byWholeName = Dictionary(
+            companies.map { (Self.plain($0.name), $0) } + companies.flatMap { service in service.patterns.map { (Self.plain($0), service) } }.filter { Self.owners.contains($0.0) == false }
+        ) { first, _ in first }
         byDomain = Dictionary(services.flatMap { service in service.domains.map { ($0, service) } }) { first, _ in first }
         var index: [Substring: [(pattern: String, service: Service)]] = [:]
         var exact: [String: Service] = [:]
@@ -116,6 +122,9 @@ public struct ServiceCatalog: Sendable {
     public func service(typed name: String) -> Service? {
         service(named: name) ?? byName[Descriptor.squash(name.uppercased())]
     }
+
+    /// The one that goes by exactly this name: "HBO", "nyt", "Harrys". Never a kind of business.
+    public func service(exactly name: String) -> Service? { byWholeName[Self.plain(name)] }
 
     public func service(domain: String) -> Service? {
         var labels = domain.lowercased().split(separator: ".")
@@ -167,6 +176,15 @@ public struct ServiceCatalog: Sendable {
     private static let kinds: [String: ServiceKind] = [
         "sub": .subscription, "mixed": .mixed, "usage": .usage, "bill": .bill, "spend": .spending
     ]
+
+    /// On statements for one product here, but the company sells more under that name.
+    private static let owners: Set<String> = [
+        "37SIGNALS", "ATLASSIAN", "AUTOMATTIC", "CONDENAST", "DOWJONES", "ELECTRONICARTS", "IWG", "LUMEN", "MACPAW", "MATCHGROUP", "METAPLATFORMS", "VOXMEDIA"
+    ]
+
+    private static func plain(_ name: String) -> String {
+        name.uppercased().replacing("+", with: "PLUS").filter { $0.isLetter || $0.isNumber }
+    }
 
     static func identifier(for name: String) -> String {
         name.lowercased().replacing("+", with: "-plus").split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")

@@ -43,6 +43,10 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     /// The `Skipped.id` it was put in the list from. A new name must not make
     /// Tally offer it again.
     var keptFrom: String?
+    /// The service itself, when the person picked it or typed one of its names. It stays when they call it something else.
+    var service: String?
+    /// The day the person said they have it.
+    var saidOn: Day?
 
     init(detection: Detection, added: Day) {
         id = UUID()
@@ -52,8 +56,9 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         self.added = added
     }
 
-    /// Something the person adds by hand.
-    public init(name: String, amount: Decimal, currency: String, cadence: Cadence, nextDay: Day, category: String, isBill: Bool = false, added: Day) {
+    /// Something the person adds by hand. What they don't know stays open, for a charge
+    /// or an email to fill in later. A currency says nothing without a price.
+    public init(name: String, amount: Decimal?, currency: String, cadence: Cadence?, nextDay: Day?, category: String? = nil, isBill: Bool? = nil, added: Day) {
         id = UUID()
         detection = nil
         edits = Edits()
@@ -61,27 +66,39 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         self.added = added
         edits.name = name
         edits.amount = amount
-        edits.amountSetOn = added
-        edits.currency = currency
+        edits.amountSetOn = amount == nil ? nil : added
+        edits.currency = amount == nil ? nil : currency
         edits.cadence = cadence
         edits.nextDay = nextDay
         edits.category = category
         edits.isBill = isBill
+        service = ServiceCatalog.standard.service(exactly: name)?.id
+        saidOn = added
     }
 
     // MARK: What to show
 
     public var name: String { edits.name ?? detection?.name ?? "Untitled" }
-    public var category: String { edits.category ?? detection?.category ?? "Other" }
-    public var currency: String { edits.currency ?? detection?.currency ?? "USD" }
+    public var category: String { edits.category ?? detection?.category ?? known?.category ?? "Other" }
+    public var currency: String { edits.currency ?? detection?.currency ?? Locale.current.currency?.identifier ?? "USD" }
     public var cadence: Cadence { edits.cadence ?? detection?.cadence ?? .monthly }
-    public var isBill: Bool { edits.isBill ?? (detection?.verdict == .bill) }
+    public var isBill: Bool { edits.isBill ?? detection.map { $0.verdict == .bill } ?? (known?.kind == .bill) }
     public var serviceID: String? { detection?.serviceID }
     /// Whose logo and colour to show: the service on the statement, or the one a person's own name for it means.
-    public var brandID: String? { serviceID ?? edits.name.flatMap { ServiceCatalog.standard.service(typed: $0)?.id } }
+    public var brandID: String? { serviceID ?? service ?? edits.name.flatMap { ServiceCatalog.standard.service(typed: $0)?.id } }
+    /// What the catalog says about one nothing was found for yet.
+    private var known: Service? {
+        let known = service.flatMap { ServiceCatalog.standard.service(id: $0) } ?? ServiceCatalog.standard.service(typed: name)
+        return known?.kind == .spending ? nil : known
+    }
+    /// Who it is with: what the statement says, and what the person calls it.
+    var identities: [Identity] {
+        guard let detection else { return [Identity(typed: name, service: service)] }
+        return [Identity(detection)] + (edits.name.map { [Identity(typed: $0, service: service)] } ?? [])
+    }
     /// One typed in by hand gets the link its name is known by.
     public var manageURL: URL? {
-        guard let detection else { return ServiceCatalog.standard.service(typed: name)?.manageURL }
+        guard let detection else { return known?.manageURL }
         return detection.manageURL
     }
     public var isManual: Bool { detection == nil }
@@ -103,7 +120,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
 
     public func status(on today: Day) -> Detection.Status {
         if let ended = edits.endedOn { return ended < today ? .ended : .ending }
-        guard let detection else { return .active }
+        guard let detection, hadStopped == false else { return .active }
         // A saved trial or last day passes even when nothing new comes in.
         if edits.isStillRunning, [.ending, .ended].contains(detection.status) { return .active }
         let ends = detection.status == .trial ? trialEnd(on: today) : detection.nextDay
@@ -114,6 +131,23 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         case .active, .ended: detection.status
         }
     }
+
+    /// It was over before the person said they have it. They must pay in a way Tally
+    /// hasn't seen, so when it charges next is unknown too.
+    var hadStopped: Bool { detection.map(hadBefore) ?? false }
+
+    func hadBefore(_ detection: Detection) -> Bool {
+        guard let saidOn else { return false }
+        let last = switch detection.status {
+        case .active, .trial: nil as Day?
+        case .ending: detection.nextDay
+        case .ended: detection.endedOn ?? detection.cadence.next(after: detection.lastDay, anchor: detection.billingDay)
+        }
+        return last.map { $0 < saidOn } ?? false
+    }
+
+    /// The last charge or notice that still says something about the next one.
+    private var lastKnownDay: Day? { hadStopped ? nil : detection?.nextDay ?? detection?.lastDay }
 
     /// The person may know of an extension. A date they gave long ago was about
     /// something else.
@@ -129,7 +163,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         case .trial: return trialEnd(on: today)
         case .active: break
         }
-        guard let base = edits.nextDay ?? detection?.nextDay ?? detection?.lastDay else { return nil }
+        guard let base = edits.nextDay ?? lastKnownDay else { return nil }
         // Keeps the date right between updates and for plans added by hand.
         return base >= today ? base : cadence.upcoming(after: base, onOrAfter: today, anchor: billingDay)
     }
@@ -137,7 +171,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
     /// The day of the month it bills on. What is due on the 31st shows as the
     /// 28th in February, so a month's last day defers to the charge before it.
     var billingDay: Int? {
-        guard cadence.months != nil, let base = edits.nextDay ?? detection?.nextDay ?? detection?.lastDay else { return nil }
+        guard cadence.months != nil, let base = edits.nextDay ?? lastKnownDay else { return nil }
         let day = base.components.day
         guard edits.nextDay == nil, let detection, base.adding(days: 1).components.day == 1 else { return day }
         return max(day, detection.billingDay ?? detection.lastDay.components.day)
@@ -173,6 +207,11 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         case .dismissed: false
         case .automatic: detection.map { $0.verdict != .unsure } ?? true
         }
+    }
+
+    /// In the list and not over, so adding it again would be a second copy.
+    public func isCurrent(on today: Day) -> Bool {
+        isListed && status(on: today) != .ended
     }
 
     /// Will take money again, so it belongs in the running total.

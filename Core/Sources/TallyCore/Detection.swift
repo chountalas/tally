@@ -57,6 +57,8 @@ public struct Detection: Sendable, Identifiable, Equatable, Codable {
     public var lastDay: Day
     /// Next charge, or the last day of access when the plan is ending.
     public var nextDay: Day?
+    /// The day it was over, when an email says so.
+    public var endedOn: Day?
     public var priceChange: PriceChange?
     public var chargeIDs: [String]
     public var emailIDs: [String]

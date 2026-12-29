@@ -150,14 +150,15 @@ Readwise | sub | READWISE | readwise.io | 5-13 | readwise.io/account
 Matter | sub | GETMATTER, MATTER READER | getmatter.com | 5-8 |
 Typeform | sub | TYPEFORM | typeform.com | 25-99 | admin.typeform.com
 DocuSign | sub | DOCUSIGN | docusign.com, docusign.net | 10-65 | account.docusign.com
-Dropbox Sign | sub | HELLOSIGN | hellosign.com | 15-25 | app.hellosign.com
+Dropbox Sign | sub | HELLOSIGN, DROPBOX SIGN | hellosign.com | 15-25 | app.hellosign.com
 Parallels | sub | PARALLELS | parallels.com | 8-13 | my.parallels.com
 CleanShot | sub | CLEANSHOT | cleanshot.com | 8-10 | cleanshot.com
 Ahrefs | sub | AHREFS | ahrefs.com | 29-450 | app.ahrefs.com
 Semrush | sub | SEMRUSH | semrush.com | 119-500 | www.semrush.com/accounts/subscription-info
 # Cloud & hosting
 Convex | sub | CONVEX, CONVEX DEV | convex.dev | 0.5-100 | dashboard.convex.dev
-Twilio | usage | TWILIO, SENDGRID | twilio.com, sendgrid.com | | console.twilio.com
+Twilio | usage | TWILIO | twilio.com | | console.twilio.com
+SendGrid | usage | SENDGRID, TWILIO SENDGRID | sendgrid.com | | app.sendgrid.com
 Resend | sub | RESEND, RESEND COM | resend.com | 20-90 | resend.com/settings/billing
 PlanetScale | sub | PLANETSCALE | planetscale.com | 5-60 | app.planetscale.com
 iCloud+ | sub | ICLOUD, ICLOUD+ | | 0.99-60 | support.apple.com/en-us/118429
@@ -200,10 +201,12 @@ Surfshark | sub | SURFSHARK | surfshark.com | 2-16 | my.surfshark.com
 Mullvad | sub | MULLVAD | mullvad.net | 5-6 | mullvad.net/account
 Proton | sub | PROTON, PROTON AG, PROTONMAIL, PROTON MAIL | proton.me, protonmail.com | 4-35 | account.proton.me
 Fastmail | sub | FASTMAIL | fastmail.com, messagingengine.com | 3-14 | app.fastmail.com/settings
-HEY | sub | HEY COM, 37SIGNALS, BASECAMP | hey.com, basecamp.com | 8-20 | app.hey.com
+HEY | sub | HEY COM, 37SIGNALS | hey.com | 8-20 | app.hey.com
+Basecamp | sub | BASECAMP, 37SIGNALS BASECAMP | basecamp.com | 15-349 | launchpad.37signals.com
 DeleteMe | sub | DELETEME, ABINE, JOINDELETEME | joindeleteme.com | 9-15 | joindeleteme.com
 Aura | sub | AURA COM, AURA SUB | aura.com | 10-40 | my.aura.com
-LifeLock | sub | LIFELOCK, NORTON LIFELOCK, NORTON, NORTONLIFELOCK | norton.com, lifelock.com | 3-35 | my.norton.com
+LifeLock | sub | LIFELOCK, NORTON LIFELOCK, NORTONLIFELOCK | lifelock.com | 3-35 | my.norton.com
+Norton | sub | NORTON, NORTON 360 | norton.com | 3-35 | my.norton.com
 McAfee | sub | MCAFEE | mcafee.com | 3-15 | home.mcafee.com
 Malwarebytes | sub | MALWAREBYTES | malwarebytes.com | 3-10 | my.malwarebytes.com
 SimpliSafe | sub | SIMPLISAFE | simplisafe.com | 10-50 | webapp.simplisafe.com
@@ -349,7 +352,8 @@ Goodfood | sub | GOODFOOD, MAKEGOODFOOD | makegoodfood.ca | 40-400 | www.makegoo
 Chefs Plate | sub | CHEFS PLATE, CHEFSPLATE | chefsplate.com | 40-300 | www.chefsplate.com
 Trade Coffee | sub | TRADE COFFEE, DRINKTRADE | drinktrade.com | 15-50 | www.drinktrade.com
 Purity Coffee | sub | PURITY COFFEE | puritycoffee.com | 20-70 | puritycoffee.com
-Winc | sub | WINC COM, FIRSTLEAF | winc.com, firstleaf.com | 40-100 | www.firstleaf.com
+Winc | sub | WINC COM | winc.com | 40-100 | www.winc.com
+Firstleaf | sub | FIRSTLEAF | firstleaf.com | 40-100 | www.firstleaf.com
 # Shopping
 Dollar Shave Club | sub | DOLLAR SHAVE, DOLLARSHAVECLUB | dollarshaveclub.com | 5-30 | www.dollarshaveclub.com
 Harry's | sub | HARRYS COM, HARRY S INC | harrys.com | 5-30 | www.harrys.com
@@ -377,7 +381,8 @@ SimpleFIN | sub | SIMPLEFIN | simplefin.org | 1-2 | beta-bridge.simplefin.org
 TurboTax | spend | TURBOTAX, INTUIT TURBOTAX | turbotax.intuit.com | |
 # Work
 ZipRecruiter | sub | ZIPRECRUITER | ziprecruiter.com | 16-400 | www.ziprecruiter.com
-Regus | sub | REGUS, WEWORK, IWG | regus.com, wework.com | 29-900 | www.regus.com
+Regus | sub | REGUS, IWG | regus.com | 29-900 | www.regus.com
+WeWork | sub | WEWORK | wework.com | 29-900 | www.wework.com
 AAA | sub | AAA MEMBERSHIP, AAA MEMBER, CAA MEMBERSHIP, AAA MWG, AAA NCNU | aaa.com | 4-15 |
 # Phone & internet
 Quantum Fiber | bill | QUANTUM FIBER, QUANTUMFIBER, CENTURYLINK, LUMEN | quantumfiber.com, centurylink.com | 30-165 | www.quantumfiber.com

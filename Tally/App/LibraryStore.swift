@@ -178,7 +178,7 @@ final class LibraryStore {
 
     private func putBack(_ plan: Plan) {
         if removed?.id == plan.id { removed = nil }
-        change { $0.restore(plan) }
+        change { [today] in $0.restore(plan, today: today) }
     }
 
     func forgetRemoved() {
