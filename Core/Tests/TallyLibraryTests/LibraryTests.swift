@@ -130,6 +130,50 @@ struct LibraryTests {
         #expect(library.plans.first?.isManual == false)
     }
 
+    /// Nobody said it was monthly or in dollars, so a yearly charge must not show as twelve of them.
+    @Test func whatWasLeftOpenComesFromTheCharge() throws {
+        var (library, source) = library([])
+        let device = Locale.current.currency?.identifier ?? "USD"
+        library.add(picked: Plan(name: "Amazon Prime", amount: nil, currency: device, cadence: nil, nextDay: nil, category: "Shopping", added: today), today: today)
+        #expect(library.plans.first?.currency == device)
+        let line = Charge(id: "prime", day: Day(2026, 3, 2), amount: 139, currency: device == "EUR" ? "USD" : "EUR", descriptor: "AMAZON PRIME*2K8XY1AB3", account: "card")
+        library.record(charges: [line], from: source, today: today)
+        let plan = try #require(library.plans.first)
+        #expect(library.plans.count == 1)
+        #expect(plan.amount == 139)
+        #expect(plan.cadence == .annual)
+        #expect(plan.currency == line.currency)
+    }
+
+    /// A second copy would count twice.
+    @Test func pickingWhatIsHereAlreadyBringsItBack() throws {
+        func pick(_ name: String, in library: inout Library, amount: Decimal? = nil) {
+            library.add(picked: Plan(name: name, amount: amount, currency: "USD", cadence: amount == nil ? nil : .monthly, nextDay: nil, category: "Other", added: today), today: today)
+        }
+        var (ended, _) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+        ended.update(try #require(ended.plans.first).id) { $0.end(on: Day(2026, 6, 10)) }
+        #expect(ended.plans.first?.isCurrent(on: today) == false)
+        pick("Netflix", in: &ended)
+        #expect(ended.plans.count == 1)
+        #expect(ended.plans.first?.isRunning(on: today) == true)
+
+        var (refused, _) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+        refused.remove(try #require(refused.plans.first).id)
+        pick("netflix", in: &refused, amount: 20)
+        #expect(refused.plans.count == 1)
+        #expect(refused.plans.first?.isRunning(on: today) == true)
+        #expect(refused.plans.first?.amount == 20)
+
+        var (asked, _) = library(monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH"))
+        let question = try #require(asked.questions(on: today).first)
+        pick(question.name.lowercased(), in: &asked)
+        #expect(asked.plans.map(\.id) == [question.id])
+        #expect(asked.questions(on: today).isEmpty)
+        // A name of its own is another one.
+        pick("Sam's Netflix", in: &asked)
+        #expect(asked.plans.count == 2)
+    }
+
     @Test(arguments: [("17.99", "19.99"), ("19.43", "21.59")])
     func aTypedPriceStaysUntilTheNewOneIsCharged(old: String, new: String) throws {
         var (library, source) = library(monthly(4, ending: Day(2026, 6, 3), old, "NETFLIX.COM"))

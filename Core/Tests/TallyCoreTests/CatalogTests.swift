@@ -34,6 +34,19 @@ struct CatalogTests {
         #expect(ServiceCatalog.standard.service(named: "Ring") == nil)
     }
 
+    /// Pressing Return in the picker takes the first one if it has exactly that name.
+    @Test(arguments: [("dropbox", "Dropbox"), ("GitHub", "GitHub"), ("Box", "Box"), ("disney plus", "Disney+")])
+    func searchingPutsTheExactNameFirst(text: String, name: String) {
+        #expect(ServiceCatalog.standard.search(text).first?.name == name)
+        #expect(ServiceCatalog.standard.search(text).first?.id == ServiceCatalog.identifier(for: text))
+    }
+
+    @Test func everyServiceIsKnownByItsOwnName() {
+        let catalog = ServiceCatalog.standard
+        let mistaken = catalog.services.filter { $0.isGeneric == false && $0.kind != .spending && catalog.service(typed: $0.name)?.id != $0.id }
+        #expect(mistaken.map(\.name) == [])
+    }
+
     @Test(arguments: ["AMAZON MKTPL*2K8XY1AB3", "UBER *TRIP HELP.UBER.COM", "APPLE STORE #R123", "SHELL OIL 57444212"])
     func everydaySpendingIsNotASubscription(line: String) {
         #expect(ServiceCatalog.standard.service(matching: Descriptor(line))?.kind != .subscription)

@@ -117,6 +117,13 @@ public struct ServiceCatalog: Sendable {
         service(named: name) ?? byName[Descriptor.squash(name.uppercased())]
     }
 
+    /// What someone typing this may be looking for. One with exactly that name comes first.
+    public func search(_ text: String) -> [Service] {
+        let id = Self.identifier(for: text)
+        let found = services.filter { $0.isGeneric == false && $0.kind != .spending && ($0.id == id || $0.name.localizedStandardContains(text)) }
+        return found.filter { $0.id == id } + found.filter { $0.id != id }
+    }
+
     public func service(domain: String) -> Service? {
         var labels = domain.lowercased().split(separator: ".")
         while labels.count >= 2 {
@@ -168,7 +175,8 @@ public struct ServiceCatalog: Sendable {
         "sub": .subscription, "mixed": .mixed, "usage": .usage, "bill": .bill, "spend": .spending
     ]
 
-    static func identifier(for name: String) -> String {
+    /// The same for "Disney+", "disney plus" and "Disney Plus". A service's `id` is that of its name.
+    public static func identifier(for name: String) -> String {
         name.lowercased().replacing("+", with: "-plus").split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
     }
 }

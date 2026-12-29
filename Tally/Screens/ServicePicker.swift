@@ -12,7 +12,8 @@ struct ServicePicker: View {
         let usualPrice: ClosedRange<Double>?
         var isBill = false
         var amount: Decimal?
-        var cadence = Cadence.monthly
+        /// What the person chose. Next to a price, the monthly it starts on counts too.
+        var cadence: Cadence?
         /// Unknown until the person says. A made-up day would bring made-up reminders.
         var nextDate: Date?
 
@@ -22,7 +23,7 @@ struct ServicePicker: View {
         }
 
         init(typed name: String) {
-            (id, self.name, category, usualPrice) = ("typed-\(name.lowercased())", name, "Other", nil)
+            (id, self.name, category, usualPrice) = ("typed-\(ServiceCatalog.identifier(for: name))", name, "Other", nil)
         }
     }
 
@@ -63,10 +64,9 @@ struct ServicePicker: View {
         if isPricing { save() } else { isPricing = true }
     }
 
-    /// Return in the search field picks what it found.
+    /// Return picks what has exactly this name. When it could mean something else, a tap decides.
     private func pickFound() {
-        guard typed.isEmpty == false else { return }
-        let choice = found.first.map(Pick.init) ?? Pick(typed: typed)
+        guard typed.isEmpty == false, let choice = known.map(Pick.init) ?? (found.isEmpty ? Pick(typed: typed) : nil), isListed(choice) == false else { return }
         if picks.contains(where: { $0.id == choice.id }) == false { picks.append(choice) }
         search = ""
     }
@@ -75,35 +75,39 @@ struct ServicePicker: View {
 
     private var typed: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// Not what is in the list already.
-    private var offered: [Service] {
-        let listed = Set(store.isSample ? [] : store.library.plans.filter(\.isListed).compactMap(\.brandID))
-        return ServiceCatalog.standard.services.filter { $0.isGeneric == false && listed.contains($0.id) == false }
-    }
+    private var found: [Service] { ServiceCatalog.standard.search(typed) }
 
-    private var found: [Service] { offered.filter { $0.kind != .spending && $0.name.localizedStandardContains(typed) } }
+    /// The one with exactly the name that was typed.
+    private var known: Service? { found.first.flatMap { $0.id == ServiceCatalog.identifier(for: typed) ? $0 : nil } }
+
+    private var listed: Set<String> { Set(store.ownLibrary.plans.filter { $0.isCurrent(on: store.today) }.flatMap(\.identifiers)) }
+
+    private func isListed(_ choice: Pick) -> Bool { listed.contains(ServiceCatalog.identifier(for: choice.name)) }
 
     @ViewBuilder private var wall: some View {
         if typed.isEmpty {
-            let offered = offered.filter { $0.kind == .subscription }
+            let listed = listed
+            // Not what is in the list already.
+            let offered = ServiceCatalog.standard.services.filter { $0.kind == .subscription && $0.isGeneric == false && listed.contains($0.id) == false }
             let popular = Self.popular.compactMap { name in offered.first { $0.name == name } }
-            tiles("Popular", popular.map(Pick.init) + picks.filter { $0.serviceID == nil })
+            tiles("Popular", popular.map(Pick.init) + picks.filter { pick in offered.contains { $0.id == pick.id } == false })
             let rest = Dictionary(grouping: offered.filter { Self.popular.contains($0.name) == false }, by: \.category)
             ForEach(ServiceCatalog.standard.categories.filter { rest[$0] != nil }, id: \.self) { category in
                 tiles(category, (rest[category] ?? []).map(Pick.init))
             }
         } else {
-            let found = found
-            let isKnown = found.contains { $0.name.localizedCaseInsensitiveCompare(typed) == .orderedSame }
-            tiles(nil, found.map(Pick.init) + (isKnown ? [] : [Pick(typed: typed)]))
+            tiles(nil, found.map(Pick.init) + (known == nil ? [Pick(typed: typed)] : []), listed: listed)
         }
     }
 
-    private func tiles(_ title: String?, _ choices: [Pick]) -> some View {
+    private func tiles(_ title: String?, _ choices: [Pick], listed: Set<String> = []) -> some View {
         Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6, alignment: .top)], spacing: 14) {
                 ForEach(choices) { choice in
-                    Tile(name: choice.name, serviceID: choice.serviceID, isPicked: picks.contains { $0.id == choice.id }) { pick(choice) }
+                    Tile(
+                        name: choice.name, serviceID: choice.serviceID, isPicked: picks.contains { $0.id == choice.id },
+                        isListed: listed.contains(ServiceCatalog.identifier(for: choice.name))
+                    ) { pick(choice) }
                 }
             }
             .padding(.vertical, 8)
@@ -135,7 +139,7 @@ struct ServicePicker: View {
                         #if os(iOS)
                             .keyboardType(.decimalPad)
                         #endif
-                        Picker("How often \(pick.name) charges", selection: $pick.cadence) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
+                        Picker("How often \(pick.name) charges", selection: Binding { pick.cadence ?? .monthly } set: { pick.cadence = $0 }) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
                     }
                     Group {
                         #if os(macOS)
@@ -175,7 +179,7 @@ struct ServicePicker: View {
                 DatePicker("Next charge of \(pick.wrappedValue.name)", selection: date, displayedComponents: .date).labelsHidden().fixedSize()
             }
         } else {
-            Button("Add next charge…") { pick.wrappedValue.nextDate = pick.wrappedValue.cadence.next(after: store.today).date() }
+            Button("Add next charge…") { pick.wrappedValue.nextDate = (pick.wrappedValue.cadence ?? .monthly).next(after: store.today).date() }
                 .buttonStyle(.borderless)
                 .foregroundStyle(Theme.Colors.coralText)
                 .accessibilityLabel("Add the next charge of \(pick.wrappedValue.name)")
@@ -194,12 +198,13 @@ struct ServicePicker: View {
         isSaved = true
         store.leaveSample()
         let plans = picks.map { pick in
-            Plan(
-                name: pick.name, amount: pick.amount.flatMap { $0 > 0 ? $0 : nil }, currency: currency, cadence: pick.cadence,
+            let amount = pick.amount.flatMap { $0 > 0 ? $0 : nil }
+            return Plan(
+                name: pick.name, amount: amount, currency: currency, cadence: pick.cadence ?? (amount == nil ? nil : .monthly),
                 nextDay: pick.nextDate.map { Day($0) }, category: pick.category, isBill: pick.isBill, added: store.today
             )
         }
-        store.changeAndFind { library in plans.forEach { library.add($0) } }
+        store.changeAndFind { library in plans.forEach { library.add(picked: $0, today: store.today) } }
         navigator.go(to: .home)
         dismiss()
     }
@@ -216,6 +221,7 @@ private struct Tile: View {
     let name: String
     let serviceID: String?
     let isPicked: Bool
+    let isListed: Bool
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -233,14 +239,19 @@ private struct Tile: View {
                                 .frame(width: 22, height: 22).background(Theme.Colors.coral, in: .circle).padding(2).background(Theme.Colors.row, in: .circle).offset(x: 6, y: 6)
                         }
                     }
-                Text(name).font(.system(.caption, design: .rounded, weight: .semibold)).foregroundStyle(Theme.Colors.ink).multilineTextAlignment(.center).lineLimit(2)
+                VStack(spacing: 1) {
+                    Text(name).font(.system(.caption, design: .rounded, weight: .semibold)).foregroundStyle(Theme.Colors.ink).lineLimit(2)
+                    if isListed { Text("On your list").font(.system(.caption2, design: .rounded)).foregroundStyle(Theme.Colors.inkSoft) }
+                }
+                .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
             .animation(Theme.Animation.whenAllowed(Theme.Animation.quickSmooth, reduceMotion: reduceMotion), value: isPicked)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(name)
+        .disabled(isListed)
+        .accessibilityLabel(isListed ? "\(name), on your list" : name)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 }

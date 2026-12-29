@@ -150,7 +150,7 @@ Readwise | sub | READWISE | readwise.io | 5-13 | readwise.io/account
 Matter | sub | GETMATTER, MATTER READER | getmatter.com | 5-8 |
 Typeform | sub | TYPEFORM | typeform.com | 25-99 | admin.typeform.com
 DocuSign | sub | DOCUSIGN | docusign.com, docusign.net | 10-65 | account.docusign.com
-Dropbox Sign | sub | HELLOSIGN | hellosign.com | 15-25 | app.hellosign.com
+Dropbox Sign | sub | HELLOSIGN, DROPBOX SIGN | hellosign.com | 15-25 | app.hellosign.com
 Parallels | sub | PARALLELS | parallels.com | 8-13 | my.parallels.com
 CleanShot | sub | CLEANSHOT | cleanshot.com | 8-10 | cleanshot.com
 Ahrefs | sub | AHREFS | ahrefs.com | 29-450 | app.ahrefs.com

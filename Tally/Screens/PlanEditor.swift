@@ -205,8 +205,10 @@ struct PlanEditor: View {
                     // Only what was changed counts as a correction. The rest keeps following the bank.
                     if name != plan.name { saved.edits.name = name }
                     if let amount, amount != plan.amount { (saved.edits.amount, saved.edits.amountSetOn) = (amount, store.today) }
-                    if currency != plan.currency { saved.edits.currency = currency }
-                    if cadence != plan.cadence { saved.edits.cadence = cadence }
+                    // A price on one nothing was found for yet goes with what stands beside it.
+                    let isPriced = plan.isManual && amount != nil
+                    if currency != plan.currency || isPriced { saved.edits.currency = currency }
+                    if cadence != plan.cadence || isPriced { saved.edits.cadence = cadence }
                     if day != plan.nextDay(on: store.today), knowsDay {
                         if isEnding { saved.end(on: day) } else { saved.edits.nextDay = day }
                     }

@@ -52,8 +52,9 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         self.added = added
     }
 
-    /// Something the person adds by hand. They may not know the price or the day yet.
-    public init(name: String, amount: Decimal?, currency: String, cadence: Cadence, nextDay: Day?, category: String, isBill: Bool = false, added: Day) {
+    /// Something the person adds by hand. What they don't know stays open, for a charge
+    /// or an email to fill in later. A currency says nothing without a price.
+    public init(name: String, amount: Decimal?, currency: String, cadence: Cadence?, nextDay: Day?, category: String, isBill: Bool = false, added: Day) {
         id = UUID()
         detection = nil
         edits = Edits()
@@ -62,7 +63,7 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         edits.name = name
         edits.amount = amount
         edits.amountSetOn = amount == nil ? nil : added
-        edits.currency = currency
+        edits.currency = amount == nil ? nil : currency
         edits.cadence = cadence
         edits.nextDay = nextDay
         edits.category = category
@@ -73,12 +74,17 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
 
     public var name: String { edits.name ?? detection?.name ?? "Untitled" }
     public var category: String { edits.category ?? detection?.category ?? "Other" }
-    public var currency: String { edits.currency ?? detection?.currency ?? "USD" }
+    public var currency: String { edits.currency ?? detection?.currency ?? Locale.current.currency?.identifier ?? "USD" }
     public var cadence: Cadence { edits.cadence ?? detection?.cadence ?? .monthly }
     public var isBill: Bool { edits.isBill ?? (detection?.verdict == .bill) }
     public var serviceID: String? { detection?.serviceID }
     /// Whose logo and colour to show: the service on the statement, or the one a person's own name for it means.
     public var brandID: String? { serviceID ?? edits.name.flatMap { ServiceCatalog.standard.service(typed: $0)?.id } }
+    /// What it goes by when someone picks a service or types a name.
+    public var identifiers: Set<String> {
+        let brand = brandID.flatMap { ServiceCatalog.standard.service(id: $0) }.flatMap { $0.isGeneric ? nil : $0.id }
+        return Set([ServiceCatalog.identifier(for: name), brand].compactMap(\.self))
+    }
     /// One typed in by hand gets the link its name is known by.
     public var manageURL: URL? {
         guard let detection else { return ServiceCatalog.standard.service(typed: name)?.manageURL }
@@ -173,6 +179,11 @@ public struct Plan: Identifiable, Codable, Sendable, Equatable {
         case .dismissed: false
         case .automatic: detection.map { $0.verdict != .unsure } ?? true
         }
+    }
+
+    /// In the list and not over, so adding it again would be a second copy.
+    public func isCurrent(on today: Day) -> Bool {
+        isListed && status(on: today) != .ended
     }
 
     /// Will take money again, so it belongs in the running total.

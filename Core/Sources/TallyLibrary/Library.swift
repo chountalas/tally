@@ -207,7 +207,7 @@ public struct Library: Codable, Sendable, Equatable {
 
     /// A plan typed in by hand that the bank or mail now confirms.
     private static func isSamePlan(_ plan: Plan, _ detection: Detection) -> Bool {
-        guard plan.currency == detection.currency else { return false }
+        guard plan.amount == nil || plan.currency == detection.currency else { return false }
         let service = ServiceCatalog.standard.service(named: plan.name)?.id
         guard service.map({ $0 == detection.serviceID }) ?? (Descriptor(plan.name).key == Descriptor(detection.name).key) else { return false }
         guard let amount = plan.amount, detection.isPriceKnown else { return true }
@@ -219,6 +219,20 @@ public struct Library: Codable, Sendable, Equatable {
 
     public mutating func add(_ plan: Plan) {
         plans.append(plan)
+    }
+
+    /// Adds what the person picked by name. When Tally is asking about it, was told no, or
+    /// thinks it has ended, that one comes back: a second copy would count twice.
+    public mutating func add(picked new: Plan, today: Day = .today()) {
+        let name = ServiceCatalog.identifier(for: new.name)
+        func rank(_ plan: Plan) -> Int { plan.isCurrent(on: today) ? 0 : plan.isQuestion(on: today) ? 1 : plan.isListed ? 2 : 3 }
+        let same = plans.indices.filter { plans[$0].identifiers.contains(name) }
+        guard let index = same.min(by: { rank(plans[$0]) < rank(plans[$1]) }) else { return add(new) }
+        plans[index].decision = .kept
+        if plans[index].status(on: today) == .ended { plans[index].resume() }
+        if let amount = new.edits.amount { (plans[index].edits.amount, plans[index].edits.amountSetOn, plans[index].edits.currency) = (amount, today, new.edits.currency) }
+        if let cadence = new.edits.cadence { plans[index].edits.cadence = cadence }
+        if let day = new.edits.nextDay { plans[index].edits.nextDay = day }
     }
 
     public mutating func update(_ id: UUID, _ change: (inout Plan) -> Void) {
