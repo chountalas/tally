@@ -39,14 +39,17 @@ struct WelcomeView: View {
             Button { AppleMailFolder.ask() } label: { Text("Find them in Apple Mail").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
             picking.buttonStyle(.tally).padding(.top, -10)
             #else
-            // A phone has no Apple Mail folder to read, so the way without a password comes first.
-            picking.buttonStyle(.tallyMain)
+            // A phone has no Apple Mail folder to read, so another way without a password comes first.
+            if LibraryStore.googleClientID == nil { picking.buttonStyle(.tallyMain) } else {
+                Button { navigator.sheet = .mail } label: { Text("Find them in Gmail").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
+                picking.buttonStyle(.tally).padding(.top, -10)
+            }
             #endif
             PageSection(title: "Other ways") {
                 // Two side by side on a Mac.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 36, alignment: .topLeading)], spacing: 0) {
                     #if os(macOS)
-                    WayRow(title: "Connect another mailbox", detail: "With an app password from your mail provider", icon: "envelope.fill") { navigator.sheet = .mail }
+                    WayRow(title: "Connect another mailbox", detail: LibraryStore.googleClientID == nil ? "With an app password from your mail provider" : "Sign in with Google, or use an app password", icon: "envelope.fill") { navigator.sheet = .mail }
                     #else
                     WayRow.mail { navigator.sheet = .mail }
                     #endif

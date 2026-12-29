@@ -44,7 +44,7 @@ struct ConnectMailSheet: View {
                 } header: {
                     FormTitle("Gmail")
                 } footer: {
-                    Text("Tally gets to read your email and nothing else. Google hasn’t checked Tally yet and says so: press Advanced, then Go to Tally.")
+                    Text("Tally can read your email, but not send, change or delete any. Google hasn’t checked Tally yet and says so: press Advanced, then Go to Tally.")
                         .font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .listRowBackground(Theme.Colors.row)
