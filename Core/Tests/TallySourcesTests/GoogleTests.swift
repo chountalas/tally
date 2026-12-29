@@ -51,7 +51,7 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
 private let clientID = "123-abc.apps.googleusercontent.com"
 private let readOnly = "https://www.googleapis.com/auth/gmail.readonly"
 
-private func email(_ id: String, headers: String = "Authentication-Results: mx.google.com; dmarc=pass header.from=netflix.com\n") -> String {
+private func email(_ id: String, headers: String = "Received: by 10.28.1.2 with SMTP id q5\nAuthentication-Results: mx.google.com; dmarc=pass header.from=netflix.com\n") -> String {
     let text = "\(headers)From: Netflix <info@account.netflix.com>\nSubject: Your Netflix receipt\nMessage-ID: <\(id)@netflix.com>\nContent-Type: text/plain\n\nYour monthly subscription renews automatically.\nTotal $17.99\n"
     return "{\"raw\": \"\(Data(text.utf8).base64URL)\", \"internalDate\": \"\(Int(Day(2026, 5, 17).date().timeIntervalSince1970) * 1000)\"}"
 }
