@@ -19,6 +19,12 @@ private let statements = [
         "January 15, 2026", "Date Description Amount Balance", "12/20 Beginning Balance 900.00",
         "12/28 NETFLIX.COM -15.49 884.51", "01/02 PAYROLL ACME 2,000.00 2,884.51", "01/03 SPOTIFY USA -11.99 2,872.52"
     ]),
+    Printed(name: "a plus for money in and a minus for money out", lines: [
+        "Statement date January 15, 2026", "12/28 NETFLIX.COM -15.49", "01/02 PAYROLL ACME +2,000.00", "01/03 SPOTIFY USA -11.99"
+    ]),
+    Printed(name: "a plus for money in and nothing for money out", lines: [
+        "Statement date January 15, 2026", "12/28 NETFLIX.COM 15.49", "01/02 PAYROLL ACME +2,000.00", "01/03 SPOTIFY USA 11.99"
+    ]),
     Printed(name: "sections without signs", lines: [
         "December 16, 2025 to January 15, 2026", "Deposits and other additions", "01/02/26 PAYROLL ACME 2,000.00", "Total deposits $2,000.00",
         "Withdrawals and other subtractions", "12/28/25 NETFLIX.COM 15.49", "01/03/26 SPOTIFY USA 11.99"
@@ -49,10 +55,15 @@ private let statements = [
 }
 
 @Test func aChargeWithoutADateHappenedOnTheLastOne() throws {
-    let rows = PrintedStatement.rows(in: ["Balance brought forward 100.00", "28 Dec 2025 NETFLIX.COM 15.49 84.51", "SPOTIFY USA 11.99 72.52", "REFUND ACME 5.00 77.52"], today: Day(2026, 6, 1))
+    let rows = PrintedStatement.rows(in: ["Balance brought forward 100.00", "28 Dec 2025 NETFLIX.COM 15.49 84.51", "SPOTIFY USA 11.99 72.52", "REFUND ACME 5.00 77.52", "Total withdrawals 27.48 77.52"], today: Day(2026, 6, 1))
     let charges = try StatementReader.read(rows: rows).charges
     #expect(charges.map(\.day) == Array(repeating: Day(2025, 12, 28), count: 3))
     #expect(charges.map(\.amount) == [Decimal(string: "15.49"), Decimal(string: "11.99"), -5])
+}
+
+@Test func aCurrencyPrintedByTheAmountIsKept() throws {
+    let rows = PrintedStatement.rows(in: ["Statement date January 15, 2026", "12/28 NETFLIX.COM CAD 15.49", "01/03 SPOTIFY USA USD 11.99"], today: Day(2026, 6, 1))
+    #expect(try StatementReader.read(rows: rows).charges.map(\.currency) == ["CAD", "USD"])
 }
 
 /// Columns are separate pieces of text in a real PDF, drawn in any order.

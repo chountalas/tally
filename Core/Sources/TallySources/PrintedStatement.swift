@@ -14,7 +14,7 @@ enum PrintedStatement {
         var heading: Direction?
         var balance: Decimal?
         for line in lines {
-            guard var entry = Entry(line, isDayFirst: isDayFirst, latest: latest) ?? Entry(line, after: entries.last) else {
+            guard var entry = Entry(line, isDayFirst: isDayFirst, latest: latest) ?? Entry(line, after: entries.last, balance: balance) else {
                 heading = Direction.named(by: line, current: heading)
                 if line.localizedCaseInsensitiveContains("balance"), let amount = trailingAmounts(in: line[...]).amounts.last { balance = value(of: amount) }
                 continue
@@ -29,13 +29,18 @@ enum PrintedStatement {
         }
         guard entries.isEmpty == false else { return [] }
 
+        // A plus is the other side of a minus. Without one, it marks money that
+        // came in, next to spending without a sign.
+        if entries.contains(where: { $0.amount < 0 }) == false {
+            for index in entries.indices where entries[index].hasPlus { entries[index].amount.negate() }
+        }
         // Signs say it best. The reader works out which one means spending.
         let isSigned = entries.contains { $0.amount < 0 }
         let isDirected = isSigned == false && entries.contains { $0.direction != nil }
-        return [["Date", "Description"] + (isDirected ? ["Debit", "Credit"] : ["Amount"])] + entries.map { entry in
+        return [["Date", "Description", "Currency"] + (isDirected ? ["Debit", "Credit"] : ["Amount"])] + entries.map { entry in
             let (year, month, day) = entry.day.components
             let amount = "\(entry.sign)\(entry.amount)"
-            return [String(format: "%04d-%02d-%02d", year, month, day), entry.text] + (isDirected == false ? [amount] : entry.direction == .into ? ["", amount] : [amount, ""])
+            return [String(format: "%04d-%02d-%02d", year, month, day), entry.text, entry.currency] + (isDirected == false ? [amount] : entry.direction == .into ? ["", amount] : [amount, ""])
         }
     }
 
@@ -66,11 +71,14 @@ enum PrintedStatement {
     private struct Entry {
         let day: Day
         let text: String
-        let amount: Decimal
+        var amount: Decimal
+        let hasPlus: Bool
         /// What was left in the account after it.
         let balance: Decimal?
         /// "€", when the statement prints one.
         let sign: String
+        /// "CAD", when the statement prints it by the amount.
+        let currency: String
         var direction: Direction?
 
         init?(_ line: String, isDayFirst: Bool, latest: Day) {
@@ -81,12 +89,12 @@ enum PrintedStatement {
             self.init(day: day, words: PrintedStatement.leadingDay(in: rest, isDayFirst: isDayFirst, latest: latest)?.rest ?? rest)
         }
 
-        /// Some banks print the date only once for everything on one day. An amount
-        /// with a balance after it can't be anything else.
-        init?(_ line: String, after last: Entry?) {
-            guard let last, last.balance != nil else { return nil }
+        /// Some banks print the date only once for everything on one day. The balance
+        /// after it has to move by the amount, or the line is a total.
+        init?(_ line: String, after last: Entry?, balance before: Decimal?) {
+            guard let last, last.balance != nil, let before else { return nil }
             self.init(day: last.day, words: line[...])
-            guard balance != nil else { return nil }
+            guard let balance, abs(balance - before) == abs(amount) else { return nil }
         }
 
         private init?(day: Day, words: Substring) {
@@ -99,8 +107,10 @@ enum PrintedStatement {
             self.day = day
             self.text = hasCashBack ? name.replacing(/\s*\d+%$/, with: "") : name
             self.amount = amount
+            hasPlus = written.contains("+")
             balance = amounts.count > 1 && hasCashBack == false ? amounts.last.flatMap(PrintedStatement.value) : nil
             sign = written.first { "€£".contains($0) }.map(String.init) ?? ""
+            currency = ["USD", "CAD"].first(where: written.contains) ?? ""
         }
     }
 
@@ -118,8 +128,7 @@ enum PrintedStatement {
     /// Always has cents, so the digits alone will do.
     private static func value(of text: Substring) -> Decimal? {
         guard let cents = Decimal(string: String(text.filter(\.isNumber))) else { return nil }
-        // A plus marks money that came in, next to spending without a sign.
-        return (text.contains { "-−(+".contains($0) } || text.hasSuffix("CR") ? -cents : cents) / 100
+        return (text.contains { "-−(".contains($0) } || text.hasSuffix("CR") ? -cents : cents) / 100
     }
 
     // MARK: Dates
