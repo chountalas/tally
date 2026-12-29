@@ -59,7 +59,7 @@ public struct GoogleSignIn: Sendable {
 
     /// Tells Google to forget a key. Best effort: the person can do it on Google's site too.
     public static func signOut(key: String, session: URLSession = .privateSession) async {
-        _ = try? await session.data(for: request("https://oauth2.googleapis.com/revoke", ["token": key]))
+        _ = try? await session.data(for: request("https://oauth2.googleapis.com/revoke", ["token": key]), delegate: SameHostOnly())
     }
 
     static func access(clientID: String, key: String, session: URLSession) async throws -> String {
