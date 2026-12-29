@@ -382,7 +382,7 @@ final class LibraryStore {
         let started = Date.now
         var used: String?
         do {
-            guard let secret = try secrets.secret(for: id.uuidString) else { throw MissingSecret() }
+            guard let secret = try secrets.secret(for: id.uuidString) else { throw source.kind == .appleMail ? AppleMail.Failure.noAccess : MissingSecret() }
             used = secret
             switch source.kind {
             case let .mail(host, address):
@@ -403,7 +403,8 @@ final class LibraryStore {
                     Task { @MainActor in self.report(progress, for: id) }
                 }
                 change { $0.file(mail: result.events, from: id) }
-                if let last = result.lastActive, Day(last) < today.adding(days: -3) {
+                guard let last = result.lastActive else { throw SourceNotice(errorDescription: AppleMail.Failure.empty.errorDescription) }
+                if Day(last) < today.adding(days: -3) {
                     throw SourceNotice(errorDescription: "Nothing new in Mail since \(Day(last).label(relativeTo: today)). Open Mail so it can catch up.")
                 }
                 #else

@@ -110,7 +110,9 @@ public struct AppleMail: Sendable {
             case FTS_F where url.pathExtension == "emlx":
                 files.append(File(url: url, modified: Date(timeIntervalSince1970: Double(entry.pointee.fts_statp.pointee.st_mtimespec.tv_sec))))
             // Going on without this account would skip its emails for good, since the next check starts from this one.
-            case FTS_DNR where entry.pointee.fts_level == 0, FTS_ERR where entry.pointee.fts_level == 0: throw Failure.noAccess
+            // Mail may delete a mailbox meanwhile, and that one is only gone.
+            case FTS_DNR, FTS_ERR, FTS_NS:
+                if entry.pointee.fts_level == 0 || entry.pointee.fts_errno != ENOENT { throw Failure.noAccess }
             default: break
             }
         }
@@ -118,8 +120,8 @@ public struct AppleMail: Sendable {
     }
 
     /// Whose checks on senders to believe in an account. Never settled by the emails
-    /// in it, since whoever sends one can write anything there. Only Gmail's servers have
-    /// this folder, and Mail notes the address of the accounts it has a signature for.
+    /// in it, since whoever sends one can write anything there. Gmail's
+    /// mailboxes come in a folder of that name, and Mail notes the address of the accounts it has a signature for.
     /// The rest can still raise questions.
     private static func trustedServer(for account: URL) -> String? {
         for name in ["[Gmail]", "[Google Mail]"] where FileManager.default.fileExists(atPath: account.appending(path: "\(name).mbox").path) {
@@ -128,9 +130,12 @@ public struct AppleMail: Sendable {
         let map = account.deletingLastPathComponent().appending(path: "MailData/Signatures/AccountsMap.plist")
         guard let data = try? Data(contentsOf: map), let accounts = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [String: Any]],
               // "imap://sam%40icloud.com/", sometimes with a server after another @.
-              let link = accounts[account.lastPathComponent]?["AccountURL"] as? String, let start = link.firstRange(of: "://")?.upperBound,
-              let address = link[start...].prefix(while: { "@/".contains($0) == false }).removingPercentEncoding else { return nil }
-        return MailProvider.matching(address)?.trustedServer
+              let link = accounts[account.lastPathComponent]?["AccountURL"] as? String, let start = link.firstRange(of: "://")?.upperBound else { return nil }
+        let parts = link[start...].prefix { $0 != "/" }.split(separator: "@")
+        guard let address = parts.first?.removingPercentEncoding, let provider = MailProvider.matching(address) else { return nil }
+        // An address can be the login of a server that isn't its own.
+        guard parts.count == 1 || parts.last?.split(separator: ":").first.map(String.init) == provider.host else { return nil }
+        return provider.trustedServer
     }
 
     // MARK: Messages
@@ -144,7 +149,7 @@ public struct AppleMail: Sendable {
         guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? file.close() }
         guard let data = try? file.read(upToCount: most), let lineEnd = data.prefix(32).firstIndex(of: UInt8(ascii: "\n")),
-              let size = Int(String(decoding: data[..<lineEnd], as: UTF8.self).trimmingCharacters(in: .whitespaces)), size >= 0 else { return nil }
+              let size = Int(String(decoding: data[..<lineEnd], as: UTF8.self).trimmingCharacters(in: .whitespaces)), (0...Int(Int32.max)).contains(size) else { return nil }
         let start = lineEnd + 1
         let message = Data(data[start...].prefix(size))
         guard withDate, (try? file.seek(toOffset: UInt64(start + size))) != nil, let trailer = try? file.read(upToCount: trailerBytes),

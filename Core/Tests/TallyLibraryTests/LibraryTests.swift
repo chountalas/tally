@@ -91,6 +91,23 @@ struct LibraryTests {
         #expect(library.history(months: 3, today: today).map(\.total) == Array(repeating: Decimal(string: "19.43"), count: 3))
     }
 
+    /// Work mail that is passed on to Gmail is in both, and only Gmail checked who sent it.
+    @Test(arguments: [[true, false], [false, true]])
+    func anEmailInTwoAccountsKeepsItsCheckedSender(copies: [Bool]) {
+        var (library, source) = library([])
+        let mail = copies.map {
+            BillingEvent(
+                id: "receipt", day: Day(2026, 6, 2), kind: .charge, merchant: "Netflix", serviceID: "netflix", amount: Decimal(string: "17.99"), currency: "USD",
+                cadence: .monthly, provesRecurring: true, isSenderVerified: $0, subject: "Receipt"
+            )
+        }
+        library.record(mail: mail, from: source, today: today)
+        #expect(library.plans.map(\.name) == ["Netflix"])
+        // A later check may only come across the copy.
+        library.record(mail: mail.filter { $0.isSenderVerified == false }, from: source, today: today)
+        #expect(library.plans.map(\.name) == ["Netflix"])
+    }
+
     /// These names can be sent to Claude, so none may come from an email.
     @Test func onlyBankNamesAreLookedUp() {
         var (library, source) = library(monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH"))

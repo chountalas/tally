@@ -102,14 +102,13 @@ public struct Library: Codable, Sendable, Equatable {
     public mutating func file(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID) {
         updateSource(id) { source in
             source.charges = Self.merged(source.charges, charges).sorted { ($0.day, $0.id) < ($1.day, $1.id) }
-            source.mail = Self.merged(source.mail, mail).sorted { ($0.day, $0.id) < ($1.day, $1.id) }
+            // The same email can be in two accounts, and only one of them may be able to vouch for its sender.
+            source.mail = Self.merged(source.mail, mail) { $0.isSenderVerified && $1.isSenderVerified == false ? $0 : $1 }.sorted { ($0.day, $0.id) < ($1.day, $1.id) }
         }
     }
 
-    private static func merged<Item: Identifiable>(_ old: [Item], _ new: [Item]) -> [Item] {
-        var byID = Dictionary(old.map { ($0.id, $0) }) { _, last in last }
-        for item in new { byID[item.id] = item }
-        return Array(byID.values)
+    private static func merged<Item: Identifiable>(_ old: [Item], _ new: [Item], choosing: (Item, Item) -> Item = { $1 }) -> [Item] {
+        Array(Dictionary((old + new).map { ($0.id, $0) }, uniquingKeysWith: choosing).values)
     }
 
     /// Every charge once, even when a bank feed and an old export both have it.
