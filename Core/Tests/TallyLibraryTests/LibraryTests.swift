@@ -265,7 +265,11 @@ struct LibraryTests {
         #expect(library.plans.map(\.name) == ["Adobe Stock", "Adobe"])
         // Also one after the other.
         library.add(picked: [pick("Adobe Express", "29.99")], today: today)
-        #expect(library.plans.count == 3)
+        library.add(picked: [pick("SoCalGas home", "45")], today: today)
+        library.add(picked: [pick("SoCalGas cabin", "45")], today: today)
+        #expect(library.plans.count == 5)
+        library.add(picked: [pick("adobe", "31.99")], today: today)
+        #expect(library.plans.count == 5)
     }
 
     @Test(arguments: [("17.99", "19.99"), ("19.43", "21.59")])

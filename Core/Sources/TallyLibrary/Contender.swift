@@ -40,6 +40,8 @@ struct Identity {
         if let company = name.company, let theirs = other.name.company { return company == theirs ? .same : nil }
         return name.words.isEmpty ? .kind : name.isPart(of: other.name) ? .same : nil
     }
+
+    func hasSameName(as other: Identity) -> Bool { service != nil && service == other.service || name.key == other.name.key }
 }
 
 private struct Name {
@@ -138,9 +140,9 @@ struct Contender {
     }
 
     func likeness(to other: Contender) -> Identity.Likeness? {
-        let best = identities.flatMap { mine in other.identities.compactMap { mine.likeness(to: $0) } }.max { $0.rawValue < $1.rawValue }
-        // Someone who types "Adobe Stock" and "Adobe" means two.
-        return isTyped && other.isTyped && best != .same ? nil : best
+        // Someone who types "SoCalGas home" and "SoCalGas cabin" means two.
+        if isTyped, other.isTyped, identities.contains(where: { mine in other.identities.contains(where: mine.hasSameName) }) == false { return nil }
+        return identities.flatMap { mine in other.identities.compactMap { mine.likeness(to: $0) } }.max { $0.rawValue < $1.rawValue }
     }
 
     /// How sure it is that `other` is this one.
