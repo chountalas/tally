@@ -24,7 +24,7 @@ public enum StatementReader {
         public var errorDescription: String? {
             switch self {
             case .notAStatement: "Tally couldn’t find dates and amounts in that file. Export your transactions as CSV and try again."
-            case .noCharges: "Tally couldn’t find any charges in that PDF. Export your transactions as CSV and try that instead."
+            case .noCharges: "Tally couldn’t read the charges in that PDF. Export your transactions as CSV and try that instead."
             case .empty: "That file has no transactions in it."
             case .unreadable: "That file is damaged or password protected. Export your transactions as CSV and try that instead."
             case .tooLarge: "That file is too big. Export a shorter period and try again."
@@ -96,7 +96,7 @@ public enum StatementReader {
 
     /// Banks show spending as negative, many cards as positive. Businesses Tally
     /// knows settle it; otherwise there are always more purchases than deposits.
-    private static func spendingIsNegative(_ rows: [(amount: Decimal, text: String)]) -> Bool {
+    static func spendingIsNegative(_ rows: [(amount: Decimal, text: String)]) -> Bool {
         let known = rows.suffix(600).filter { ServiceCatalog.standard.service(matching: Descriptor($0.text)) != nil }
         for sample in [known, rows] {
             let below = sample.count { $0.amount < 0 }, above = sample.count { $0.amount > 0 }

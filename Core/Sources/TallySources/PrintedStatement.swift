@@ -2,195 +2,351 @@ import Foundation
 import TallyCore
 
 /// Turns the lines of a statement made for reading, such as a PDF, into the table
-/// `StatementReader` knows how to read. A line counts when it opens with a date
-/// and ends with an amount.
-enum PrintedStatement {
-    static func rows(in lines: [String], today: Day = .today()) -> [[String]] {
-        let lines = lines.map { $0.replacing(/\s+/, with: " ").trimmingCharacters(in: ignored) }
-        let isDayFirst = isDayFirst(lines)
-        // Charges often leave out the year. The statement's own dates give it.
-        let latest = lines.flatMap { dates(in: $0, isDayFirst: isDayFirst) }.filter { $0 <= today }.max() ?? today
-        var entries: [Entry] = []
-        var heading: Direction?
-        var balance: Decimal?
-        for line in lines {
-            guard var entry = Entry(line, isDayFirst: isDayFirst, latest: latest) ?? Entry(line, after: entries.last, balance: balance) else {
-                heading = Direction.named(by: line, current: heading)
-                if line.localizedCaseInsensitiveContains("balance"), let amount = trailingAmounts(in: line[...]).amounts.last { balance = value(of: amount) }
+/// `StatementReader` knows how to read. A line counts when it opens with a date, ends
+/// with an amount, and the statement itself says which way the money went: a balance
+/// that moved by it, a sign, or the heading above it. A line that nothing settles is
+/// only counted, so the person hears that something may be missing.
+struct PrintedStatement {
+    private(set) var rows = [["Date", "Description", "Currency", "Debit", "Credit"]]
+    private(set) var unreadable = 0
+    /// Lines that say money went out.
+    private(set) var charges = 0
+
+    /// Longer ones aren't rows, and searching them takes too long.
+    private static let longestLine = 300
+
+    init(lines: [String], today: Day = .today()) {
+        let lines = lines.filter { $0.utf8.count <= Self.longestLine * 4 }.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ").trimmingCharacters(in: Self.ignored) }
+            .filter { $0.isEmpty == false && $0.count <= Self.longestLine }
+        var page = Page(lines, today: today)
+        page.followBalances()
+        let evidence = Evidence(page)
+        for row in page.rows where row.isLeftOut == false {
+            guard let amount = row.amount, let direction = row.proven ?? evidence.direction(of: row, amount) else {
+                // A line without a date may be anything.
+                if row.isDated { unreadable += 1 }
                 continue
             }
-            entry.direction = heading
-            if let next = entry.balance {
-                // The balance going up or down says which way the money went.
-                if let last = balance, abs(next - last) == abs(entry.amount) { entry.direction = next < last ? .out : .into }
-                balance = next
-            }
-            entries.append(entry)
-        }
-        guard entries.isEmpty == false else { return [] }
-
-        // A plus is the other side of a minus. Without one, it marks money that
-        // came in, next to spending without a sign.
-        if entries.contains(where: { $0.amount < 0 }) == false {
-            for index in entries.indices where entries[index].hasPlus { entries[index].amount.negate() }
-        }
-        // Signs say it best. The reader works out which one means spending.
-        let isSigned = entries.contains { $0.amount < 0 }
-        let isDirected = isSigned == false && entries.contains { $0.direction != nil }
-        return [["Date", "Description", "Currency"] + (isDirected ? ["Debit", "Credit"] : ["Amount"])] + entries.map { entry in
-            let (year, month, day) = entry.day.components
-            let amount = "\(entry.sign)\(entry.amount)"
-            return [String(format: "%04d-%02d-%02d", year, month, day), entry.text, entry.currency] + (isDirected == false ? [amount] : entry.direction == .into ? ["", amount] : [amount, ""])
+            guard amount.cents > 0 else { continue }
+            let (year, month, day) = row.day.components
+            let money = "\(amount.sign)\(amount.cents / 100).\(String(format: "%02d", amount.cents % 100))"
+            if direction == .out { charges += 1 }
+            rows.append([String(format: "%04d-%02d-%02d", year, month, day), row.text, amount.currency] + (direction == .out ? [money, ""] : ["", money]))
         }
     }
 
     /// Spaces, and the marks that point to a footnote.
     private static let ignored = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "*†‡⧫♦◊◆"))
+}
+
+private enum Direction { case out, into }
+
+// MARK: Amounts
+
+private struct Figure {
+    enum Mark { case none, minus, plus, credit, debit }
+
+    let cents: Int
+    let mark: Mark
+    /// "€", when the statement prints one.
+    let sign: String
+    /// "CAD", when the statement prints it by the amount.
+    let currency: String
+    /// "1 234,56" can be one amount, or an amount after a name that ends in 1.
+    let isUnclear: Bool
+
+    var balance: Int { mark == .minus || mark == .debit ? -cents : cents }
+
+    private static let codes = ["USD", "CAD", "EUR", "GBP", "AUD", "NZD", "CHF"]
+
+    // Made once, since making one takes far longer than using it.
+    nonisolated(unsafe) private static let ending = /(?:^|\s)([-−+(]?\s?(?:[$€£]|USD|CAD|EUR|GBP|AUD|NZD|CHF)?\s?[-−]?(\d{1,3}(?:[.,]?\d{3})*)([.,])\d{2}\)?[-−]?(?:\s?(?:CR|DR))?)\s*$/
+
+    /// The amounts a line ends with, and what comes before them.
+    static func trailing(in line: Substring) -> (text: Substring, figures: [Figure]) {
+        var text = line
+        var figures: [Figure] = []
+        while figures.count < 4, let match = text.firstMatch(of: ending) {
+            let written = match.1
+            let digits = written.filter(\.isNumber)
+            guard digits.count <= 11, let cents = Int(digits) else { break }
+            text = text[..<match.range.lowerBound]
+            let mark: Mark = written.hasSuffix("CR") ? .credit : written.hasSuffix("DR") ? .debit : written.contains("+") ? .plus : written.contains { "-−(".contains($0) } ? .minus : .none
+            figures.insert(Figure(
+                cents: cents, mark: mark, sign: written.first { "€£".contains($0) }.map(String.init) ?? "", currency: codes.first(where: written.contains) ?? "",
+                isUnclear: match.3 == "," && match.2.count == 3 && written.first?.isNumber == true && text.last?.isNumber == true
+            ), at: 0)
+        }
+        return (text, figures)
+    }
+}
+
+// MARK: Lines
+
+private struct Row {
+    let day: Day
+    /// Some banks print the date only once for everything on one day.
+    let isDated: Bool
+    let text: String
+    var figures: [Figure]
+    let heading: Page.Heading
+    /// What the balances say about it.
+    var proven: Direction?
+    /// The balances don't fit it, so something was misread.
+    var isWrong = false
+    /// The balances fit without it, or there are none to vouch for a line without a date.
+    var isLeftOut = false
+
+    /// The balance comes last.
+    var amount: Figure? { isWrong || figures.count > 1 && proven == nil && hasBalance == false ? nil : figures.dropLast(hasBalance ? 1 : 0).last }
+    var hasBalance = false
+}
+
+private struct Page {
+    enum Heading { case none, unclear, out, into }
+
+    var rows: [Row] = []
+    /// Printed by themselves, such as the one the statement starts with.
+    var balances: Set<Int> = []
+    /// Cards have to print both of these.
+    let isCard: Bool
+
+    // Made once, since making one takes far longer than using it.
+    nonisolated(unsafe) private static let total = /(?i)^(sub)?totals?($|:| (new|fees|interest|deposits|withdrawals|purchases|charges|payments|credits|debits|money|amount|for|of|due|paid|spent)\b)|\b(payment|amount) due\b|\bminimum payment\b/
+    nonisolated(unsafe) private static let range = /([-–—]|to\b|through\b)/
+    nonisolated(unsafe) private static let balance = /(?i)balance|(brought|carried) forward/
+    nonisolated(unsafe) private static let amount = /[$€£]?[\d,]+\.\d{2}\s/
+    nonisolated(unsafe) private static let share = /\s*(\d{1,2})%$/
+    nonisolated(unsafe) private static let numbers = /(\d{1,2})[\/.-](\d{1,2})(?!\d)/
+
+    init(_ lines: [String], today: Day) {
+        let isDayFirst = Self.isDayFirst(lines)
+        // Charges often leave out the year. The statement's own dates give it.
+        let latest = lines.filter { $0.localizedCaseInsensitiveContains("sort code") == false }.flatMap { PrintedDate.days(in: $0, isDayFirst: isDayFirst) }.filter { $0 <= today }.max() ?? today
+        let all = lines.joined(separator: "\n").lowercased()
+        isCard = all.contains("minimum payment") && all.contains(/credit limit|credit line|available credit/)
+        var heading = Heading.none
+        for line in lines {
+            let opening = Self.leadingDay(in: line[...], isDayFirst: isDayFirst, latest: latest)
+            // "Dec 16 - Jan 15" is what the statement covers.
+            if let opening, opening.rest.prefixMatch(of: Self.range) != nil { continue }
+            // The day it was posted often comes second.
+            let words = opening.map { Self.leadingDay(in: $0.rest, isDayFirst: isDayFirst, latest: latest)?.rest ?? $0.rest } ?? line[...]
+            var (text, figures) = Figure.trailing(in: words)
+            var name = text.trimmingCharacters(in: .whitespaces)
+            if name.contains(Self.balance) {
+                balances.formUnion(figures.map(\.balance))
+                figures = []
+            }
+            guard figures.isEmpty == false else {
+                heading = Self.heading(line) ?? heading
+                continue
+            }
+            // A total comes at the end of the lines it adds up.
+            if name.contains(Self.total) {
+                if opening == nil { heading = .none }
+                continue
+            }
+            guard let day = opening?.day ?? rows.last?.day, name.count(where: \.isLetter) >= 2,
+                  // A table of what was left on each day has amounts in the middle too.
+                  name.prefixMatch(of: Self.amount) == nil else { continue }
+            // Apple Card puts "3% $0.33", the cash back, before the amount.
+            if figures.count == 2, let share = name.firstMatch(of: Self.share), let percent = Int(share.1), abs(figures[0].cents * 100 - percent * figures[1].cents) <= 100 {
+                name = String(name[..<share.range.lowerBound])
+                figures.removeFirst()
+            }
+            rows.append(Row(day: day, isDated: opening != nil, text: name, figures: figures, heading: heading))
+        }
+    }
 
     // MARK: Headings
 
-    private enum Direction {
-        case out, into
+    private static let intoWords: Set<String> = ["deposit", "deposits", "additions", "credits"]
+    private static let outWords: Set<String> = ["withdrawal", "withdrawals", "purchase", "purchases", "subtractions", "debits", "charges", "fees", "advances", "checks", "charged"]
+    private static let otherWords: Set<String> = [
+        "payment", "payments", "received", "money", "in", "out", "paid", "and", "other", "your", "account", "card", "electronic", "atm", "debit", "new", "cash", "interest", "standard",
+        "transactions", "transaction", "activity", "detail", "details", "date", "of", "description", "amount", "balance", "posted", "posting", "continued", "adjustments", "service", "this", "period", "the"
+    ]
 
-        /// "Deposits and additions", "Purchases": which way the money under it went.
-        static func named(by line: String, current: Direction?) -> Direction? {
-            let text = line.lowercased()
-            // Longer ones are small print. A total comes at the end of the lines it adds up.
-            guard text.count <= 60, text.hasPrefix("total") == false else { return current }
-            // The top of a table with money going both ways.
-            if text.contains("date"), text.contains("balance") { return nil }
-            let isInto = ["deposit", "additions", "credits", "payments received", "money in", "paid in"].contains(where: text.contains)
-            let isOut = ["withdrawal", "purchase", "subtractions", "debits", "money out", "paid out", "new charges", "fees", "cash advances", "checks paid"].contains(where: text.contains)
-            if isInto, isOut { return nil }
-            return isInto ? .into : isOut ? .out : current
-        }
-    }
-
-    // MARK: Lines
-
-    private struct Entry {
-        let day: Day
-        let text: String
-        var amount: Decimal
-        let hasPlus: Bool
-        /// What was left in the account after it.
-        let balance: Decimal?
-        /// "€", when the statement prints one.
-        let sign: String
-        /// "CAD", when the statement prints it by the amount.
-        let currency: String
-        var direction: Direction?
-
-        init?(_ line: String, isDayFirst: Bool, latest: Day) {
-            guard let (day, rest) = PrintedStatement.leadingDay(in: line[...], isDayFirst: isDayFirst, latest: latest),
-                  // "Dec 16 - Jan 15" is what the statement covers.
-                  rest.prefixMatch(of: /([-–—]|to\b|through\b)/) == nil else { return nil }
-            // The day it was posted often comes second.
-            self.init(day: day, words: PrintedStatement.leadingDay(in: rest, isDayFirst: isDayFirst, latest: latest)?.rest ?? rest)
-        }
-
-        /// Some banks print the date only once for everything on one day. The balance
-        /// after it has to move by the amount, or the line is a total.
-        init?(_ line: String, after last: Entry?, balance before: Decimal?) {
-            guard let last, last.balance != nil, let before else { return nil }
-            self.init(day: last.day, words: line[...])
-            guard let balance, abs(balance - before) == abs(amount) else { return nil }
-        }
-
-        private init?(day: Day, words: Substring) {
-            let (text, amounts) = PrintedStatement.trailingAmounts(in: words)
-            let name = text.trimmingCharacters(in: .whitespaces)
-            guard name.count(where: \.isLetter) >= 2, name.localizedCaseInsensitiveContains("balance") == false else { return nil }
-            // Apple Card puts "3% $0.33", the cash back, before the amount.
-            let hasCashBack = amounts.count == 2 && name.hasSuffix("%")
-            guard let written = hasCashBack ? amounts.last : amounts.first, let amount = PrintedStatement.value(of: written) else { return nil }
-            self.day = day
-            self.text = hasCashBack ? name.replacing(/\s*\d+%$/, with: "") : name
-            self.amount = amount
-            hasPlus = written.contains("+")
-            balance = amounts.count > 1 && hasCashBack == false ? amounts.last.flatMap(PrintedStatement.value) : nil
-            sign = written.first { "€£".contains($0) }.map(String.init) ?? ""
-            currency = ["USD", "CAD"].first(where: written.contains) ?? ""
-        }
-    }
-
-    /// The amounts a line ends with, and what comes before them.
-    private static func trailingAmounts(in line: Substring) -> (text: Substring, amounts: [Substring]) {
-        var text = line
-        var amounts: [Substring] = []
-        while let match = text.firstMatch(of: /(?:^|\s)([-−+(]?\s?(?:[$€£]|USD|CAD)?\s?[-−]?\d{1,3}(?:[.,]?\d{3})*[.,]\d{2}\)?[-−]?(?:\s?(?:CR|DR))?)\s*$/) {
-            amounts.insert(match.1, at: 0)
-            text = text[..<match.range.lowerBound]
-        }
-        return (text, amounts)
-    }
-
-    /// Always has cents, so the digits alone will do.
-    private static func value(of text: Substring) -> Decimal? {
-        guard let cents = Decimal(string: String(text.filter(\.isNumber))) else { return nil }
-        return (text.contains { "-−(".contains($0) } || text.hasSuffix("CR") ? -cents : cents) / 100
+    /// "Deposits and additions", "Purchases": which way the money under it went. A line
+    /// with any other word in it, such as "Security deposit", isn't a heading.
+    private static func heading(_ line: String) -> Heading? {
+        guard line.contains(where: \.isNumber) == false else { return nil }
+        let words = line.lowercased().split { $0.isLetter == false }.map(String.init)
+        guard words.isEmpty == false, words.allSatisfy({ intoWords.contains($0) || outWords.contains($0) || otherWords.contains($0) }) else { return nil }
+        let text = words.joined(separator: " ")
+        let isInto = words.contains(where: intoWords.contains) || text.contains(/\b(payments received|money in|paid in)\b/)
+        let isOut = words.contains(where: outWords.contains) || text.contains(/\b(money out|paid out)\b|\bmoney in out\b/)
+        if isInto != isOut { return isInto ? .into : .out }
+        // The top of a table with money going both ways, or payments made or received.
+        if isInto || words.contains("payments") || words.contains("balance") { return .unclear }
+        return words.contains { ["transactions", "activity"].contains($0) } ? Heading.none : nil
     }
 
     // MARK: Dates
 
-    private static let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
-
-    /// "Dec", "Sept" or "January", but not "Market".
-    private static func month(named name: Substring) -> Int? {
-        months.firstIndex { $0.hasPrefix(name.lowercased()) }.map { $0 + 1 }
-    }
-
-    /// Settled by days above 12, or else by how the person's own country writes it.
+    /// Settled by days above 12, then by which order keeps the lines close together,
+    /// or else by how the person's own country writes it.
     private static func isDayFirst(_ lines: [String]) -> Bool {
         let pairs = lines.compactMap { line -> (Int, Int)? in
-            guard let match = line.prefixMatch(of: /(\d{1,2})[\/.-](\d{1,2})\b/), let one = Int(match.1), let two = Int(match.2), max(one, two) <= 31, min(one, two) <= 12 else { return nil }
-            return trailingAmounts(in: line[...]).amounts.isEmpty ? nil : (one, two)
+            guard let match = line.prefixMatch(of: numbers), let one = Int(match.1), let two = Int(match.2), max(one, two) <= 31, (1...12).contains(min(one, two)) else { return nil }
+            return Figure.trailing(in: line[match.range.upperBound...]).figures.isEmpty ? nil : (one, two)
         }
         let first = pairs.count { $0.0 > 12 }, second = pairs.count { $0.1 > 12 }
-        return first == second ? DateFormatter.dateFormat(fromTemplate: "dM", options: 0, locale: .current)?.first == "d" : first > second
-    }
-
-    private static func day(_ year: Int, _ month: Int, _ day: Int) -> Day? {
-        guard (1990...2100).contains(year), (1...12).contains(month), day >= 1, day <= Day.length(ofMonth: month, year: year) else { return nil }
-        return Day(year, month, day)
-    }
-
-    private static func year(_ text: Substring?) -> Int? {
-        text.flatMap { Int($0) }.map { $0 < 100 ? 2000 + $0 : $0 }
-    }
-
-    /// Every date in a line that says its year.
-    private static func dates(in line: String, isDayFirst: Bool) -> [Day] {
-        let figures = line.matches(of: /\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\b/).compactMap { match -> Day? in
-            guard let one = Int(match.1), let two = Int(match.2), let year = year(match.3) else { return nil }
-            return day(year, isDayFirst ? two : one, isDayFirst ? one : two)
-        }
-        let monthFirst = line.matches(of: /\b([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/).compactMap { match in
-            month(named: match.1).flatMap { day(Int(match.3) ?? 0, $0, Int(match.2) ?? 0) }
-        }
-        let dayFirst = line.matches(of: /\b(\d{1,2}) ([A-Za-z]{3,9})\.?,? (\d{4})\b/).compactMap { match in
-            month(named: match.2).flatMap { day(Int(match.3) ?? 0, $0, Int(match.1) ?? 0) }
-        }
-        return figures + monthFirst + dayFirst
+        if first != second { return first > second }
+        let days = zip(pairs, pairs.dropFirst()).reduce(0) { $0 + abs(($1.0.1 - $1.1.1) * 31 + $1.0.0 - $1.1.0) }
+        let months = zip(pairs, pairs.dropFirst()).reduce(0) { $0 + abs(($1.0.0 - $1.1.0) * 31 + $1.0.1 - $1.1.1) }
+        return days == months ? PrintedDate.isDayFirstHere : days < months
     }
 
     /// The date a line opens with, and what follows it.
     private static func leadingDay(in text: Substring, isDayFirst: Bool, latest: Day) -> (day: Day, rest: Substring)? {
-        var found: (year: Int?, month: Int, day: Int, end: String.Index)?
-        if let match = text.prefixMatch(of: /(\d{4})-(\d{2})-(\d{2})(?=\s|$)/), let month = Int(match.2), let number = Int(match.3) {
-            found = (year(match.1), month, number, match.range.upperBound)
-        } else if let match = text.prefixMatch(of: /(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{4}|\d{2}))?(?=[\s*]|$)/), let one = Int(match.1), let two = Int(match.2) {
-            found = (year(match.3), isDayFirst ? two : one, isDayFirst ? one : two, match.range.upperBound)
-        } else if let match = text.prefixMatch(of: /([A-Za-z]{3,9})\.? ?(\d{1,2})(?:,? (\d{4}))?(?=[\s*]|$)/), let month = month(named: match.1), let number = Int(match.2) {
-            found = (year(match.3), month, number, match.range.upperBound)
-        } else if let match = text.prefixMatch(of: /(\d{1,2}) ?([A-Za-z]{3,9})\.?(?:,? (\d{4}))?(?=\s|$)/), let month = month(named: match.2), let number = Int(match.1) {
-            found = (year(match.3), month, number, match.range.upperBound)
-        }
-        guard let found else { return nil }
-        let rest = text[found.end...].drop { $0.isWhitespace || $0 == "*" }
-        if let year = found.year { return day(year, found.month, found.day).map { ($0, rest) } }
+        guard let date = PrintedDate(leading: text, isDayFirst: isDayFirst) else { return nil }
+        if let year = date.year { return date.day(in: year).map { ($0, date.rest) } }
         // The last time that day came round before the statement was made. One posted a few days after still counts.
         let newest = latest.adding(days: 7)
-        return [1, 0, -1, -2].lazy.compactMap { day(latest.components.year + $0, found.month, found.day) }.first { $0 <= newest }.map { ($0, rest) }
+        return [1, 0, -1, -2].lazy.compactMap { date.day(in: latest.components.year + $0) }.first { $0 <= newest }.map { ($0, date.rest) }
+    }
+}
+
+// MARK: Balances
+
+private extension Page {
+    /// A balance that moved by an amount proves the amount and which way it went.
+    mutating func followBalances() {
+        // Some list the newest first.
+        let down = following(Array(rows.indices)), up = following(rows.indices.reversed())
+        let found = up.count { $0.proven != nil } > down.count { $0.proven != nil } ? up : down
+        guard found.contains(where: { $0.proven != nil }) else {
+            // No balances, so a second amount is something else. A line without a date is too.
+            let hasColumn = rows.count { $0.figures.count > 1 } * 2 > rows.count
+            for index in rows.indices {
+                rows[index].isLeftOut = rows[index].isDated == false
+                // "USD 20.00 27.65" is what it cost there and what was charged here.
+                if hasColumn == false, rows[index].figures.count == 2, rows[index].figures[0].currency.isEmpty == false, rows[index].figures[1].currency.isEmpty { rows[index].figures.removeFirst() }
+            }
+            return
+        }
+        rows = found
+    }
+
+    private func following(_ order: [Int]) -> [Row] {
+        var result = rows
+        var known: Int?
+        var group: [Int] = []
+        for index in order {
+            group.append(index)
+            guard rows[index].figures.count > 1, let after = rows[index].figures.last?.balance else { continue }
+            result[index].hasBalance = true
+            let amounts = group.map { (cents: result[$0].amountBeforeBalance, canBeLeftOut: rows[$0].isDated == false) }
+            // Another account in the same file starts from a balance of its own.
+            var outcome = known.map { Self.solve(amounts, from: [$0], to: after) } ?? .noStart
+            if outcome.isSolved == false, balances.isEmpty == false {
+                let other = Self.solve(amounts, from: balances, to: after)
+                if other.isSolved || known == nil { outcome = other }
+            }
+            for (place, row) in group.enumerated() {
+                switch outcome {
+                case let .solved(ways):
+                    result[row].proven = ways[place]
+                    result[row].isLeftOut = ways[place] == nil
+                case .wrong: result[row].isWrong = true
+                case .noStart, .unclear: result[row].isLeftOut = rows[row].isDated == false
+                }
+            }
+            (known, group) = (after, [])
+        }
+        for row in group { result[row].isLeftOut = rows[row].isDated == false }
+        return result
+    }
+
+    private enum Outcome {
+        /// `nil` for a line the balance does without.
+        case solved([Direction?])
+        case wrong, noStart, unclear
+
+        var isSolved: Bool { if case .solved = self { true } else { false } }
+    }
+
+    /// Finds the one way these amounts lead from one balance to the next. Banks that
+    /// print the balance once a day leave a few to add up.
+    private static func solve(_ amounts: [(cents: Int, canBeLeftOut: Bool)], from starts: Set<Int>, to end: Int) -> Outcome {
+        let ways = amounts.map { $0.canBeLeftOut ? 3 : 2 }
+        var count = 1
+        for way in ways {
+            count *= way
+            if count > 5000 { return .unclear }
+        }
+        var best: (leftOut: Int, code: Int, isOnly: Bool)?
+        for code in 0..<count {
+            var (rest, sum, leftOut) = (code, 0, 0)
+            for index in ways.indices {
+                let choice = rest % ways[index]
+                rest /= ways[index]
+                if choice == 0 { sum -= amounts[index].cents } else if choice == 1 { sum += amounts[index].cents } else { leftOut += 1 }
+            }
+            guard starts.contains(end - sum) else { continue }
+            if let found = best, found.leftOut <= leftOut { best?.isOnly = found.isOnly && found.leftOut < leftOut } else { best = (leftOut, code, true) }
+        }
+        guard let best else { return .wrong }
+        guard best.isOnly else { return .unclear }
+        var rest = best.code
+        return .solved(ways.map { way in
+            defer { rest /= way }
+            return [.out, .into, nil][rest % way]
+        })
+    }
+}
+
+private extension Row {
+    var amountBeforeBalance: Int { figures.dropLast(hasBalance ? 1 : 0).last?.cents ?? 0 }
+}
+
+// MARK: Signs and headings
+
+/// Which way the money went when no balance says so.
+private struct Evidence {
+    private let isCard: Bool
+    /// Rows under each kind of heading, with and without a minus.
+    private var counts: [Page.Heading: (minus: Int, none: Int)] = [:]
+    private var marks: Set<Figure.Mark> = []
+    private let minusIsOut: Bool
+
+    init(_ page: Page) {
+        isCard = page.isCard
+        var signed: [(amount: Decimal, text: String)] = []
+        for row in page.rows where row.isLeftOut == false {
+            guard let amount = row.amount else { continue }
+            marks.insert(amount.mark)
+            guard amount.mark == .minus || amount.mark == .none else { continue }
+            if amount.mark == .minus { counts[row.heading, default: (0, 0)].minus += 1 } else { counts[row.heading, default: (0, 0)].none += 1 }
+            signed.append((amount.mark == .minus ? -1 : 1, row.text))
+        }
+        minusIsOut = StatementReader.spendingIsNegative(signed)
+    }
+
+    func direction(of row: Row, _ amount: Figure) -> Direction? {
+        if amount.isUnclear { return nil }
+        let isMinus = amount.mark == .minus
+        switch amount.mark {
+        case .credit, .plus: return .into
+        case .debit: return .out
+        case .minus, .none: break
+        }
+        if row.heading == .out || row.heading == .into {
+            let own: Direction = row.heading == .out ? .out : .into, other: Direction = own == .out ? .into : .out
+            let (minus, none) = counts[row.heading] ?? (0, 0)
+            let (same, different) = isMinus ? (minus, none) : (none, minus)
+            if different == 0 { return own }
+            // Money going back is the odd one out under its heading.
+            if isCard == false { return same == different ? nil : same > different ? own : other }
+        }
+        if isCard { return isMinus ? .into : row.heading == .unclear ? nil : .out }
+        if marks.contains(.plus) { return isMinus ? .out : marks.contains(.minus) ? nil : .out }
+        if marks.contains(.credit) || marks.contains(.debit) {
+            return isMinus || marks.isSuperset(of: [.credit, .debit]) ? nil : marks.contains(.credit) ? .out : .into
+        }
+        guard marks.contains(.minus) else { return nil }
+        return isMinus == minusIsOut ? .out : .into
     }
 }

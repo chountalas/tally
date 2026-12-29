@@ -11,12 +11,15 @@ enum PageText {
     }
 
     private static let mostPages = 80
+    private static let mostLines = 10_000
 
     /// A page without text in it is a scan, and gets read as a picture.
     static func lines(inPDF data: Data) async throws -> [String] {
         guard let document = PDFDocument(data: data), document.isLocked == false else { throw StatementReader.Failure.unreadable }
+        // Leaving out the rest would look as if that was all.
+        guard document.pageCount <= mostPages else { throw StatementReader.Failure.tooLarge }
         var lines: [String] = []
-        for index in 0..<min(document.pageCount, mostPages) {
+        for index in 0..<document.pageCount {
             try Task.checkCancellation()
             guard let page = document.page(at: index) else { continue }
             let pieces = page.selection(for: page.bounds(for: .cropBox))?.selectionsByLine().map { Piece(text: $0.string ?? "", box: $0.bounds(for: page)) } ?? []
@@ -25,6 +28,7 @@ enum PageText {
             } else if let picture = picture(of: page) {
                 lines += try await self.lines(in: picture)
             }
+            guard lines.count <= mostLines else { throw StatementReader.Failure.tooLarge }
         }
         return lines
     }
@@ -41,7 +45,8 @@ enum PageText {
     }
 
     private static func picture(of page: PDFPage) -> CGImage? {
-        let bounds = page.bounds(for: .cropBox)
+        // A page that was scanned sideways says how far to turn it.
+        let bounds = page.rotation % 180 == 0 ? page.bounds(for: .cropBox).size : CGSize(width: page.bounds(for: .cropBox).height, height: page.bounds(for: .cropBox).width)
         // Around 200 dots to the inch, enough for small print.
         let scale = min(2.8, 4000 / max(bounds.width, bounds.height, 1))
         guard let context = CGContext(
@@ -73,8 +78,11 @@ public extension StatementReader {
     /// A statement made for printing.
     static func readPDF(_ data: Data) async throws -> Statement {
         guard data.count <= mostBytes else { throw Failure.tooLarge }
-        let rows = PrintedStatement.rows(in: try await PageText.lines(inPDF: data))
-        guard rows.isEmpty == false else { throw Failure.noCharges }
-        return try read(rows: rows)
+        let printed = PrintedStatement(lines: try await PageText.lines(inPDF: data))
+        // One that is mostly guesswork is better left out.
+        guard printed.charges > 0, printed.unreadable < printed.rows.count else { throw Failure.noCharges }
+        var statement = try read(rows: printed.rows)
+        statement.unreadable += printed.unreadable
+        return statement
     }
 }

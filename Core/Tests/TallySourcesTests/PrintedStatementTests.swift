@@ -29,6 +29,27 @@ private let statements = [
         "December 16, 2025 to January 15, 2026", "Deposits and other additions", "01/02/26 PAYROLL ACME 2,000.00", "Total deposits $2,000.00",
         "Withdrawals and other subtractions", "12/28/25 NETFLIX.COM 15.49", "01/03/26 SPOTIFY USA 11.99"
     ]),
+    Printed(name: "sections without signs, and money that went back", lines: [
+        "December 16, 2025 to January 15, 2026", "Deposits", "01/02/26 PAYROLL ACME 2,000.00", "Total deposits $2,000.00",
+        "Withdrawals", "12/28/25 NETFLIX.COM 15.49", "Security deposit", "01/03/26 SPOTIFY USA 11.99", "Total withdrawals $27.48"
+    ]),
+    Printed(name: "sections with a minus for money out", lines: [
+        "for December 16, 2025 to January 15, 2026", "Beginning balance on December 16, 2025 $900.00", "Ending balance on January 15, 2026 $2,872.52", "Deposits and other additions", "Date Description Amount",
+        "01/02/26 PAYROLL ACME 2,000.00", "Withdrawals and other subtractions", "12/28/25 NETFLIX.COM -15.49", "01/03/26 SPOTIFY USA -11.99"
+    ]),
+    Printed(name: "the balance once a day", lines: [
+        "Statement period 16 Dec 2025 to 15 Jan 2026", "Date Description Credits Debits Balance", "Beginning balance 900.00",
+        "12/28 NETFLIX.COM 15.49 884.51", "1/2 PAYROLL ACME 2,000.00", "1/3 SPOTIFY USA 11.99 2,872.52"
+    ]),
+    Printed(name: "newest first", lines: [
+        "Closing balance 2,872.52", "03/01/2026 SPOTIFY USA 11.99 2,872.52", "02/01/2026 PAYROLL ACME 2,000.00 2,884.51", "28/12/2025 NETFLIX.COM 15.49 884.51", "Opening balance 900.00"
+    ]),
+    Printed(name: "dates with dots", lines: [
+        "Opening balance 900,00", "28.12.2025 NETFLIX.COM 15,49 884,51", "02.01.2026 PAYROLL ACME 2.000,00 2.884,51", "03.01.2026 SPOTIFY USA 11,99 2.872,52"
+    ]),
+    Printed(name: "a card that names its purchases transactions", lines: [
+        "Minimum Payment Due $35.00", "Credit Limit $5,000.00", "Payments, Credits and Adjustments", "Jan 2 ONLINE PYMT - $2,000.00", "SAM SMITH #1234: Transactions", "Dec 28, 2025 NETFLIX.COM $15.49", "Jan 3, 2026 SPOTIFY USA $11.99"
+    ]),
     Printed(name: "month names and CR", lines: [
         "Statement date Jan 15, 2026", "Dec 28 NETFLIX.COM $15.49", "Jan 2 PAYMENT RECEIVED $2,000.00 CR", "Jan 3 SPOTIFY USA $11.99"
     ]),
@@ -45,25 +66,62 @@ private let statements = [
     ])
 ]
 
+/// The charges and money in, and how many lines were given up on.
+private func read(_ lines: [String]) throws -> (charges: [Charge], unreadable: Int) {
+    let printed = PrintedStatement(lines: lines, today: Day(2026, 6, 1))
+    return (printed.charges == 0 ? [] : try StatementReader.read(rows: printed.rows).charges.sorted { $0.day < $1.day }, printed.unreadable)
+}
+
 @Test(arguments: statements.indices) func readsEveryPrintedLayoutTheSameWay(index: Int) throws {
-    let rows = PrintedStatement.rows(in: statements[index].lines, today: Day(2026, 6, 1))
-    let charges = try StatementReader.read(rows: rows).charges.sorted { $0.day < $1.day }
+    let (charges, unreadable) = try read(statements[index].lines)
     let name = Comment(rawValue: statements[index].name)
+    #expect(unreadable == 0, name)
     #expect(charges.map(\.day) == [Day(2025, 12, 28), Day(2026, 1, 2), Day(2026, 1, 3)], name)
     #expect(charges.map(\.amount) == [Decimal(string: "15.49"), -2000, Decimal(string: "11.99")], name)
     #expect(charges.first?.descriptor.hasPrefix("NETFLIX.COM") == true, name)
 }
 
-@Test func aChargeWithoutADateHappenedOnTheLastOne() throws {
-    let rows = PrintedStatement.rows(in: ["Balance brought forward 100.00", "28 Dec 2025 NETFLIX.COM 15.49 84.51", "SPOTIFY USA 11.99 72.52", "REFUND ACME 5.00 77.52", "Total withdrawals 27.48 77.52"], today: Day(2026, 6, 1))
-    let charges = try StatementReader.read(rows: rows).charges
-    #expect(charges.map(\.day) == Array(repeating: Day(2025, 12, 28), count: 3))
-    #expect(charges.map(\.amount) == [Decimal(string: "15.49"), Decimal(string: "11.99"), -5])
+/// What the statement doesn't settle has to be said, never guessed.
+@Test(arguments: [
+    // No balance to start from, so nothing says which way the first one went.
+    (["Date Description Amount Balance", "12/28/2025 PAYROLL ACME 2,000.00 2,884.51", "01/03/2026 SPOTIFY USA 11.99 2,872.52"], ["11.99"], 1),
+    // Money out and money in are columns, and a line of text doesn't keep those.
+    (["Date Description Debits Credits", "12/28/2025 NETFLIX.COM 15.49", "01/02/2026 PAYROLL ACME 2,000.00"], [], 2),
+    // The balance doesn't fit the amount.
+    (["Beginning balance 900.00", "12/28/2025 NETFLIX.COM 15.49 884.51", "01/02/2026 HULU 7.99 800.00", "01/03/2026 SPOTIFY USA 11.99 788.01"], ["15.49", "11.99"], 1),
+    // 1 234,56, or 234,56 paid to someone whose name ends in 1.
+    (["Statement date 15/01/2026", "Withdrawals", "28/12/2025 LOYER DUPONT 1 234,56", "28/12/2025 NETFLIX.COM 15,49"], ["15.49"], 1),
+    // Nothing says what the second amount is.
+    (["Statement date January 15, 2026", "Withdrawals", "12/28 NETFLIX.COM 15.49 21.30"], [], 1)
+]) func whatIsNotSettledIsCounted(lines: [String], amounts: [String], unreadable: Int) throws {
+    let found = try read(lines)
+    #expect(found.charges.map(\.amount) == amounts.map { Decimal(string: $0) })
+    #expect(found.unreadable == unreadable)
+}
+
+/// Amounts that belong to nobody: totals, what is due, what was left each day.
+@Test(arguments: [
+    ["Beginning balance 900.00", "12/28/2025 NETFLIX.COM 15.49 884.51", "Total withdrawals 15.49 884.51", "Totals $2,000.00 $15.49"],
+    ["Statement date January 15, 2026", "Withdrawals", "12/28 NETFLIX.COM 15.49", "Jan 15, 2026 Minimum payment due $35.00", "Jan 15 Total new charges 15.49", "Daily ending balance", "Dec 28 884.51 Jan 2 2,884.51"],
+    ["Statement date January 15, 2026", "Purchases", "12/28 NETFLIX.COM 15.49", "EXCHANGE RATE 1.29"]
+]) func onlyTheChargeIsCounted(lines: [String]) throws {
+    let found = try read(lines)
+    #expect(found.charges.map(\.amount) == [Decimal(string: "15.49")])
+    #expect(found.unreadable == 0)
 }
 
 @Test func aCurrencyPrintedByTheAmountIsKept() throws {
-    let rows = PrintedStatement.rows(in: ["Statement date January 15, 2026", "12/28 NETFLIX.COM CAD 15.49", "01/03 SPOTIFY USA USD 11.99"], today: Day(2026, 6, 1))
-    #expect(try StatementReader.read(rows: rows).charges.map(\.currency) == ["CAD", "USD"])
+    let found = try read(["Statement date January 15, 2026", "Purchases", "12/28 NETFLIX.COM CAD 15.49", "01/03 SPOTIFY USA USD 11.99"])
+    #expect(found.charges.map(\.currency) == ["CAD", "USD"])
+    // What it cost there, and then what was charged here.
+    let abroad = try read(["Statement date January 15, 2026", "Withdrawals", "12/28 NETFLIX.COM GBP 11.99 15.49", "01/03 SPOTIFY USA 11.99"])
+    #expect(abroad.charges.map(\.amount) == [Decimal(string: "15.49"), Decimal(string: "11.99")])
+}
+
+/// Searching one for amounts over and over once took minutes.
+@Test(.timeLimit(.minutes(1))) func aLineOfNothingButAmountsIsPassedOver() throws {
+    let amounts = String(repeating: " 1.11", count: 20_000)
+    #expect(PrintedStatement(lines: Array(repeating: "12/28/2025 NETFLIX.COM" + amounts, count: 50), today: Day(2026, 6, 1)).charges == 0)
 }
 
 /// Columns are separate pieces of text in a real PDF, drawn in any order.
@@ -79,6 +137,7 @@ private let statements = [
     }
     context.beginPDFPage(nil)
     draw("Statement closing date 01/15/2026", x: 40, y: 740)
+    draw("Purchases", x: 40, y: 720)
     for (row, amount) in ["15.49", "11.99"].enumerated() { draw(amount, x: 520, y: 700 - CGFloat(row) * 16) }
     for (row, name) in ["NETFLIX.COM", "SPOTIFY USA"].enumerated() { draw(name, x: 120, y: 700 - CGFloat(row) * 16) }
     for (row, day) in ["12/28", "01/03"].enumerated() { draw(day, x: 40, y: 700 - CGFloat(row) * 16) }
