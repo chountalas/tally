@@ -26,7 +26,7 @@ private struct ScreenshotPicker: ViewModifier {
     }
 
     @concurrent
-    private static func read(_ item: PhotosPickerItem) async throws -> [SeenSubscription] {
+    private static func read(_ item: PhotosPickerItem) async throws -> SeenPicture {
         guard let data = try await item.loadTransferable(type: Data.self) else { throw ScreenshotReader.Failure.unreadable }
         return try await ScreenshotReader.read(data)
     }

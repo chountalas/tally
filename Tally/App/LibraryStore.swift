@@ -31,7 +31,7 @@ final class LibraryStore {
     /// Sources being checked right now.
     private(set) var activity: [UUID: Activity] = [:]
     /// Screenshots being read right now.
-    private(set) var pictureReadings: [Task<(found: [SeenSubscription], problems: [String]), Never>] = []
+    private(set) var pictureReadings: [Task<(found: SeenPicture, problems: [String]), Never>] = []
     private(set) var isLookingUpNames = false
     private(set) var lookupProblem: String?
     /// Something the person should know, shown once.
@@ -339,7 +339,7 @@ final class LibraryStore {
     }
 
     /// Shows what screenshots have in them, to look over before any of it counts.
-    func openPictures(_ readers: [@Sendable () async throws -> [SeenSubscription]]) async {
+    func openPictures(_ readers: [@Sendable () async throws -> SeenPicture]) async {
         guard readers.isEmpty == false else { return }
         let task = Task { [earlier = pictureReadings.last] in
             _ = await earlier?.value
@@ -351,15 +351,15 @@ final class LibraryStore {
         pictureReadings.removeAll { $0 == task }
         // What was open before it can have added some of them.
         Navigator.shared.showWhenFree { [self] in
-            let new = found.filter(isNew)
-            if new.isEmpty == false { return .seen(new, unread: problems.count) }
-            tell(problems.first ?? Self.nothingNew)
+            let new = found.filter { isSample || isNew($0) } leavingOut: { isSample || library.current(named: $0, on: today) == nil }
+            if new.subscriptions.isEmpty == false { return .seen(new, unread: problems.count) }
+            tell(problems.first ?? new.leftOutNote ?? Self.nothingNew)
             return nil
         }
     }
 
     private func isNew(_ seen: SeenSubscription) -> Bool {
-        guard isSample == false, let plan = library.current(named: seen.name, on: today) else { return true }
+        guard let plan = library.current(named: seen.name, on: today) else { return true }
         // What is still missing is worth having.
         return plan.amount == nil && seen.amount != nil
     }
@@ -375,16 +375,16 @@ final class LibraryStore {
         pictureReadings = []
     }
 
-    private static func read(_ pictures: [@Sendable () async throws -> [SeenSubscription]]) async -> (found: [SeenSubscription], problems: [String]) {
-        var found: [SeenSubscription] = [], problems: [String] = []
+    private static func read(_ pictures: [@Sendable () async throws -> SeenPicture]) async -> (found: SeenPicture, problems: [String]) {
+        var found: [SeenPicture] = [], problems: [String] = []
         for read in pictures where Task.isCancelled == false {
             do {
-                found += try await read()
+                found.append(try await read())
             } catch {
                 problems.append(error.localizedDescription)
             }
         }
-        return (SeenSubscription.joined(found), problems)
+        return (SeenPicture.joined(found), problems)
     }
 
     func removeSource(_ id: UUID) {

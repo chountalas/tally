@@ -15,6 +15,8 @@ struct ServicePicker: View {
         var currency: String?
         /// Only what the person chose. The monthly it starts on is a guess, for a charge to correct.
         var cadence: Cadence?
+        /// The picture has a price and doesn't say how often, so a yearly one would count every month.
+        var asksHowOften = false
         /// Unknown until the person says. A made-up day would bring made-up reminders.
         var nextDate: Date?
 
@@ -29,7 +31,10 @@ struct ServicePicker: View {
         init(_ seen: SeenSubscription) {
             if let service = seen.serviceID.flatMap(ServiceCatalog.standard.service(id:)) { self.init(service) } else { self.init(typed: seen.name) }
             (amount, currency, cadence, nextDate) = (seen.amount, seen.currency, seen.cadence, seen.nextDay?.date())
+            asksHowOften = seen.cadence == nil
         }
+
+        var isMissingCadence: Bool { asksHowOften && cadence == nil && amount ?? 0 > 0 }
     }
 
     @Environment(LibraryStore.self) private var store
@@ -44,13 +49,14 @@ struct ServicePicker: View {
     private let isFromPicture: Bool
     /// Pictures it found nothing in.
     private let unread: Int
+    private let leftOut: String?
 
-    init() { (isFromPicture, unread) = (false, 0) }
+    init() { (isFromPicture, unread, leftOut) = (false, 0, nil) }
 
     /// Starts from what a screenshot had in it.
-    init(seen: [SeenSubscription], unread: Int) {
-        (isFromPicture, self.unread) = (true, unread)
-        var picks = seen.map(Pick.init), ids: Set<String> = []
+    init(seen: SeenPicture, unread: Int) {
+        (isFromPicture, self.unread, leftOut) = (true, unread, seen.leftOutNote)
+        var picks = seen.subscriptions.map(Pick.init), ids: Set<String> = []
         // Two memberships on Patreon are two subscriptions.
         for index in picks.indices where ids.insert(picks[index].id).inserted == false { picks[index].id += "-\(index)" }
         _picks = State(initialValue: picks)
@@ -58,7 +64,7 @@ struct ServicePicker: View {
     }
 
     var body: some View {
-        SheetFrame(title: title, action: isPricing ? "Add \(picks.count)" : "Next", isReady: picks.isEmpty == false, width: 620, perform: goOn) {
+        SheetFrame(title: title, action: isPricing ? "Add \(picks.count)" : "Next", isReady: isReady, width: 620, perform: goOn) {
             VStack(alignment: .leading, spacing: 4) {
                 SheetTitle(text: title)
                 Text(line).font(Theme.Typography.lead).contentTransition(.numericText())
@@ -72,19 +78,22 @@ struct ServicePicker: View {
         #endif
     }
 
+    private var isReady: Bool { picks.isEmpty == false && (isPricing == false || picks.contains(where: \.isMissingCadence) == false) }
+
     private var title: String { isPricing ? isFromPicture ? "Is this right?" : "What do they cost?" : "What do you pay for?" }
 
     private var line: String {
         if isPricing, isFromPicture {
             let missed = unread == 0 ? "" : unread == 1 ? " It couldn’t find any in one of the pictures." : " It couldn’t find any in \(unread) of the pictures."
-            return "Tally found \(picks.count == 1 ? "one" : "\(picks.count)") in your screenshot. Fix anything it got wrong.\(missed)"
+            let found = "Tally found \(picks.count == 1 ? "one" : "\(picks.count)") in your screenshot. Fix anything it got wrong.\(missed)"
+            return [found, leftOut].compactMap(\.self).joined(separator: " ")
         }
         if isPricing { return "Skip what you don’t know. Your email or bank can fill it in later." }
         return picks.isEmpty ? "Tap everything you have." : "\(picks.count) picked."
     }
 
     private func goOn() {
-        guard picks.isEmpty == false else { return }
+        guard isReady else { return }
         if isPricing { save() } else { isPricing = true }
     }
 
@@ -166,7 +175,9 @@ struct ServicePicker: View {
                         #if os(iOS)
                             .keyboardType(.decimalPad)
                         #endif
-                        Picker("How often \(pick.name) charges", selection: Binding { pick.cadence ?? .monthly } set: { pick.cadence = $0 }) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
+                        #if os(macOS)
+                        howOften(of: $pick)
+                        #endif
                     }
                     Group {
                         #if os(macOS)
@@ -176,9 +187,13 @@ struct ServicePicker: View {
                             nextCharge(of: $pick)
                         }
                         #else
-                        // A phone is too narrow for both on one line.
+                        // A phone is too narrow for all of it on one line.
                         VStack(alignment: .leading, spacing: 6) {
-                            usualPrice(of: pick)
+                            HStack {
+                                usualPrice(of: pick)
+                                Spacer(minLength: 8)
+                                howOften(of: $pick)
+                            }
                             nextCharge(of: $pick)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,6 +208,16 @@ struct ServicePicker: View {
         }
         .listRowBackground(Theme.Colors.row)
         Button("Pick more…") { isPricing = false }.rowButton().foregroundStyle(Theme.Colors.coralText).listRowBackground(Theme.Colors.row)
+    }
+
+    private func howOften(of pick: Binding<Pick>) -> some View {
+        let isAsking = pick.wrappedValue.asksHowOften && pick.wrappedValue.cadence == nil
+        return Picker("How often \(pick.wrappedValue.name) charges", selection: Binding { pick.wrappedValue.cadence ?? (isAsking ? nil : .monthly) } set: { pick.wrappedValue.cadence = $0 }) {
+            if isAsking { Text("How often?").tag(Cadence?.none) }
+            ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag(Cadence?.some($0)) }
+        }
+        .labelsHidden()
+        .fixedSize()
     }
 
     @ViewBuilder private func usualPrice(of pick: Pick) -> some View {
@@ -214,6 +239,7 @@ struct ServicePicker: View {
     }
 
     private func usual(_ pick: Pick) -> String? {
+        if pick.isMissingCadence { return "Say how often it charges" }
         if let other = pick.currency, other != currency { return "Price in \(other)" }
         // The table's prices are in dollars.
         guard currency == "USD", let price = pick.usualPrice else { return nil }

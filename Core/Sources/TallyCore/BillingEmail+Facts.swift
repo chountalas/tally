@@ -136,7 +136,7 @@ extension BillingEmailParser {
         return nil
     }
 
-    package static func cadence(in text: String, subject: String) -> Cadence? {
+    static func cadence(in text: String, subject: String) -> Cadence? {
         for source in [subject, String(text.prefix(4000))] {
             // The earliest mention wins: footers often list every plan.
             let found = cadenceWords.compactMap { word, cadence in source.range(of: word).map { ($0.lowerBound, cadence) } }

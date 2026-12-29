@@ -20,7 +20,7 @@ struct SourcesSection: View {
                 add("Email", detail: "Receipts, trials, price rises and cancellations", icon: "envelope.fill") { sheet = .mail }
                 add("Bank", detail: "Every charge as it lands, read-only", icon: "building.columns.fill") { sheet = .bank }
                 add("Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site", icon: "doc.fill") { isPickingFile = true }
-                add("Screenshot", detail: "Like the Subscriptions page in your iPhone’s Settings", icon: "photo.fill") { isPickingPicture = true }
+                add("Screenshot", detail: "The Subscriptions page in your iPhone’s Settings", icon: "photo.fill") { isPickingPicture = true }
             } else {
                 Menu {
                     #if os(macOS)

@@ -13,7 +13,7 @@ enum StatementFile {
 
     /// Looks for subscriptions in a screenshot.
     @concurrent
-    static func readPicture(_ url: URL) async throws -> [SeenSubscription] {
+    static func readPicture(_ url: URL) async throws -> SeenPicture {
         try await ScreenshotReader.read(try data(of: url))
     }
 

@@ -40,7 +40,7 @@ enum Sheet: Identifiable, Equatable {
     case newPlan(named: String = "")
     case editPlan(UUID)
     case picker
-    case seen([SeenSubscription], unread: Int)
+    case seen(SeenPicture, unread: Int)
     case mail
     case reconnectMail(host: String, address: String)
     case bank
