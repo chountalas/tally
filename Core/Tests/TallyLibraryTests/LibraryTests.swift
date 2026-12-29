@@ -13,6 +13,10 @@ private func monthly(_ count: Int, ending: Day, _ amount: String, _ line: String
     (0..<count).map { charge(ending.adding(months: -$0), amount, line, prefix: prefix) }
 }
 
+private func pick(_ name: String, _ amount: String? = nil, _ cadence: Cadence? = nil, currency: String = "USD") -> Plan {
+    Plan(name: name, amount: amount.flatMap { Decimal(string: $0) }, currency: currency, cadence: cadence, nextDay: nil, added: today)
+}
+
 private func library(_ charges: [Charge], kind: Source.Kind = .bank) -> (Library, UUID) {
     var library = Library()
     let source = Source(kind: kind, name: "Test", added: today)
@@ -133,6 +137,151 @@ struct LibraryTests {
         library.record(charges: monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"), from: source, today: today)
         #expect(library.plans.count == 1)
         #expect(library.plans.first?.isManual == false)
+    }
+
+    /// Nobody said it was monthly or in dollars, so a yearly charge must not show as twelve of them.
+    @Test func whatWasLeftOpenComesFromTheCharge() throws {
+        var (library, source) = library([])
+        let device = Locale.current.currency?.identifier ?? "USD"
+        library.add(picked: [Plan(name: "Amazon Prime", amount: nil, currency: device, cadence: nil, nextDay: nil, added: today)], today: today)
+        #expect(library.plans.first?.currency == device)
+        let line = Charge(id: "prime", day: Day(2026, 3, 2), amount: 139, currency: device == "EUR" ? "USD" : "EUR", descriptor: "AMAZON PRIME*2K8XY1AB3", account: "card")
+        library.record(charges: [line], from: source, today: today)
+        let plan = try #require(library.plans.first)
+        #expect(library.plans.count == 1)
+        #expect(plan.amount == 139)
+        #expect(plan.cadence == .annual)
+        #expect(plan.currency == line.currency)
+    }
+
+    /// A second copy would count twice.
+    @Test func pickingWhatIsHereAlreadyBringsItBack() throws {
+        var (ended, _) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+        ended.update(try #require(ended.plans.first).id) { $0.end(on: Day(2026, 6, 10)) }
+        #expect(ended.plans.first?.isCurrent(on: today) == false)
+        ended.add(picked: [pick("Netflix")], today: today)
+        #expect(ended.plans.count == 1)
+        #expect(ended.plans.first?.isRunning(on: today) == true)
+
+        var (refused, _) = library(monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"))
+        refused.remove(try #require(refused.plans.first).id)
+        refused.add(picked: [pick("netflix", "20")], today: today)
+        #expect(refused.plans.count == 1)
+        #expect(refused.plans.first?.isRunning(on: today) == true)
+        #expect(refused.plans.first?.amount == 20)
+
+        var (asked, _) = library(monthly(5, ending: Day(2026, 5, 28), "42.00", "HARLOW AND FINCH"))
+        let question = try #require(asked.questions(on: today).first)
+        asked.add(picked: [pick(question.name.lowercased())], today: today)
+        #expect(asked.plans.map(\.id) == [question.id])
+        #expect(asked.questions(on: today).isEmpty)
+        // A name of its own is another one.
+        asked.add(picked: [pick("Sam's Netflix")], today: today)
+        #expect(asked.plans.count == 2)
+    }
+
+    /// Named first and found on a statement later: each row is what the person picked, what the
+    /// bank shows, and the list that should come out.
+    @Test(arguments: picked)
+    func aPickOnlyJoinsItsOwnCharges(picked: Case) {
+        var (library, source) = library([])
+        library.add(picked: picked.picks, today: today)
+        library.record(charges: picked.charges, from: source, today: today)
+        #expect(library.plans.map { "\($0.name) \($0.amount.map { "\($0)" } ?? "-")" }.sorted() == picked.list)
+    }
+
+    struct Case: Sendable {
+        let picks: [Plan], charges: [Charge], list: [String]
+    }
+
+    private static let picked: [Case] = [
+        // A kind of business is many companies.
+        Case(picks: [pick("Geico")], charges: monthly(4, ending: Day(2026, 6, 3), "61.20", "TRUPANION PET"), list: ["Geico -", "Trupanion Pet 61.2"]),
+        Case(picks: [pick("Geico")], charges: monthly(4, ending: Day(2026, 6, 3), "120", "GEICO *AUTO"), list: ["Geico 120"]),
+        Case(picks: [pick("Insurance")], charges: monthly(4, ending: Day(2026, 6, 3), "120", "GEICO *AUTO"), list: ["Insurance 120"]),
+        Case(picks: [pick("Car insurance"), pick("Pet insurance")], charges: monthly(4, ending: Day(2026, 6, 3), "120", "GEICO *AUTO"), list: ["Car insurance -", "Geico Auto 120", "Pet insurance -"]),
+        // The bank's own spelling of a company.
+        Case(picks: [pick("SoCalGas", "45")], charges: monthly(5, ending: Day(2026, 6, 3), "46.10", "SO CAL GAS PAID SCGC"), list: ["SoCalGas 45"]),
+        Case(picks: [pick("Con Edison", "90")], charges: monthly(5, ending: Day(2026, 6, 3), "92", "CON ED OF NY INTELL CK"), list: ["Con Edison 90"]),
+        Case(picks: [pick("Duke Energy bill", "120")], charges: monthly(5, ending: Day(2026, 6, 3), "121", "DUKEENERGY BILL PAY"), list: ["Duke Energy bill 120"]),
+        Case(picks: [pick("Waste Management", "40")], charges: monthly(5, ending: Day(2026, 6, 3), "40", "WM.COM"), list: ["Waste Management 40"]),
+        Case(picks: [pick("Bright Horizons", "900")], charges: monthly(5, ending: Day(2026, 6, 3), "900", "BRIGHTHORIZONS CHILDCARE"), list: ["Bright Horizons 900"]),
+        Case(picks: [pick("Toyota Financial Services", "410")], charges: monthly(5, ending: Day(2026, 6, 3), "410", "TOYOTA FINANCIAL PMT"), list: ["Toyota Financial Services 410"]),
+        Case(picks: [pick("Nelnet student loans", "100")], charges: monthly(5, ending: Day(2026, 6, 3), "101", "NELNET STUDENT LN"), list: ["Nelnet student loans 100"]),
+        Case(picks: [pick("Blue Cross Blue Shield", "300")], charges: monthly(5, ending: Day(2026, 6, 3), "300", "BLUE CROSS CA"), list: ["Blue Cross Blue Shield 300"]),
+        Case(picks: [pick("Bright Horizons Emma", "900")], charges: monthly(5, ending: Day(2026, 6, 3), "900", "BRIGHTHORIZONS CHILDCARE"), list: ["Bright Horizons Emma 900"]),
+        Case(picks: [pick("Mercury Insurance Group", "100")], charges: monthly(5, ending: Day(2026, 6, 3), "101", "MERCURY INSURANCE"), list: ["Mercury Insurance Group 100"]),
+        Case(picks: [pick("Geico", "61")], charges: monthly(5, ending: Day(2026, 6, 3), "61.20", "TRUPANION PET"), list: ["Geico 61", "Trupanion Pet 61.2"]),
+        // Two things from one company.
+        Case(picks: [pick("Adobe Stock", "29.99"), pick("Adobe")], charges: monthly(4, ending: Day(2026, 6, 3), "29.99", "ADOBE INC"), list: ["Adobe -", "Adobe Stock 29.99"]),
+        Case(picks: [pick("Adobe Stock", "29.99"), pick("Adobe")], charges: monthly(4, ending: Day(2026, 6, 3), "59.99", "ADOBE INC"), list: ["Adobe 59.99", "Adobe Stock 29.99"]),
+        Case(picks: [pick("HEY"), pick("Basecamp")], charges: monthly(4, ending: Day(2026, 6, 3), "15", "BASECAMP"), list: ["Basecamp 15", "HEY -"]),
+        // Another name for the same, and a price from memory.
+        Case(picks: [pick("NYT")], charges: monthly(4, ending: Day(2026, 6, 3), "17", "NYTIMES*NYTIMES"), list: ["NYT 17"]),
+        Case(picks: [pick("Netflix", "15.49")], charges: monthly(4, ending: Day(2026, 6, 3), "19.43", "NETFLIX.COM"), list: ["Netflix 15.49"]),
+        Case(picks: [pick("Netflix", "10", currency: "EUR")], charges: monthly(4, ending: Day(2026, 6, 3), "20", "NETFLIX.COM"), list: ["Netflix 10", "Netflix 20"]),
+        // The ring is not the membership, and any shop can be called Bolt.
+        Case(picks: [pick("Oura")], charges: [charge(Day(2026, 5, 3), "349", "OURARING.COM")], list: ["Oura -", "Oura 349"]),
+        Case(picks: [pick("Bolt")], charges: monthly(5, ending: Day(2026, 6, 3), "9.10", "BOLT.EU"), list: ["Bolt -", "Bolt 9.1"]),
+    ]
+
+    @Test func twoBillsFromOneCompanyGoByTheirPrices() {
+        var (library, source) = library([])
+        library.add(picked: [pick("State Farm home", "100"), pick("State Farm Honda", "110")], today: today)
+        library.record(charges: monthly(5, ending: Day(2026, 6, 3), "110", "STATE FARM INSURANCE") + monthly(5, ending: Day(2026, 6, 20), "101", "STATE FARM RO 27"), from: source, today: today)
+        #expect(library.plans.map { "\($0.name) \($0.detection.map { "\($0.amount)" } ?? "-")" }.sorted() == ["State Farm Honda 110", "State Farm home 101"])
+    }
+
+    /// The person has it now, whatever an old statement says. What runs is what they mean, also when it turns up last.
+    @Test func anOldHistoryDoesNotEndAPick() throws {
+        var (library, source) = library([])
+        library.add(picked: [pick("Strava")], today: today)
+        let recent = charge(Day(2026, 5, 30), "31.07", "TRADER JOE'S")
+        library.record(charges: monthly(6, ending: Day(2025, 3, 3), "11.99", "STRAVA") + [recent], from: source, today: today)
+        let id = try #require(library.plans.first).id
+        #expect(library.plans.count == 1)
+        #expect(library.plans.first?.isRunning(on: today) == true)
+        #expect(library.plans.first?.nextDay(on: today) == nil)
+
+        library.record(charges: [charge(Day(2025, 6, 1), "79.99", "STRAVA"), charge(Day(2026, 6, 1), "79.99", "STRAVA")], from: source, today: today)
+        let strava = try #require(library.plans.first { $0.id == id })
+        #expect(strava.amount == Decimal(string: "79.99"))
+        #expect(strava.nextDay(on: today) == Day(2027, 6, 1))
+        #expect(library.plans.filter { $0.isRunning(on: today) }.count == 1)
+    }
+
+    /// Having said so once doesn't keep it alive for good.
+    @Test func aPickThatStopsChargingEnds() {
+        var (library, source) = library([])
+        library.add(picked: [pick("Netflix")], today: today)
+        library.record(charges: monthly(4, ending: Day(2026, 6, 3), "17.99", "NETFLIX.COM"), from: source, today: today)
+        #expect(library.plans.map { $0.isRunning(on: today) } == [true])
+        library.record(charges: [charge(Day(2026, 8, 30), "31.07", "TRADER JOE'S")], from: source, today: Day(2026, 9, 1))
+        #expect(library.plans.map { $0.status(on: Day(2026, 9, 1)) } == [.ended])
+    }
+
+    /// The price they remember is what an old one cost, but they still have the one that runs.
+    @Test func aPickAtAnOldPriceIsTheOneThatRuns() {
+        var (library, _) = library(monthly(4, ending: Day(2026, 6, 3), "19.43", "NETFLIX.COM"))
+        var old = pick("Netflix", "15.49")
+        old.end(on: Day(2025, 6, 3))
+        library.add(old)
+        library.add(picked: [pick("Netflix", "15.49")], today: today)
+        #expect(library.plans.map { $0.isRunning(on: today) } == [true, false])
+    }
+
+    /// Two picks at once are two subscriptions, even when their names overlap.
+    @Test func picksOfOneBatchStayApart() {
+        var (library, _) = library([])
+        library.add(picked: [pick("Adobe Stock", "29.99"), pick("Adobe", "29.99")], today: today)
+        #expect(library.plans.map(\.name) == ["Adobe Stock", "Adobe"])
+        // Also one after the other.
+        library.add(picked: [pick("Adobe Express", "29.99")], today: today)
+        library.add(picked: [pick("SoCalGas home", "45")], today: today)
+        library.add(picked: [pick("SoCalGas cabin", "45")], today: today)
+        #expect(library.plans.count == 5)
+        library.add(picked: [pick("adobe", "31.99")], today: today)
+        #expect(library.plans.count == 5)
     }
 
     @Test(arguments: [("17.99", "19.99"), ("19.43", "21.59")])

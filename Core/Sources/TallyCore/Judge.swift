@@ -365,25 +365,25 @@ struct Judge {
         // One stray notice is likelier spam than a subscription.
         guard isVerified || relevant.count >= 2 else { return nil }
         // A trial that ran out, with nothing since about a plan.
-        let hasLapsed = emails.filter { $0.kind == .trialEnded }.map(\.day).max().map { over in relevant.allSatisfy { $0.day < over || $0.day == over && $0.kind == .trial } } ?? false
+        let lapsed = emails.filter { $0.kind == .trialEnded }.map(\.day).max().flatMap { over in relevant.allSatisfy { $0.day < over || $0.day == over && $0.kind == .trial } ? over : nil }
         // A price or a schedule is the least that makes a useful entry.
         guard let amount = relevant.last(where: { $0.amount != nil })?.amount ?? nil else {
             guard kind == .subscription || [.trial, .renewalNotice, .started, .charge].contains(latest.kind) else { return nil }
             // Old and priceless is a question nobody can use. That a trial is
             // over still has to reach a plan the person said yes to.
-            return emailDetection(relevant, latest: latest, amount: 0, isOver: hasLapsed).flatMap { $0.status == .ended && hasLapsed == false ? nil : $0 }
+            return emailDetection(relevant, latest: latest, amount: 0, endedOn: lapsed).flatMap { $0.status == .ended && lapsed == nil ? nil : $0 }
         }
-        return emailDetection(relevant, latest: latest, amount: amount, isOver: hasLapsed)
+        return emailDetection(relevant, latest: latest, amount: amount, endedOn: lapsed)
     }
 
-    private func emailDetection(_ relevant: [BillingEvent], latest: BillingEvent, amount: Decimal, isOver: Bool) -> Detection? {
+    private func emailDetection(_ relevant: [BillingEvent], latest: BillingEvent, amount: Decimal, endedOn: Day?) -> Detection? {
         let cadence = explicitCadence ?? inferredCadence(price: NSDecimalNumber(decimal: amount).doubleValue, range: group.service?.monthlyPrice)
         let anchorDay = relevant.last { $0.kind == .charge || $0.kind == .started }?.day ?? latest.day
         let due = relevant.last { $0.effectiveDay != nil && $0.kind != .canceled }?.effectiveDay ?? cadence.next(after: anchorDay)
         // Many services never send receipts, so their silence proves little. It
         // means more for a yearly plan, whose renewal is worth an email.
         let silence = today - max(due, latest.day)
-        let isStale = isOver || silence > (cadence.approximateDays >= 180 ? 60 : 200)
+        let isStale = endedOn != nil || silence > (cadence.approximateDays >= 180 ? 60 : 200)
         let isFresh = silence <= (cadence.approximateDays >= 180 ? 30 : 100)
         let next = due >= today ? due : cadence.upcoming(after: due, onOrAfter: today)
         let isCertain = amount > 0 && isFresh && latest.isSenderVerified && isHearsay == false && (latest.kind == .trial || Self.isAboutTrial(latest) == false)
@@ -397,7 +397,7 @@ struct Judge {
                 ? "Confirmed by \(relevant.count == 1 ? "an email" : "\(relevant.count) emails")"
                 : "Mentioned in \(relevant.count) emails from an address Tally can't match to it"],
             amount: amount, isVariable: false, currency: group.currency, cadence: cadence,
-            firstDay: relevant[0].day, lastDay: anchorDay, nextDay: isStale ? nil : next, priceChange: nil,
+            firstDay: relevant[0].day, lastDay: anchorDay, nextDay: isStale ? nil : next, endedOn: endedOn, priceChange: nil,
             chargeIDs: [], emailIDs: relevant.map(\.id), manageURL: manageURL
         )
     }
@@ -472,6 +472,7 @@ struct Judge {
                 let until = canceled.effectiveDay ?? stated ?? detection.cadence.upcoming(after: detection.lastDay, onOrAfter: canceled.day, anchor: detection.billingDay)
                 detection.status = until >= today ? .ending : .ended
                 detection.nextDay = until >= today ? until : nil
+                detection.endedOn = until
                 detection.reasons.append("Cancelled \(canceled.day.short)")
             }
         }

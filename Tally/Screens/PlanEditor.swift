@@ -214,8 +214,7 @@ struct PlanEditor: View {
             }
         } else {
             store.leaveSample()
-            let known = ServiceCatalog.standard.service(typed: name)?.category
-            let new = Plan(name: name, amount: amount ?? 0, currency: currency, cadence: cadence, nextDay: day, category: known ?? "Other", isBill: isBill, added: store.today)
+            let new = Plan(name: name, amount: amount ?? 0, currency: currency, cadence: cadence, nextDay: day, isBill: isBill, added: store.today)
             store.changeAndFind { $0.add(new) }
         }
         if reminder >= 0, store.isSample == false {

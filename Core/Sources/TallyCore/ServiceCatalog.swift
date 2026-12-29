@@ -40,7 +40,12 @@ public struct ServiceCatalog: Sendable {
     }
     private let byID: [String: Service]
     private let byName: [String: Service]
+    /// Every way to write a service's own names, without spaces or punctuation.
+    private let byWholeName: [String: Service]
     private let byDomain: [String: Service]
+    /// The companies in a row about a kind of business, by every way to write them: `WM COM` is
+    /// `WASTE MANAGEMENT`, and so is `WASTEMANAGEMENT`.
+    private let companyBySpelling: [String: String]
     /// Names too short to search for inside other text, like `X`.
     private let exact: [String: Service]
     /// One-word patterns in order, for finding what a cut-off word began as.
@@ -51,6 +56,7 @@ public struct ServiceCatalog: Sendable {
 
     init(table: String) {
         var services: [Service] = []
+        var companies: [String: String] = [:]
         var category = "Other"
         for line in table.split(separator: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -72,13 +78,25 @@ public struct ServiceCatalog: Sendable {
                 domains: fields.count > 3 ? fields[3].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } : [],
                 isGeneric: fields[0].hasPrefix("~"),
                 manageURL: fields.count > 5 && fields[5].isEmpty == false ? URL(string: "https://" + fields[5]) : nil,
-                patterns: fields[2].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                patterns: fields[2].split { ",;/".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }
                     .map { $0.hasPrefix("=") ? $0 : Descriptor.squash($0) }
             ))
+            for company in fields[2].split(separator: ";").dropFirst().joined().split(separator: ",") {
+                let spellings = company.split(separator: "/").map { Descriptor.squash(String($0).replacing("=", with: "")) }
+                for spelling in spellings {
+                    companies[spelling] = spellings[0]
+                    companies[spelling.replacing(" ", with: "")] = spellings[0]
+                }
+            }
         }
         self.services = services
+        companyBySpelling = companies
         byID = Dictionary(services.map { ($0.id, $0) }) { first, _ in first }
         byName = Dictionary(services.filter { $0.isGeneric == false }.map { (Descriptor.squash($0.name.uppercased()), $0) }) { first, _ in first }
+        let owned = services.filter { $0.isGeneric == false && $0.kind != .spending }
+        byWholeName = Dictionary(
+            owned.map { (Self.plain($0.name), $0) } + owned.flatMap { service in service.patterns.map { (Self.plain($0), service) } }.filter { Self.owners.contains($0.0) == false }
+        ) { first, _ in first }
         byDomain = Dictionary(services.flatMap { service in service.domains.map { ($0, service) } }) { first, _ in first }
         var index: [Substring: [(pattern: String, service: Service)]] = [:]
         var exact: [String: Service] = [:]
@@ -111,11 +129,21 @@ public struct ServiceCatalog: Sendable {
         exact[Descriptor.squash(text.uppercased())] ?? match(in: Descriptor.squash(text.uppercased()))
     }
 
+    /// The company behind a bill, however it's written: "Nelnet loans" and `NELNET STUDENT LN` are both `NELNET`.
+    public func company(named text: String) -> String? {
+        let text = Descriptor.squash(text.uppercased())
+        let found = companyBySpelling[text] ?? bestMatch(in: text) { companyBySpelling[$0] != nil }.flatMap { companyBySpelling[$0.pattern] }
+        return found ?? text.split(separator: " ").lazy.compactMap { $0.count > 5 ? companyBySpelling[String($0)] : nil }.first
+    }
+
     /// What a person typed. For them "Ring" is the one everybody knows. In a bank's
     /// line or an email it can be any shop, so only use this for their own words.
     public func service(typed name: String) -> Service? {
         service(named: name) ?? byName[Descriptor.squash(name.uppercased())]
     }
+
+    /// The one that goes by exactly this name: "HBO", "nyt", "Harrys". Never a kind of business.
+    public func service(exactly name: String) -> Service? { byWholeName[Self.plain(name)] }
 
     public func service(domain: String) -> Service? {
         var labels = domain.lowercased().split(separator: ".")
@@ -151,22 +179,33 @@ public struct ServiceCatalog: Sendable {
         ("GYM", "gym"), ("FITNESS", "gym"), ("YOGA", "gym"), ("PILATES", "gym"), ("INSURANCE", "insurance"), ("THERAPY", "healthcare"), ("COUNSELING", "healthcare")
     ]
 
-    private func match(in text: String) -> Service? {
+    private func match(in text: String) -> Service? { bestMatch(in: text)?.service }
+
+    private func bestMatch(in text: String, where isWanted: (String) -> Bool = { _ in true }) -> (pattern: String, service: Service)? {
         var best: (pattern: String, service: Service)?
         for word in Set(text.split(separator: " ")) {
             for candidate in byFirstWord[word] ?? [] where candidate.pattern.count > (best?.pattern.count ?? 0) {
-                if text.contains(candidate.pattern) {
+                if text.contains(candidate.pattern), isWanted(candidate.pattern) {
                     best = candidate
                     break
                 }
             }
         }
-        return best?.service
+        return best
     }
 
     private static let kinds: [String: ServiceKind] = [
         "sub": .subscription, "mixed": .mixed, "usage": .usage, "bill": .bill, "spend": .spending
     ]
+
+    /// On statements for one product here, but the company sells more under that name.
+    private static let owners: Set<String> = [
+        "37SIGNALS", "ATLASSIAN", "AUTOMATTIC", "CONDENAST", "DOWJONES", "ELECTRONICARTS", "IWG", "LUMEN", "MACPAW", "MATCHGROUP", "METAPLATFORMS", "VOXMEDIA"
+    ]
+
+    private static func plain(_ name: String) -> String {
+        name.uppercased().replacing("+", with: "PLUS").filter { $0.isLetter || $0.isNumber }
+    }
 
     static func identifier(for name: String) -> String {
         name.lowercased().replacing("+", with: "-plus").split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")

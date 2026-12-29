@@ -30,7 +30,7 @@ public extension Library {
 
     /// The currency most of the list is in. Tally never guesses exchange rates.
     var mainCurrency: String {
-        let counts = Dictionary(plans.filter(\.isListed).map { ($0.currency, 1) }, uniquingKeysWith: +)
+        let counts = Dictionary(plans.filter { $0.isListed && $0.amount != nil }.map { ($0.currency, 1) }, uniquingKeysWith: +)
         return counts.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? Locale.current.currency?.identifier ?? "USD"
     }
 

@@ -34,6 +34,18 @@ struct CatalogTests {
         #expect(ServiceCatalog.standard.service(named: "Ring") == nil)
     }
 
+    /// People don't type a service's name the way its logo does.
+    @Test(arguments: [("dropbox", "Dropbox"), ("disney plus", "Disney+"), ("nyt", "New York Times"), ("Harrys", "Harry's"), ("HBO", "HBO Max"), ("Adobe Stock", nil), ("Geico", nil), ("Atlassian", nil)])
+    func aWholeNameIsOneService(text: String, name: String?) {
+        #expect(ServiceCatalog.standard.service(exactly: text)?.name == name)
+    }
+
+    @Test func everyServiceIsKnownByItsOwnName() {
+        let catalog = ServiceCatalog.standard
+        let mistaken = catalog.services.filter { $0.isGeneric == false && $0.kind != .spending && catalog.service(exactly: $0.name)?.id != $0.id }
+        #expect(mistaken.map(\.name) == [])
+    }
+
     @Test(arguments: ["AMAZON MKTPL*2K8XY1AB3", "UBER *TRIP HELP.UBER.COM", "APPLE STORE #R123", "SHELL OIL 57444212"])
     func everydaySpendingIsNotASubscription(line: String) {
         #expect(ServiceCatalog.standard.service(matching: Descriptor(line))?.kind != .subscription)
