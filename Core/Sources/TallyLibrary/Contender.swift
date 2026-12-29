@@ -7,16 +7,16 @@ struct Identity {
     let service: String?
     /// Otherwise, what the name makes it sound like. "Adobe Stock" is Adobe's, "Geico" is some insurance.
     let hint: Service?
-    let name: String
+    private let name: Name
 
     init(typed name: String, service: String? = nil) {
-        self.name = name
+        self.name = Name(name)
         self.service = ServiceCatalog.standard.service(exactly: name)?.id ?? service
         hint = self.service == nil ? ServiceCatalog.standard.service(typed: name) : nil
     }
 
     init(_ detection: Detection) {
-        name = detection.name
+        name = Name(detection.name)
         let known = detection.serviceID.flatMap { ServiceCatalog.standard.service(id: $0) }
         (service, hint) = known?.isGeneric == false ? (known?.id, nil) : (nil, known)
     }
@@ -34,19 +34,38 @@ struct Identity {
 
     func likeness(to other: Identity) -> Likeness? {
         if let service, let theirs = other.service { return service == theirs ? .same : nil }
-        if let certain = service ?? other.service { return certain == (hint ?? other.hint)?.id ? .related : key == other.key ? .lookalike : nil }
-        if key == other.key { return .same }
-        let isPart = words.isEmpty == false && words.isSubset(of: other.words)
-        if let hint, hint.isGeneric, hint.id == other.hint?.id { return words.isEmpty ? .kind : isPart ? .same : nil }
-        return isPart ? .lookalike : nil
+        if let certain = service ?? other.service { return certain == (hint ?? other.hint)?.id ? .related : name.key == other.name.key ? .lookalike : nil }
+        if name.key == other.name.key { return .same }
+        guard let hint, hint.isGeneric, hint.id == other.hint?.id else { return name.isPart(of: other.name) ? .lookalike : nil }
+        if let company = name.company, let theirs = other.name.company { return company == theirs ? .same : nil }
+        return name.words.isEmpty ? .kind : name.isPart(of: other.name) ? .same : nil
+    }
+}
+
+private struct Name {
+    let key: String
+    /// "WASTE MANAGEMENT" for WM.COM, when it's a company with more than one spelling.
+    let company: String?
+    /// What sets the name apart from others of its kind.
+    let words: Set<String>
+    /// Any words in a row, written as one: a bank turns "Bright Horizons" into BRIGHTHORIZONS and SoCalGas into SO CAL GAS.
+    private let runs: Set<String>
+    /// The runs that have everything but common words.
+    private let wholes: Set<String>
+
+    init(_ text: String) {
+        let all = text.uppercased().filter { "'’".contains($0) == false }.split { !$0.isLetter && !$0.isNumber }.prefix(12).map(String.init)
+        key = Descriptor(text).key
+        company = ServiceCatalog.standard.company(named: text)
+        words = Set(all).subtracting(Self.common)
+        let spans = all.indices.flatMap { start in (start..<all.count).map { all[start...$0] } }
+        runs = Set(spans.map { $0.joined() })
+        wholes = words.isEmpty ? [] : Set(spans.filter { [words] in words.isSubset(of: $0) }.map { $0.joined() })
     }
 
-    private var key: String { Descriptor(name).key }
-
-    /// What sets the name apart from others of its kind.
-    private var words: Set<String> {
-        let plain = name.uppercased().filter { "'’".contains($0) == false }
-        return Set(plain.split { !$0.isLetter && !$0.isNumber }.map(String.init)).subtracting(Self.common)
+    /// Whether everything that sets this name apart is in the other one too.
+    func isPart(of other: Name) -> Bool {
+        words.isEmpty == false && (words.isSubset(of: other.words) || wholes.isDisjoint(with: other.runs) == false)
     }
 
     private static let common = Set("""
@@ -66,6 +85,8 @@ struct Contender {
     let amount: Decimal?
     let currency: String
     let isOver: Bool
+    /// The person's own entry, with nothing found for it yet.
+    let isTyped: Bool
     /// Tally can't tell whether it's a subscription, and the person hasn't said so.
     let isUnsure: Bool
     /// Between two that fit equally well, the higher one goes first.
@@ -73,7 +94,7 @@ struct Contender {
 
     init(_ plan: Plan, on today: Day) {
         (identities, amount, currency) = (plan.identities, plan.amount, plan.currency)
-        isOver = plan.status(on: today) == .ended
+        (isOver, isTyped) = (plan.status(on: today) == .ended, plan.isManual)
         isUnsure = plan.detection?.verdict == .unsure && plan.decision != .kept
         standing = plan.isCurrent(on: today) ? 2 : plan.isQuestion(on: today) ? 1 : 0
     }
@@ -81,7 +102,7 @@ struct Contender {
     init(_ detection: Detection) {
         (identities, currency) = ([Identity(detection)], detection.currency)
         amount = detection.isPriceKnown ? detection.amount : nil
-        isOver = detection.status == .ended
+        (isOver, isTyped) = (detection.status == .ended, false)
         isUnsure = detection.verdict == .unsure
         standing = isUnsure ? 1 : 2
     }
@@ -117,7 +138,9 @@ struct Contender {
     }
 
     func likeness(to other: Contender) -> Identity.Likeness? {
-        identities.flatMap { mine in other.identities.compactMap { mine.likeness(to: $0) } }.max { $0.rawValue < $1.rawValue }
+        let best = identities.flatMap { mine in other.identities.compactMap { mine.likeness(to: $0) } }.max { $0.rawValue < $1.rawValue }
+        // Someone who types "Adobe Stock" and "Adobe" means two.
+        return isTyped && other.isTyped && best != .same ? nil : best
     }
 
     /// How sure it is that `other` is this one.

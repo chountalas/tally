@@ -43,6 +43,8 @@ public struct ServiceCatalog: Sendable {
     /// Every way to write a service's own names, without spaces or punctuation.
     private let byWholeName: [String: Service]
     private let byDomain: [String: Service]
+    /// One name for a company in a row about a kind of business: `WM COM` is `WASTE MANAGEMENT`.
+    private let companyBySpelling: [String: String]
     /// Names too short to search for inside other text, like `X`.
     private let exact: [String: Service]
     /// One-word patterns in order, for finding what a cut-off word began as.
@@ -53,6 +55,7 @@ public struct ServiceCatalog: Sendable {
 
     init(table: String) {
         var services: [Service] = []
+        var companies: [String: String] = [:]
         var category = "Other"
         for line in table.split(separator: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -74,16 +77,21 @@ public struct ServiceCatalog: Sendable {
                 domains: fields.count > 3 ? fields[3].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } : [],
                 isGeneric: fields[0].hasPrefix("~"),
                 manageURL: fields.count > 5 && fields[5].isEmpty == false ? URL(string: "https://" + fields[5]) : nil,
-                patterns: fields[2].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                patterns: fields[2].split { ",/".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }
                     .map { $0.hasPrefix("=") ? $0 : Descriptor.squash($0) }
             ))
+            for group in fields[2].split(separator: ",") where group.contains("/") {
+                let spellings = group.split(separator: "/").map { Descriptor.squash(String($0).replacing("=", with: "")) }
+                for spelling in spellings { companies[spelling] = spellings[0] }
+            }
         }
         self.services = services
+        companyBySpelling = companies
         byID = Dictionary(services.map { ($0.id, $0) }) { first, _ in first }
         byName = Dictionary(services.filter { $0.isGeneric == false }.map { (Descriptor.squash($0.name.uppercased()), $0) }) { first, _ in first }
-        let companies = services.filter { $0.isGeneric == false && $0.kind != .spending }
+        let owned = services.filter { $0.isGeneric == false && $0.kind != .spending }
         byWholeName = Dictionary(
-            companies.map { (Self.plain($0.name), $0) } + companies.flatMap { service in service.patterns.map { (Self.plain($0), service) } }.filter { Self.owners.contains($0.0) == false }
+            owned.map { (Self.plain($0.name), $0) } + owned.flatMap { service in service.patterns.map { (Self.plain($0), service) } }.filter { Self.owners.contains($0.0) == false }
         ) { first, _ in first }
         byDomain = Dictionary(services.flatMap { service in service.domains.map { ($0, service) } }) { first, _ in first }
         var index: [Substring: [(pattern: String, service: Service)]] = [:]
@@ -115,6 +123,12 @@ public struct ServiceCatalog: Sendable {
     /// Matches free text such as an email's sender name or plan title.
     public func service(named text: String) -> Service? {
         exact[Descriptor.squash(text.uppercased())] ?? match(in: Descriptor.squash(text.uppercased()))
+    }
+
+    /// The company, when a kind of business has it written in more than one way.
+    public func company(named text: String) -> String? {
+        let text = Descriptor.squash(text.uppercased())
+        return companyBySpelling[text] ?? bestMatch(in: text).flatMap { companyBySpelling[$0.pattern] }
     }
 
     /// What a person typed. For them "Ring" is the one everybody knows. In a bank's
@@ -160,7 +174,9 @@ public struct ServiceCatalog: Sendable {
         ("GYM", "gym"), ("FITNESS", "gym"), ("YOGA", "gym"), ("PILATES", "gym"), ("INSURANCE", "insurance"), ("THERAPY", "healthcare"), ("COUNSELING", "healthcare")
     ]
 
-    private func match(in text: String) -> Service? {
+    private func match(in text: String) -> Service? { bestMatch(in: text)?.service }
+
+    private func bestMatch(in text: String) -> (pattern: String, service: Service)? {
         var best: (pattern: String, service: Service)?
         for word in Set(text.split(separator: " ")) {
             for candidate in byFirstWord[word] ?? [] where candidate.pattern.count > (best?.pattern.count ?? 0) {
@@ -170,7 +186,7 @@ public struct ServiceCatalog: Sendable {
                 }
             }
         }
-        return best?.service
+        return best
     }
 
     private static let kinds: [String: ServiceKind] = [

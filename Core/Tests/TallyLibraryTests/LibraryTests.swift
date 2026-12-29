@@ -200,6 +200,13 @@ struct LibraryTests {
         Case(picks: [pick("Geico")], charges: monthly(4, ending: Day(2026, 6, 3), "120", "GEICO *AUTO"), list: ["Geico 120"]),
         Case(picks: [pick("Insurance")], charges: monthly(4, ending: Day(2026, 6, 3), "120", "GEICO *AUTO"), list: ["Insurance 120"]),
         Case(picks: [pick("Car insurance"), pick("Pet insurance")], charges: monthly(4, ending: Day(2026, 6, 3), "120", "GEICO *AUTO"), list: ["Car insurance -", "Geico Auto 120", "Pet insurance -"]),
+        // The bank's own spelling of a company.
+        Case(picks: [pick("SoCalGas", "45")], charges: monthly(5, ending: Day(2026, 6, 3), "46.10", "SO CAL GAS PAID SCGC"), list: ["SoCalGas 45"]),
+        Case(picks: [pick("Con Edison", "90")], charges: monthly(5, ending: Day(2026, 6, 3), "92", "CON ED OF NY INTELL CK"), list: ["Con Edison 90"]),
+        Case(picks: [pick("Duke Energy bill", "120")], charges: monthly(5, ending: Day(2026, 6, 3), "121", "DUKEENERGY BILL PAY"), list: ["Duke Energy bill 120"]),
+        Case(picks: [pick("Waste Management", "40")], charges: monthly(5, ending: Day(2026, 6, 3), "40", "WM.COM"), list: ["Waste Management 40"]),
+        Case(picks: [pick("Bright Horizons", "900")], charges: monthly(5, ending: Day(2026, 6, 3), "900", "BRIGHTHORIZONS CHILDCARE"), list: ["Bright Horizons 900"]),
+        Case(picks: [pick("Geico", "61")], charges: monthly(5, ending: Day(2026, 6, 3), "61.20", "TRUPANION PET"), list: ["Geico 61", "Trupanion Pet 61.2"]),
         // Two things from one company.
         Case(picks: [pick("Adobe Stock", "29.99"), pick("Adobe")], charges: monthly(4, ending: Day(2026, 6, 3), "29.99", "ADOBE INC"), list: ["Adobe -", "Adobe Stock 29.99"]),
         Case(picks: [pick("Adobe Stock", "29.99"), pick("Adobe")], charges: monthly(4, ending: Day(2026, 6, 3), "59.99", "ADOBE INC"), list: ["Adobe 59.99", "Adobe Stock 29.99"]),
@@ -256,6 +263,9 @@ struct LibraryTests {
         var (library, _) = library([])
         library.add(picked: [pick("Adobe Stock", "29.99"), pick("Adobe", "29.99")], today: today)
         #expect(library.plans.map(\.name) == ["Adobe Stock", "Adobe"])
+        // Also one after the other.
+        library.add(picked: [pick("Adobe Express", "29.99")], today: today)
+        #expect(library.plans.count == 3)
     }
 
     @Test(arguments: [("17.99", "19.99"), ("19.43", "21.59")])
