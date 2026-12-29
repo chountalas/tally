@@ -106,6 +106,11 @@ struct LibraryTests {
         // A later check may only come across the copy.
         library.record(mail: mail.filter { $0.isSenderVerified == false }, from: source, today: today)
         #expect(library.plans.map(\.name) == ["Netflix"])
+        library.file(mail: mail, from: source, isWhole: true)
+        #expect(library.sources.first?.mail.map(\.isSenderVerified) == [true])
+        // Everything was read again and nobody vouches for it any more.
+        library.file(mail: mail.filter { $0.isSenderVerified == false }, from: source, isWhole: true)
+        #expect(library.sources.first?.mail.map(\.isSenderVerified) == [false])
     }
 
     /// These names can be sent to Claude, so none may come from an email.

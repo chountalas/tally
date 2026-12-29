@@ -387,17 +387,22 @@ final class LibraryStore {
             switch source.kind {
             case let .mail(host, address):
                 let provider = MailProvider.all.first { $0.host == host } ?? .other(host: host)
-                let start = source.lastChecked.map { Day($0).adding(days: -3) } ?? today.adding(days: -400)
+                // All of it once more for a mailbox added when Tally believed more senders.
+                let isDue = source.completeThrough == nil
+                let start = (isDue ? nil : source.lastChecked).map { Day($0).adding(days: -3) } ?? today.adding(days: -400)
                 let result = try await MailScanner(provider: provider, address: address, password: secret).scan(since: start) { progress in
                     Task { @MainActor in self.report(progress, for: id) }
                 }
-                change { $0.file(mail: result.events, from: id) }
+                change { library in
+                    library.file(mail: result.events, from: id, isWhole: isDue)
+                    if isDue { library.updateSource(id) { $0.completeThrough = today } }
+                }
             case .appleMail:
                 #if os(macOS)
                 activity[id]?.text = "Looking through Apple Mail…"
                 let folder = try AppleMailFolder(bookmark: secret)
                 defer { folder.close() }
-                // Once a week all of it, for an email an earlier check missed or couldn't confirm.
+                // Once a week all of it, for an email an earlier check missed or got wrong.
                 let isDue = source.completeThrough.map { $0.adding(days: 7) <= today } ?? true
                 // Otherwise what is new, and what was being saved during the last check.
                 let saved = isDue ? .distantPast : source.lastChecked?.addingTimeInterval(-24 * 3600) ?? .distantPast
@@ -405,7 +410,7 @@ final class LibraryStore {
                     Task { @MainActor in self.report(progress, for: id) }
                 }
                 change { library in
-                    library.file(mail: result.events, from: id)
+                    library.file(mail: result.events, from: id, isWhole: isDue)
                     if isDue { library.updateSource(id) { $0.completeThrough = today } }
                 }
                 guard let last = result.lastActive else { throw SourceNotice(errorDescription: AppleMail.Failure.empty.errorDescription) }
