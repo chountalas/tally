@@ -40,6 +40,12 @@ struct CatalogTests {
         #expect(ServiceCatalog.standard.service(exactly: text)?.name == name)
     }
 
+    /// Pressing Return in the picker takes the first one if it has exactly that name.
+    @Test(arguments: [("GitHub", "GitHub"), ("Box", "Box"), ("disney plus", "Disney+"), ("nyt", "New York Times")])
+    func searchingPutsTheExactNameFirst(text: String, name: String) {
+        #expect(ServiceCatalog.standard.search(text).first?.name == name)
+    }
+
     @Test func everyServiceIsKnownByItsOwnName() {
         let catalog = ServiceCatalog.standard
         let mistaken = catalog.services.filter { $0.isGeneric == false && $0.kind != .spending && catalog.service(exactly: $0.name)?.id != $0.id }

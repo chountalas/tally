@@ -61,6 +61,8 @@ struct SheetFrame<Top: View, Content: View>: View {
     let action: String
     let isReady: Bool
     var isWorking = false
+    /// Only on a Mac.
+    var width: CGFloat = 480
     /// Return in a field can call this before the form is ready, so it checks for itself.
     let perform: () -> Void
     @ViewBuilder let top: Top
@@ -84,7 +86,7 @@ struct SheetFrame<Top: View, Content: View>: View {
             .padding(.vertical, 14)
         }
         .background(Theme.Colors.sheetGround)
-        .frame(width: 480)
+        .frame(width: width)
         // A text field keeps Return to itself, so the main button never hears it.
         .onSubmit(perform)
         #else

@@ -59,6 +59,8 @@ final class LibraryStore {
     @ObservationIgnored private var era = 0
 
     var isUpdating: Bool { activity.isEmpty == false }
+    /// The person's own list, also while the sample is showing.
+    var ownLibrary: Library { isSample ? own : library }
 
     // MARK: Opening
 
@@ -193,7 +195,7 @@ final class LibraryStore {
             while needsSave {
                 needsSave = false
                 // The sample can open while this waits its turn.
-                let list = isSample ? own : library
+                let list = ownLibrary
                 do {
                     try await Self.write(list, to: file)
                 } catch {
@@ -557,6 +559,8 @@ struct Overview {
     let currency: String
     let subscriptions: Decimal
     let subscriptionCount: Int
+    /// How many of those add nothing to the total, because nobody has said what they cost.
+    let unpricedCount: Int
     let billCount: Int
     /// Monthly totals by currency. Tally doesn't guess exchange rates.
     let subscriptionTotals: [String: Decimal]
@@ -576,6 +580,7 @@ struct Overview {
         otherCurrencies = totals.filter { [currency] in $0.key != currency && $0.value > 0 }
         let running = library.plans.filter { $0.isRunning(on: today) }
         subscriptionCount = running.count { $0.isBill == false }
+        unpricedCount = running.count { $0.isBill == false && $0.amount == nil }
         billCount = running.count { $0.isBill }
         questions = library.questions(on: today)
         notices = library.notices(on: today)

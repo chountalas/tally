@@ -59,6 +59,7 @@ struct SheetContent: View {
             switch sheet {
             case let .newPlan(name): PlanEditor(plan: nil, name: name)
             case let .editPlan(id): PlanEditor(plan: store.library.plans.first { $0.id == id })
+            case .picker: ServicePicker()
             case .mail: ConnectMailSheet(address: "", host: nil)
             case let .reconnectMail(host, address): ConnectMailSheet(address: address, host: host)
             case .bank: ConnectBankSheet()

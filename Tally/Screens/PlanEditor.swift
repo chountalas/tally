@@ -21,6 +21,8 @@ struct PlanEditor: View {
     @State private var currency: String
     @State private var cadence: Cadence
     @State private var nextDate: Date
+    /// One picked off the list may not have a day yet.
+    @State private var knowsDay: Bool
     @State private var category: String
     @State private var isBill: Bool
     @State private var notes: String
@@ -39,6 +41,7 @@ struct PlanEditor: View {
         _currency = State(initialValue: plan?.currency ?? Locale.current.currency?.identifier ?? "USD")
         _cadence = State(initialValue: plan?.cadence ?? .monthly)
         _nextDate = State(initialValue: (plan?.nextDay(on: .today()) ?? Day.today().adding(months: 1)).date())
+        _knowsDay = State(initialValue: plan == nil || plan?.nextDay(on: .today()) != nil)
         _category = State(initialValue: plan?.category ?? "Other")
         _isBill = State(initialValue: plan?.isBill ?? false)
         _notes = State(initialValue: plan?.edits.notes ?? "")
@@ -64,7 +67,11 @@ struct PlanEditor: View {
             identity
         } content: {
             // While typing, matches go right under the name, clear of a phone's keyboard.
-            if plan == nil, isNamed { LeftOut(search: name) }
+            if plan == nil {
+                if isNamed { LeftOut(search: name) } else {
+                    Button("Pick several from a list…") { navigator.sheet = .picker }.rowButton().foregroundStyle(Theme.Colors.coralText).listRowBackground(Theme.Colors.row)
+                }
+            }
             Section {
                 LabeledContent("Price") {
                     HStack(spacing: 8) {
@@ -78,7 +85,11 @@ struct PlanEditor: View {
                     }
                 }
                 Picker("Billed", selection: $cadence) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }
-                if hasDay { DatePicker(isEnding ? "Last day" : "Next charge", selection: $nextDate, displayedComponents: .date) }
+                if knowsDay {
+                    DatePicker(isEnding ? "Last day" : "Next charge", selection: $nextDate, displayedComponents: .date)
+                } else if plan?.status(on: store.today) == .active {
+                    Button("Add next charge…") { knowsDay = true }.rowButton().foregroundStyle(Theme.Colors.coralText)
+                }
                 if plan == nil { billToggle }
             }
             .listRowBackground(Theme.Colors.row)
@@ -176,8 +187,6 @@ struct PlanEditor: View {
         Reminders.usual(isTrial: plan?.status(on: store.today) == .trial, isBill: isBill, cadence: cadence, settings: store.library.settings)
     }
 
-    private var hasDay: Bool { plan == nil || plan?.nextDay(on: store.today) != nil }
-
     private var currencies: [String] {
         let common = ["USD", "CAD", "EUR", "GBP", "AUD", "NZD", "JPY", "CHF", "INR", "MXN", "BRL", "SEK", "NOK", "DKK", "SGD", "HKD", "ZAR"]
         return common.contains(currency) ? common : [currency] + common
@@ -200,9 +209,11 @@ struct PlanEditor: View {
                     // Only what was changed counts as a correction. The rest keeps following the bank.
                     if name != plan.name { saved.edits.name = name }
                     if let amount, amount != plan.amount { (saved.edits.amount, saved.edits.amountSetOn) = (amount, store.today) }
-                    if currency != plan.currency { saved.edits.currency = currency }
-                    if cadence != plan.cadence { saved.edits.cadence = cadence }
-                    if day != plan.nextDay(on: store.today), plan.nextDay(on: store.today) != nil {
+                    // A price on one nothing was found for yet goes with what stands beside it.
+                    let isPriced = plan.isManual && amount != nil
+                    if currency != plan.currency || isPriced { saved.edits.currency = currency }
+                    if cadence != plan.cadence || isPriced { saved.edits.cadence = cadence }
+                    if day != plan.nextDay(on: store.today), knowsDay {
                         if isEnding { saved.end(on: day) } else { saved.edits.nextDay = day }
                     }
                     if category != plan.category { saved.edits.category = category }

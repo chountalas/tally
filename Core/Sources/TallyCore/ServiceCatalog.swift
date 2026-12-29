@@ -145,6 +145,12 @@ public struct ServiceCatalog: Sendable {
     /// The one that goes by exactly this name: "HBO", "nyt", "Harrys". Never a kind of business.
     public func service(exactly name: String) -> Service? { byWholeName[Self.plain(name)] }
 
+    /// What someone typing this may be looking for. One with exactly that name comes first.
+    public func search(_ text: String) -> [Service] {
+        let exact = service(exactly: text)
+        return [exact].compactMap(\.self) + services.filter { $0.isGeneric == false && $0.kind != .spending && $0.id != exact?.id && $0.name.localizedStandardContains(text) }
+    }
+
     public func service(domain: String) -> Service? {
         var labels = domain.lowercased().split(separator: ".")
         while labels.count >= 2 {
