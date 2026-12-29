@@ -96,7 +96,7 @@ public enum StatementReader {
 
     /// Banks show spending as negative, many cards as positive. Businesses Tally
     /// knows settle it; otherwise there are always more purchases than deposits.
-    static func spendingIsNegative(_ rows: [(amount: Decimal, text: String)]) -> Bool {
+    private static func spendingIsNegative(_ rows: [(amount: Decimal, text: String)]) -> Bool {
         let known = rows.suffix(600).filter { ServiceCatalog.standard.service(matching: Descriptor($0.text)) != nil }
         for sample in [known, rows] {
             let below = sample.count { $0.amount < 0 }, above = sample.count { $0.amount > 0 }
@@ -118,7 +118,7 @@ public enum StatementReader {
     }
 
     /// Two files that overlap give the same line the same id, so it counts once.
-    private static func charge(
+    static func charge(
         day: Day, amount: Decimal, currency: String, descriptor: String, memo: String?, category: String?, account: String, counts: inout [String: Int]
     ) -> Charge {
         let line = "\(day.number)|\(amount)|\(currency)|\(descriptor.lowercased())|\(account.lowercased())"

@@ -12,6 +12,8 @@ enum PageText {
 
     private static let mostPages = 80
     private static let mostLines = 10_000
+    /// Enough for 80 scanned pages. More takes long and says nothing.
+    private static let mostPixels = 400_000_000
 
     /// A page without text in it is a scan, and gets read as a picture.
     static func lines(inPDF data: Data) async throws -> [String] {
@@ -19,13 +21,16 @@ enum PageText {
         // Leaving out the rest would look as if that was all.
         guard document.pageCount <= mostPages else { throw StatementReader.Failure.tooLarge }
         var lines: [String] = []
+        var pixels = 0
         for index in 0..<document.pageCount {
             try Task.checkCancellation()
             guard let page = document.page(at: index) else { continue }
             let pieces = page.selection(for: page.bounds(for: .cropBox))?.selectionsByLine().map { Piece(text: $0.string ?? "", box: $0.bounds(for: page)) } ?? []
             if pieces.reduce(0, { $0 + $1.text.count(where: \.isLetter) }) > 20 {
                 lines += joined(pieces)
-            } else if let picture = picture(of: page) {
+            } else if let picture = autoreleasepool(invoking: { picture(of: page) }) {
+                pixels += picture.width * picture.height
+                guard pixels <= mostPixels else { throw StatementReader.Failure.tooLarge }
                 lines += try await self.lines(in: picture)
             }
             guard lines.count <= mostLines else { throw StatementReader.Failure.tooLarge }
@@ -49,11 +54,12 @@ enum PageText {
         let bounds = page.rotation % 180 == 0 ? page.bounds(for: .cropBox).size : CGSize(width: page.bounds(for: .cropBox).height, height: page.bounds(for: .cropBox).width)
         // Around 200 dots to the inch, enough for small print.
         let scale = min(2.8, 4000 / max(bounds.width, bounds.height, 1))
+        // Grey, since the text reader holds on to every page and color takes four times the memory.
         guard let context = CGContext(
             data: nil, width: Int(bounds.width * scale), height: Int(bounds.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
         ) else { return nil }
-        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
         context.scaleBy(x: scale, y: scale)
         page.draw(with: .cropBox, to: context)
@@ -78,11 +84,19 @@ public extension StatementReader {
     /// A statement made for printing.
     static func readPDF(_ data: Data) async throws -> Statement {
         guard data.count <= mostBytes else { throw Failure.tooLarge }
-        let printed = PrintedStatement(lines: try await PageText.lines(inPDF: data))
+        return try statement(from: try PrintedStatement(lines: try await PageText.lines(inPDF: data)))
+    }
+
+    internal static func statement(from printed: PrintedStatement) throws -> Statement {
         // One that is mostly guesswork is better left out.
-        guard printed.charges > 0, printed.unreadable < printed.rows.count else { throw Failure.noCharges }
-        var statement = try read(rows: printed.rows)
-        statement.unreadable += printed.unreadable
-        return statement
+        guard printed.hasCharges, printed.unreadable <= printed.entries.count else { throw Failure.noCharges }
+        let currency = AmountStyle(samples: printed.entries.map(\.sign)).currency
+        var counts: [String: Int] = [:]
+        return Statement(charges: printed.entries.map { entry in
+            charge(
+                day: entry.day, amount: entry.amount, currency: entry.currency.isEmpty ? currency : entry.currency, descriptor: entry.text,
+                memo: nil, category: nil, account: "", counts: &counts
+            )
+        }, unreadable: printed.unreadable)
     }
 }
