@@ -255,6 +255,17 @@ public struct Library: Codable, Sendable, Equatable {
         }
     }
 
+    /// The known services on the list now.
+    public func currentServices(on today: Day) -> Set<String> {
+        Set(plans.filter { $0.isCurrent(on: today) }.flatMap(\.identities).compactMap(\.service))
+    }
+
+    /// Whether what someone calls this is on the list now.
+    public func hasCurrent(named name: String, on today: Day) -> Bool {
+        let named = Identity(typed: name)
+        return plans.contains { $0.isCurrent(on: today) && $0.identities.contains { named.likeness(to: $0) == .same } }
+    }
+
     public mutating func update(_ id: UUID, _ change: (inout Plan) -> Void) {
         guard let index = plans.firstIndex(where: { $0.id == id }) else { return }
         change(&plans[index])

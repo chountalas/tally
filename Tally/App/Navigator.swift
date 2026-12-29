@@ -38,6 +38,7 @@ enum Screen: String, CaseIterable, Identifiable {
 enum Sheet: Identifiable, Equatable {
     case newPlan(named: String = "")
     case editPlan(UUID)
+    case picker
     case mail
     case reconnectMail(host: String, address: String)
     case bank

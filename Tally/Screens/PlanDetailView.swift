@@ -108,7 +108,7 @@ struct PlanDetailView: View {
     private var sentence: String {
         guard let next = plan.nextDay(on: today) else {
             let last = plan.detection.map { "Last charged \($0.lastDay.label(relativeTo: today))." }
-            return status == .ended ? "Ended. \(last ?? "")" : last ?? ""
+            return status == .ended ? "Ended. \(last ?? "")" : last ?? "Add its next charge in Edit, and Tally reminds you before it."
         }
         let phrase = next.phrase(relativeTo: today)
         let day = phrase.hasPrefix("on ") ? next.label(relativeTo: today) : "\(next.label(relativeTo: today)), \(phrase)"
@@ -118,7 +118,7 @@ struct PlanDetailView: View {
         case .ending: return "Cancelled, yours until \(day).\(hasPrice ? " That saves you \(other)." : "")"
         default:
             let varies = plan.detection?.isVariable == true && plan.edits.amount == nil ? " The amount changes each time." : ""
-            return "\(plan.isBill ? "Due" : "Renews") \(day).\(hasPrice ? "" : " No receipt says what it costs.")\(varies)"
+            return "\(plan.isBill ? "Due" : "Renews") \(day).\(hasPrice || plan.isManual ? "" : " No receipt says what it costs.")\(varies)"
         }
     }
 

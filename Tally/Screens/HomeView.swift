@@ -141,7 +141,10 @@ private struct Total: View {
             let others = overview.billTotals.filter { [overview] in $0.key != overview.currency && $0.value > 0 }
             return ["a month in bills, or \(year) a year.", "No paid subscriptions right now."] + (others.isEmpty ? [] : ["Plus \(others.listed) a month in other currencies."])
         }
-        var details = overview.subscriptionCount == 0 ? ["a month. No paid subscriptions right now."] : ["a month, or \(year) a year."]
+        let unpriced = overview.unpricedCount
+        var details = overview.subscriptionCount == 0 ? ["a month. No paid subscriptions right now."]
+            : unpriced == overview.subscriptionCount ? ["a month so far."] : ["a month, or \(year) a year."]
+        if unpriced > 0 { details.append("\(unpriced) \(unpriced == 1 ? "has" : "have") no price yet.") }
         if overview.billCount > 0 { details.append("Bills are another \(overview.billTotals.sum(mainly: overview.currency, rounded: true)) a month.") }
         if overview.otherCurrencies.isEmpty == false { details.append("Plus \(overview.otherCurrencies.listed) a month in other currencies.") }
         return details
@@ -204,7 +207,7 @@ private struct MoreWays: View {
             if sources.contains(where: { $0.kind.isMail }) == false { WayRow.mail { navigator.sheet = .mail } }
             if sources.contains(where: { $0.kind == .bank }) == false { WayRow.bank { navigator.sheet = .bank } }
             WayRow.file { navigator.isPickingFile = true }
-            WayRow.typing { navigator.sheet = .newPlan() }
+            WayRow.picking { navigator.sheet = .picker }
         }
     }
 }
