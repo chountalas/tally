@@ -47,6 +47,9 @@ struct BillingEmailTests {
         // iCloud splits its verdict across headers; the topmost DMARC one is final.
         #expect(passes("bimi.icloud.com; bimi=none", "dmarc.icloud.com; dmarc=pass header.from=netflix.com", from: "icloud.com"))
         #expect(passes("dmarc.icloud.com; dmarc=none", "dmarc.icloud.com; dmarc=pass header.from=netflix.com", from: "icloud.com") == false)
+        // So does Fastmail, with all that matters in the last one.
+        #expect(passes("mx3.messagingengine.com; x-csa=none", "mx3.messagingengine.com; dkim=pass header.d=netflix.com; dmarc=pass header.from=netflix.com", from: "messagingengine.com"))
+        #expect(passes("mx3.messagingengine.com; dmarc=none", "mx3.messagingengine.com; dmarc=pass header.from=netflix.com", from: "messagingengine.com") == false)
         // A verdict tucked inside an address or a comment is the sender's own.
         #expect(passes("mx.example.com; spf=pass smtp.mailfrom=\"dmarc=pass header.from=netflix.com\"@attacker.example; dmarc=fail header.from=netflix.com") == false)
         #expect(passes("mx.example.com; spf=pass (x; dmarc=pass header.from=netflix.com) smtp.mailfrom=a@b.example") == false)
@@ -71,6 +74,17 @@ struct BillingEmailTests {
         #expect(try isTrusted("dmarc=pass\theader.from=netflix.com"))
     }
 
+    /// An email moved into Gmail from another account can carry a verdict its sender wrote.
+    @Test(arguments: [
+        ("Received: by 2002:a05:6402:2c5:b0:5d0:1 with SMTP id q5;\r\n        Sun, 17 May 2026 09:00:00 -0700 (PDT)", true), ("Received: by 10.28.1.2 with SMTP id q5; Sun, 17 May 2026 09:00:00 -0700 (PDT)", true),
+        ("Received: from scam.example by p00.mail.example with ESMTPS id q5", false), ("Received: from by 10.28.1.2 with SMTP id q5 by p00.mail.example with ESMTPS", false),
+        ("Received: by 2002:c000:204::1 with SMTP id q5", false), ("Received: from p00.mail.example\r\nReceived: by 10.28.1.2 with SMTP id q5", false), ("X-A: a", false)
+    ])
+    func onlyAnEmailGoogleDeliveredHasItsVerdict(top: String, isTrusted: Bool) throws {
+        let raw = "\(top)\r\nAuthentication-Results: mx.google.com; dmarc=pass header.from=netflix.com\r\nFrom: Netflix <info@netflix.com>\r\n\r\nHi"
+        #expect(try #require(MIMEMessage(data: Data(raw.utf8), trustedServer: "google.com")).isAuthenticated == isTrusted)
+    }
+
     /// Google puts its verdict right above the sender's first line, which may start with a space.
     @Test(arguments: [
         "X-A:\u{301}\r\n ; dmarc=pass header.from=netflix.com", "X-A:\u{200D}\r\n ; dmarc=pass header.from=netflix.com", "X-A\r\n ; dmarc=pass header.from=netflix.com",
@@ -78,7 +92,7 @@ struct BillingEmailTests {
     ])
     func aLineOfTheSenderNeverJoinsTheVerdict(first: String) throws {
         func isTrusted(_ verdict: String) throws -> Bool {
-            let raw = "Authentication-Results: mx.google.com;\r\n       spf=pass (google.com: domain of a@b.example) smtp.mailfrom=a@b.example\(verdict)\r\nFrom: Netflix <info@netflix.com>\r\n\r\nHi"
+            let raw = "Received: by 10.28.1.2 with SMTP id q5\r\nAuthentication-Results: mx.google.com;\r\n       spf=pass (google.com: domain of a@b.example) smtp.mailfrom=a@b.example\(verdict)\r\nFrom: Netflix <info@netflix.com>\r\n\r\nHi"
             return try #require(MIMEMessage(data: Data(raw.utf8), trustedServer: "google.com")).isAuthenticated
         }
         #expect(try isTrusted("\r\n\(first)") == false)

@@ -18,7 +18,8 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     public let added: Day
     public var lastChecked: Date?
     /// The last day a bank has answered for in full. The next update starts
-    /// from here, so a day it left out is asked for again.
+    /// from here, so a day it left out is asked for again. For email, the last
+    /// day all of it was read.
     public var completeThrough: Day?
     /// Accounts whose whole history has been read. A card the person adds at
     /// the bank feed later is missing here, so its past gets read too.
@@ -100,12 +101,16 @@ public struct Library: Codable, Sendable, Equatable {
     }
 
     /// Files new data under its source. Seeing the same item twice is normal,
-    /// since every update looks back a few days.
-    public mutating func file(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID) {
+    /// since every update looks back a few days. `isWhole` is for a source that was
+    /// read from the start: what it says about a sender then replaces what an
+    /// earlier Tally, with looser rules, had made of the same email.
+    public mutating func file(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID, isWhole: Bool = false) {
+        // The same email can be in two accounts, and only one of them may be able to vouch for its sender.
+        let vouched: (BillingEvent, BillingEvent) -> BillingEvent = { $0.isSenderVerified && $1.isSenderVerified == false ? $0 : $1 }
         updateSource(id) { source in
             source.charges = Self.merged(source.charges, charges).sorted { ($0.day, $0.id) < ($1.day, $1.id) }
-            // The same email can be in two accounts, and only one of them may be able to vouch for its sender.
-            source.mail = Self.merged(source.mail, mail) { $0.isSenderVerified && $1.isSenderVerified == false ? $0 : $1 }.sorted { ($0.day, $0.id) < ($1.day, $1.id) }
+            let mail = isWhole ? Self.merged(source.mail, Self.merged([], mail, choosing: vouched)) : Self.merged(source.mail, mail, choosing: vouched)
+            source.mail = mail.sorted { ($0.day, $0.id) < ($1.day, $1.id) }
         }
     }
 

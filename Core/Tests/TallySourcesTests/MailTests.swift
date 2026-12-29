@@ -36,6 +36,7 @@ private final class ScriptedStream: ByteStream, @unchecked Sendable {
 }
 
 private let receipt = """
+Received: by 10.28.1.2 with SMTP id q5\r
 From: Netflix <info@account.netflix.com>\r
 Subject: Your Netflix receipt\r
 Message-ID: <one@netflix.com>\r
