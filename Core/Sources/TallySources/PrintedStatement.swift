@@ -14,7 +14,7 @@ enum PrintedStatement {
         var heading: Direction?
         var balance: Decimal?
         for line in lines {
-            guard var entry = Entry(line, isDayFirst: isDayFirst, latest: latest) else {
+            guard var entry = Entry(line, isDayFirst: isDayFirst, latest: latest) ?? Entry(line, after: entries.last) else {
                 heading = Direction.named(by: line, current: heading)
                 if line.localizedCaseInsensitiveContains("balance"), let amount = trailingAmounts(in: line[...]).amounts.last { balance = value(of: amount) }
                 continue
@@ -52,6 +52,8 @@ enum PrintedStatement {
             let text = line.lowercased()
             // Longer ones are small print. A total comes at the end of the lines it adds up.
             guard text.count <= 60, text.hasPrefix("total") == false else { return current }
+            // The top of a table with money going both ways.
+            if text.contains("date"), text.contains("balance") { return nil }
             let isInto = ["deposit", "additions", "credits", "payments received", "money in", "paid in"].contains(where: text.contains)
             let isOut = ["withdrawal", "purchase", "subtractions", "debits", "money out", "paid out", "new charges", "fees", "cash advances", "checks paid"].contains(where: text.contains)
             if isInto, isOut { return nil }
@@ -72,18 +74,29 @@ enum PrintedStatement {
         var direction: Direction?
 
         init?(_ line: String, isDayFirst: Bool, latest: Day) {
-            guard let (first, rest) = PrintedStatement.leadingDay(in: line[...], isDayFirst: isDayFirst, latest: latest),
+            guard let (day, rest) = PrintedStatement.leadingDay(in: line[...], isDayFirst: isDayFirst, latest: latest),
                   // "Dec 16 - Jan 15" is what the statement covers.
                   rest.prefixMatch(of: /([-–—]|to\b|through\b)/) == nil else { return nil }
             // The day it was posted often comes second.
-            let words = PrintedStatement.leadingDay(in: rest, isDayFirst: isDayFirst, latest: latest)?.rest ?? rest
+            self.init(day: day, words: PrintedStatement.leadingDay(in: rest, isDayFirst: isDayFirst, latest: latest)?.rest ?? rest)
+        }
+
+        /// Some banks print the date only once for everything on one day. An amount
+        /// with a balance after it can't be anything else.
+        init?(_ line: String, after last: Entry?) {
+            guard let last, last.balance != nil else { return nil }
+            self.init(day: last.day, words: line[...])
+            guard balance != nil else { return nil }
+        }
+
+        private init?(day: Day, words: Substring) {
             let (text, amounts) = PrintedStatement.trailingAmounts(in: words)
             let name = text.trimmingCharacters(in: .whitespaces)
             guard name.count(where: \.isLetter) >= 2, name.localizedCaseInsensitiveContains("balance") == false else { return nil }
             // Apple Card puts "3% $0.33", the cash back, before the amount.
             let hasCashBack = amounts.count == 2 && name.hasSuffix("%")
             guard let written = hasCashBack ? amounts.last : amounts.first, let amount = PrintedStatement.value(of: written) else { return nil }
-            day = first
+            self.day = day
             self.text = hasCashBack ? name.replacing(/\s*\d+%$/, with: "") : name
             self.amount = amount
             balance = amounts.count > 1 && hasCashBack == false ? amounts.last.flatMap(PrintedStatement.value) : nil

@@ -30,6 +30,10 @@ private let statements = [
         "Statement period 16 Dec 2025 to 15 Jan 2026", "Date Description Withdrawals Deposits Balance", "Opening balance 900.00",
         "28 Dec NETFLIX.COM 15.49 884.51", "02 Jan PAYROLL ACME 2,000.00 2,884.51", "03 Jan SPOTIFY USA 11.99 2,872.52"
     ]),
+    Printed(name: "one date for a whole day", lines: [
+        "Your statement: 16 December to 15 January, 2026", "Money in 2,000.00", "Date Description Money out Money in Balance", "Balance brought forward 900.00",
+        "28 December NETFLIX.COM 15.49 884.51", "2 January PAYROLL ACME 2,000.00 2,884.51", "3 January SPOTIFY USA 11.99 2,872.52"
+    ]),
     Printed(name: "cash back before the amount", lines: [
         "Dec 16 - Jan 15, 2026", "12/28/2025 NETFLIX.COM 1% $0.15 $15.49", "01/02/2026 ACH Deposit Internet transfer -$2,000.00", "01/03/2026 SPOTIFY USA 2% $0.24 $11.99"
     ])
@@ -42,6 +46,13 @@ private let statements = [
     #expect(charges.map(\.day) == [Day(2025, 12, 28), Day(2026, 1, 2), Day(2026, 1, 3)], name)
     #expect(charges.map(\.amount) == [Decimal(string: "15.49"), -2000, Decimal(string: "11.99")], name)
     #expect(charges.first?.descriptor.hasPrefix("NETFLIX.COM") == true, name)
+}
+
+@Test func aChargeWithoutADateHappenedOnTheLastOne() throws {
+    let rows = PrintedStatement.rows(in: ["Balance brought forward 100.00", "28 Dec 2025 NETFLIX.COM 15.49 84.51", "SPOTIFY USA 11.99 72.52", "REFUND ACME 5.00 77.52"], today: Day(2026, 6, 1))
+    let charges = try StatementReader.read(rows: rows).charges
+    #expect(charges.map(\.day) == Array(repeating: Day(2025, 12, 28), count: 3))
+    #expect(charges.map(\.amount) == [Decimal(string: "15.49"), Decimal(string: "11.99"), -5])
 }
 
 /// Columns are separate pieces of text in a real PDF, drawn in any order.
