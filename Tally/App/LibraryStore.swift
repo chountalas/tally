@@ -416,6 +416,29 @@ final class LibraryStore {
         source.lastChecked.map { Day($0).adding(days: -3) } ?? today.adding(days: -400)
     }
 
+    private func checkMailbox(_ source: Source, host: String, address: String, password: String) async throws {
+        let provider = MailProvider.all.first { $0.host == host } ?? .other(host: host)
+        // All of it once more for a mailbox added when Tally believed more senders.
+        let isDue = source.completeThrough == nil
+        let start = isDue ? today.adding(days: -400) : mailStart(of: source)
+        let result = try await MailScanner(provider: provider, address: address, password: password).scan(since: start) { progress in
+            Task { @MainActor in self.report(progress, for: source.id) }
+        }
+        change { library in
+            library.file(mail: result.events, from: source.id, isWhole: isDue)
+            if isDue { library.updateSource(source.id) { $0.completeThrough = today } }
+        }
+    }
+
+    private func checkGmail(_ source: Source, key: String) async throws {
+        guard let clientID = Self.googleClientID else { throw GoogleSignIn.Failure.signedOut }
+        activity[source.id]?.text = "Looking through Gmail…"
+        let result = try await GmailScanner(clientID: clientID, key: key).scan(since: mailStart(of: source)) { progress in
+            Task { @MainActor in self.report(progress, for: source.id) }
+        }
+        change { $0.file(mail: result.events, from: source.id) }
+    }
+
     private func check(_ id: UUID) async {
         guard let source = library.sources.first(where: { $0.id == id }) else { return }
         let started = Date.now
@@ -424,25 +447,8 @@ final class LibraryStore {
             guard let secret = try secrets.secret(for: id.uuidString) else { throw source.kind == .appleMail ? AppleMail.Failure.noAccess : MissingSecret() }
             used = secret
             switch source.kind {
-            case let .mail(host, address):
-                let provider = MailProvider.all.first { $0.host == host } ?? .other(host: host)
-                // All of it once more for a mailbox added when Tally believed more senders.
-                let isDue = source.completeThrough == nil
-                let start = isDue ? today.adding(days: -400) : mailStart(of: source)
-                let result = try await MailScanner(provider: provider, address: address, password: secret).scan(since: start) { progress in
-                    Task { @MainActor in self.report(progress, for: id) }
-                }
-                change { library in
-                    library.file(mail: result.events, from: id, isWhole: isDue)
-                    if isDue { library.updateSource(id) { $0.completeThrough = today } }
-                }
-            case .google:
-                guard let clientID = Self.googleClientID else { throw GoogleSignIn.Failure.signedOut }
-                activity[id]?.text = "Looking through Gmail…"
-                let result = try await GmailScanner(clientID: clientID, key: secret).scan(since: mailStart(of: source)) { progress in
-                    Task { @MainActor in self.report(progress, for: id) }
-                }
-                change { $0.file(mail: result.events, from: id) }
+            case let .mail(host, address): try await checkMailbox(source, host: host, address: address, password: secret)
+            case .google: try await checkGmail(source, key: secret)
             case .appleMail:
                 #if os(macOS)
                 activity[id]?.text = "Looking through Apple Mail…"
