@@ -40,8 +40,7 @@ struct WelcomeView: View {
             Button { navigator.sheet = .mail } label: { Text("Connect your email").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
             #endif
             Button { navigator.sheet = .picker } label: { Text("Pick them from a list").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tally).padding(.top, -10)
-            VStack(alignment: .leading, spacing: 4) {
-                FormTitle("Other ways")
+            PageSection(title: "Other ways") {
                 // Two side by side on a Mac.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 36, alignment: .topLeading)], spacing: 0) {
                     #if os(macOS)
