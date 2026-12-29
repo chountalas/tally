@@ -79,13 +79,15 @@ public struct MIMEMessage: Sendable {
             let text = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1) ?? ""
             // Only real line breaks: Swift also counts U+2028 and friends, which
             // would let a sender start a header in the middle of another.
-            for line in text.split(omittingEmptySubsequences: true, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }) {
-                if line.first == " " || line.first == "\t" {
+            for line in text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }) {
+                // One scalar at a time: a mark right after a colon makes one character with it.
+                let scalars = line.unicodeScalars
+                if scalars.first == " " || scalars.first == "\t" {
                     let more = " " + line.trimmingCharacters(in: .whitespaces)
                     if current == Self.verdictHeader { verdicts[verdicts.count - 1] += more } else if let current { headers[current, default: ""] += more }
-                } else if let colon = line.firstIndex(of: ":") {
-                    let name = line[..<colon].lowercased()
-                    let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                } else if let colon = scalars.firstIndex(of: ":") {
+                    let name = String(scalars[..<colon]).lowercased()
+                    let value = String(scalars[scalars.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
                     if name == "received", verdicts.isEmpty == false { isPastVerdicts = true }
                     if name == Self.verdictHeader {
                         // Below the first hop the sender could have written it,
@@ -103,6 +105,10 @@ public struct MIMEMessage: Sendable {
                     } else {
                         current = nil
                     }
+                } else {
+                    // Not a header. What is folded under it must not join the
+                    // one above, which may be the server's verdict.
+                    current = nil
                 }
             }
             self.headers = headers

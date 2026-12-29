@@ -68,6 +68,13 @@ struct BillingEmailTests {
         #expect(try isTrusted("dmarc=pass\theader.from=netflix.com"))
     }
 
+    /// The sender's first line comes right after the server's verdict. Whatever it is, it ends that verdict.
+    @Test(arguments: ["X-A:\u{301}\r\n", "X-A:\u{200D}\r\n", "X-A\r\n", "\r"])
+    func aLineOfTheSenderNeverJoinsTheVerdict(first: String) throws {
+        let raw = "Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=attacker.example\r\n\(first) ; dmarc=pass header.from=netflix.com\r\nFrom: Netflix <info@netflix.com>\r\n\r\nHi"
+        #expect(try #require(MIMEMessage(data: Data(raw.utf8), trustedServer: "example.com")).isAuthenticated == false)
+    }
+
     @Test func emailsWithoutAnIDStayApart() throws {
         let ids = try ["Netflix", "Spotify"].map { name in
             try #require(MIMEMessage(data: Data("From: \(name) <info@\(name).example>\r\nSubject: Your receipt\r\n\r\nHi".utf8))).messageID
