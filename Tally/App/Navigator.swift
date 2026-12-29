@@ -72,7 +72,13 @@ final class Navigator {
     /// The month the calendar shows, counted from this one. Kept while a
     /// subscription is open over it.
     var month = 0
-    var sheet: Sheet?
+    var sheet: Sheet? { didSet { if sheet != nil { hasSheet = true } } }
+    /// Until it's off the screen. A message or another sheet that comes up before that never shows.
+    private(set) var hasSheet = false
+    /// What came up while something else was open, so nothing half typed is lost.
+    private var waiting: [Sheet] = []
+    /// A message is showing.
+    var isAlerting = false { didSet { showNext() } }
     var isPickingFile = false
     var isPickingPicture = false
     /// The Mac's Settings window is the one in front.
@@ -81,6 +87,21 @@ final class Navigator {
     func open(_ plan: Plan, from source: String? = nil) {
         planID = plan.id
         openedFrom = source
+    }
+
+    func showWhenFree(_ next: Sheet) {
+        waiting.append(next)
+        showNext()
+    }
+
+    func sheetClosed() {
+        hasSheet = sheet != nil
+        showNext()
+    }
+
+    private func showNext() {
+        guard hasSheet == false, isAlerting == false, waiting.isEmpty == false else { return }
+        sheet = waiting.removeFirst()
     }
 
     func go(to screen: Screen) {

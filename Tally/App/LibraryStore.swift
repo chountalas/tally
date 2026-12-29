@@ -31,7 +31,7 @@ final class LibraryStore {
     /// Sources being checked right now.
     private(set) var activity: [UUID: Activity] = [:]
     /// Screenshots being read right now.
-    private(set) var pictureReading: Task<(found: [SeenSubscription], problems: [String]), Never>?
+    private(set) var pictureReadings: [Task<(found: [SeenSubscription], problems: [String]), Never>] = []
     private(set) var isLookingUpNames = false
     private(set) var lookupProblem: String?
     /// Something the person should know, shown once.
@@ -306,11 +306,15 @@ final class LibraryStore {
         // is read would replace that list.
         await open()
         guard phase == .ready else { return }
+        // Bank files first. A picture can take a while, or be cancelled.
         let pictures = urls.filter(StatementFile.isPicture)
+        if pictures.count < urls.count { await openFiles(urls.filter { StatementFile.isPicture($0) == false }) }
         await openPictures(pictures.map { url in { try await StatementFile.readPicture(url) } })
-        guard pictures.count < urls.count else { return }
+    }
+
+    private func openFiles(_ urls: [URL]) async {
         var notes: [String] = []
-        for url in urls where StatementFile.isPicture(url) == false {
+        for url in urls {
             do {
                 let era = era
                 let statement = try await StatementFile.read(url)
@@ -329,54 +333,55 @@ final class LibraryStore {
                 notes.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
-        if notes.isEmpty == false { message = ([message].compactMap(\.self) + notes).joined(separator: "\n\n") }
+        if notes.isEmpty == false { tell(notes.joined(separator: "\n\n")) }
         await find()
-        await lookUpNames()
+        Task { await lookUpNames() }
     }
 
     /// Shows what screenshots have in them, to look over before any of it counts.
     func openPictures(_ readers: [@Sendable () async throws -> [SeenSubscription]]) async {
         guard readers.isEmpty == false else { return }
-        stopReadingPictures()
-        let task = Task { await Self.read(readers) }
-        pictureReading = task
+        let task = Task { [earlier = pictureReadings.last] in
+            _ = await earlier?.value
+            return await Self.read(readers)
+        }
+        pictureReadings.append(task)
         let (found, problems) = await task.value
         guard task.isCancelled == false else { return }
-        pictureReading = nil
+        pictureReadings.removeAll { $0 == task }
         let new = found.filter { seen in
             guard isSample == false, let plan = library.current(named: seen.name, on: today) else { return true }
             // What is still missing is worth having.
             return plan.amount == nil && seen.amount != nil
         }
         if new.isEmpty == false {
-            Navigator.shared.sheet = .seen(new, unread: problems.count)
-        } else if let problem = problems.first {
-            message = problem
+            Navigator.shared.showWhenFree(.seen(new, unread: problems.count))
         } else {
-            message = Self.nothingNew
+            tell(problems.first ?? Self.nothingNew)
         }
+    }
+
+    /// Without losing what the person hasn't seen yet.
+    private func tell(_ text: String) {
+        message = [message, text].compactMap(\.self).joined(separator: "\n\n")
     }
 
     /// The first time, a device can take a while to get ready for it.
     func stopReadingPictures() {
-        pictureReading?.cancel()
-        pictureReading = nil
+        pictureReadings.forEach { $0.cancel() }
+        pictureReadings = []
     }
 
     private static func read(_ pictures: [@Sendable () async throws -> [SeenSubscription]]) async -> (found: [SeenSubscription], problems: [String]) {
         var found: [SeenSubscription] = [], problems: [String] = []
         for read in pictures where Task.isCancelled == false {
             do {
-                // A long list takes a few screenshots, and those overlap.
-                for seen in try await read() {
-                    guard let index = found.firstIndex(where: { $0.name.lowercased() == seen.name.lowercased() }) else { found.append(seen); continue }
-                    if found[index].amount == nil { found[index] = seen }
-                }
+                found += try await read()
             } catch {
                 problems.append(error.localizedDescription)
             }
         }
-        return (found, problems)
+        return (SeenSubscription.joined(found), problems)
     }
 
     func removeSource(_ id: UUID) {
@@ -393,6 +398,7 @@ final class LibraryStore {
             try file?.erase()
             isSample = false
             own = Library()
+            stopReadingPictures()
             replace(with: Library())
             phase = .ready
             // An offer turned down for the old list.

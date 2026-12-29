@@ -24,7 +24,7 @@ struct AppShell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.Colors.ground.ignoresSafeArea())
         .tallyType()
-        .overlay { if store.pictureReading != nil { ReadingNote() } }
+        .overlay { if store.pictureReadings.isEmpty == false { ReadingNote() } }
         .overlay { if isDropTarget { DropHint() } }
         .dropDestination(for: URL.self) { urls, _ in
             guard store.phase == .ready else { return false }
@@ -39,7 +39,7 @@ struct AppShell: View {
             navigator.month = 0
             if case .editPlan = navigator.sheet { navigator.sheet = nil }
         }
-        .sheet(item: $navigator.sheet) { SheetContent(sheet: $0) }
+        .sheet(item: $navigator.sheet, onDismiss: navigator.sheetClosed) { SheetContent(sheet: $0) }
         .fileImporter(isPresented: $navigator.isPickingFile, allowedContentTypes: StatementFile.types, allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { open(urls) }
         }
@@ -78,12 +78,18 @@ struct ProblemAlert: ViewModifier {
     @Environment(LibraryStore.self) private var store
     @State private var message: String?
 
+    /// One waits until the one before it is closed, and a sheet too.
+    private var isNext: Bool {
+        message == nil && store.message != nil && Navigator.shared.isUsingSettings == isInSettings && (isInSettings || Navigator.shared.hasSheet == false)
+    }
+
     func body(content: Content) -> some View {
         content
-            .onChange(of: store.message != nil && Navigator.shared.isUsingSettings == isInSettings, initial: true) { _, isMine in
-                guard isMine else { return }
+            .onChange(of: isNext, initial: true) { _, isNext in
+                guard isNext else { return }
                 (message, store.message) = (store.message, nil)
             }
+            .onChange(of: message != nil) { Navigator.shared.isAlerting = $1 }
             .alert(message == LibraryStore.nothingNew ? "Nothing to add" : "Something went wrong", isPresented: Binding { message != nil } set: { if $0 == false { message = nil } }) {
                 Button("OK") {}
             } message: {

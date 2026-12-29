@@ -6,11 +6,13 @@ import TallySources
 /// Picks subscriptions off a wall of logos, then asks what they cost. Nothing has to be connected for it.
 struct ServicePicker: View {
     private struct Pick: Identifiable {
-        let id: String
+        var id: String
         let name: String
         var serviceID: String?
         var usualPrice: ClosedRange<Double>?
         var amount: Decimal?
+        /// The one in the picture, when it isn't the person's own.
+        var currency: String?
         /// Only what the person chose. The monthly it starts on is a guess, for a charge to correct.
         var cadence: Cadence?
         /// Unknown until the person says. A made-up day would bring made-up reminders.
@@ -26,7 +28,7 @@ struct ServicePicker: View {
 
         init(_ seen: SeenSubscription) {
             if let service = seen.serviceID.flatMap(ServiceCatalog.standard.service(id:)) { self.init(service) } else { self.init(typed: seen.name) }
-            (amount, cadence, nextDate) = (seen.amount, seen.cadence, seen.nextDay?.date())
+            (amount, currency, cadence, nextDate) = (seen.amount, seen.currency, seen.cadence, seen.nextDay?.date())
         }
     }
 
@@ -48,7 +50,10 @@ struct ServicePicker: View {
     /// Starts from what a screenshot had in it.
     init(seen: [SeenSubscription], unread: Int) {
         (isFromPicture, self.unread) = (true, unread)
-        _picks = State(initialValue: seen.map(Pick.init))
+        var picks = seen.map(Pick.init), ids: Set<String> = []
+        // Two memberships on Patreon are two subscriptions.
+        for index in picks.indices where ids.insert(picks[index].id).inserted == false { picks[index].id += "-\(index)" }
+        _picks = State(initialValue: picks)
         _isPricing = State(initialValue: true)
     }
 
@@ -208,8 +213,9 @@ struct ServicePicker: View {
         }
     }
 
-    /// The table's prices are in dollars.
     private func usual(_ pick: Pick) -> String? {
+        if let other = pick.currency, other != currency { return "Price in \(other)" }
+        // The table's prices are in dollars.
         guard currency == "USD", let price = pick.usualPrice else { return nil }
         return "Usually \(Decimal(price.lowerBound).money(currency, rounded: true)) to \(Decimal(price.upperBound).money(currency, rounded: true)) a month"
     }
@@ -221,7 +227,7 @@ struct ServicePicker: View {
         store.leaveSample()
         let plans = picks.map { pick in
             Plan(
-                name: pick.name, amount: pick.amount.flatMap { $0 > 0 ? $0 : nil }, currency: currency, cadence: pick.cadence,
+                name: pick.name, amount: pick.amount.flatMap { $0 > 0 ? $0 : nil }, currency: pick.currency ?? currency, cadence: pick.cadence,
                 nextDay: pick.nextDate.map { Day($0) }, added: store.today
             )
         }

@@ -49,3 +49,38 @@ private func rows(_ words: String) -> [[PageText.Piece]] {
     #expect(found.map(\.name) == ["Netflix", "Spotify"])
     #expect(found.map(\.amount) == [Decimal(string: "15.49"), Decimal(string: "11.99")])
 }
+
+/// A cancelled subscription must not come back as one the person pays for.
+@Test(arguments: ["Expires January 3", "Expired March 4, 2024", "Subscription ends on Jan 14, 2027", "Canceled", "Läuft am 3. Januar ab"])
+func nothingComesBackFromAListOfCancelledOnes(status: String) {
+    #expect(ScreenshotReader.subscriptions(in: rows("120 160 Netflix\n400 160 $15.49\n120 188 Standard (Monthly)\n120 216 \(status)"), today: Day(2026, 12, 28)).isEmpty)
+}
+
+/// Each would be a plausible wrong price, period or date.
+@Test(arguments: [
+    ("$1,299.00", "Gold (Yearly)", "Renews January 12", "1299", Cadence.annual, Day(2027, 1, 12)),
+    ("1.299,00 €", "Gold (Yearly)", "Renews on 01/12/2027", "1299", .annual, Day(2027, 1, 12)),
+    ("$22.99", "Annual plan, billed monthly", "Renews December 20", "22.99", .monthly, Day(2027, 1, 20)),
+    ("Edit", "Standard", "Renews on 01.12.2027", nil, nil, Day(2027, 1, 12))
+])
+func readsPriceAndDateApart(price: String, plan: String, status: String, amount: String?, cadence: Cadence?, day: Day) throws {
+    let found = ScreenshotReader.subscriptions(in: rows("120 160 The Week Magazine\n400 160 \(price)\n120 188 \(plan)\n120 216 \(status)"), today: Day(2026, 12, 28))
+    let seen = try #require(found.first)
+    #expect((seen.amount, seen.cadence, seen.nextDay) == (amount.flatMap { Decimal(string: $0) }, cadence, day))
+}
+
+@Test func chargesHaveDatesRefundsAndOtherCurrencies() {
+    let found = ScreenshotReader.subscriptions(in: rows("40 100 28.12.2026 NETFLIX.COM -15,49\n40 140 SPOTIFY USA +$11.99\n40 180 AMAZON PRIME 139,00 €"), today: Day(2026, 12, 28))
+    #expect(found.map(\.name) == ["Netflix", "Amazon Prime"])
+    #expect(found.map(\.amount) == [Decimal(string: "15.49"), 139])
+    #expect(found.map(\.currency) == [nil, "EUR"])
+    #expect(found.map(\.cadence) == [nil, nil])
+}
+
+@Test func overlappingPicturesGiveEachOneOnce() {
+    let seen = { (words: String) in ScreenshotReader.subscriptions(in: rows(words), today: Day(2026, 12, 28)) }
+    let all = "120 160 Patreon\n400 160 $5.00\n120 188 Ana (Monthly)\n120 216 Renews January 20\n120 300 Patreon\n400 300 $12.00\n120 328 Ben (Monthly)\n120 356 Renews January 22"
+    // The name of the first one has scrolled away.
+    let cut = "120 188 Premium (Monthly)\n120 216 Renews January 20\n120 300 Patreon\n120 328 Ben (Monthly)\n120 356 Renews January 22"
+    #expect(SeenSubscription.joined(seen(cut) + seen(all)).map(\.amount) == [12, 5])
+}
