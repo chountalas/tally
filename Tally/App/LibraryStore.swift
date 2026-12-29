@@ -410,8 +410,9 @@ final class LibraryStore {
                     Task { @MainActor in self.report(progress, for: id) }
                 }
                 change { library in
-                    library.file(mail: result.events, from: id, isWhole: isDue)
-                    if isDue { library.updateSource(id) { $0.completeThrough = today } }
+                    let isWhole = isDue && result.knowsAccounts
+                    library.file(mail: result.events, from: id, isWhole: isWhole)
+                    if isWhole { library.updateSource(id) { $0.completeThrough = today } }
                 }
                 guard let last = result.lastActive else { throw SourceNotice(errorDescription: AppleMail.Failure.empty.errorDescription) }
                 if Day(last) < today.adding(days: -3) {

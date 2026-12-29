@@ -21,6 +21,9 @@ public struct AppleMail: Sendable {
         public var events: [BillingEvent] = []
         /// When Mail last wrote anything. Long ago means it hasn't been open.
         public var lastActive: Date?
+        /// Whether Mail's notes about the accounts could be read. Without them nobody
+        /// can vouch for a sender, which then says nothing about the emails.
+        public var knowsAccounts = true
     }
 
     private struct File: Sendable {
@@ -32,6 +35,7 @@ public struct AppleMail: Sendable {
         let files: [File]
         /// The server whose checks on senders can be believed here, if any.
         let trustedServer: String?
+        let isKnown: Bool
     }
 
     private let folder: URL
@@ -52,10 +56,13 @@ public struct AppleMail: Sendable {
     public func scan(since start: Day, savedAfter: Date = .distantPast, progress: @escaping @Sendable (MailScanner.Progress) -> Void = { _ in }) async throws -> Result {
         var result = Result()
         let accounts = try await Self.inParallel(accountFolders(), every: 1) { folder in
-            let notes = Self.notes(folder.appending(path: ".mboxCache.plist")) ?? [:]
-            let files = try Self.messages(in: folder, except: Set(Self.ignoredFolders(among: notes["mboxes"], in: folder.path)))
-            return Account(files: files, trustedServer: Self.trustedServer(for: folder, serverCan: notes["capabilities"] as? [String] ?? []))
+            let server = Self.notes(folder.appending(path: ".mboxCache.plist"))
+            let signatures = Self.notes(folder.deletingLastPathComponent().appending(path: "MailData/Signatures/AccountsMap.plist"))
+            let files = try Self.messages(in: folder, except: Set(Self.ignoredFolders(among: server?["mboxes"], in: folder.path)))
+            let link = (signatures?[folder.lastPathComponent] as? [String: Any])?["AccountURL"] as? String
+            return Account(files: files, trustedServer: Self.trustedServer(at: link, serverCan: server?["capabilities"] as? [String] ?? []), isKnown: server != nil && signatures != nil)
         }
+        result.knowsAccounts = accounts.allSatisfy(\.isKnown)
         result.lastActive = accounts.flatMap(\.files).map(\.modified).max()
 
         // Mail saves an email when it arrives or later, never before.
@@ -103,8 +110,15 @@ public struct AppleMail: Sendable {
         }
     }
 
+    /// Empty when Mail keeps no such file, `nil` when it is there and can't be read.
     private static func notes(_ url: URL) -> [String: Any]? {
-        (try? Data(contentsOf: url)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+        do {
+            return try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any]
+        } catch CocoaError.fileReadNoSuchFile {
+            return [:]
+        } catch {
+            return nil
+        }
     }
 
     /// Walks with `fts`, since there can be hundreds of thousands of files and
@@ -140,11 +154,10 @@ public struct AppleMail: Sendable {
     /// named "[Gmail]" proves nothing: it comes along when someone moves away. For
     /// the others, Mail notes the address of each account it has a signature for.
     /// The rest can still raise questions.
-    private static func trustedServer(for account: URL, serverCan features: [String]) -> String? {
+    private static func trustedServer(at link: String?, serverCan features: [String]) -> String? {
         if features.contains("X-GM-EXT-1") { return MailProvider.gmail.trustedServer }
-        let accounts = notes(account.deletingLastPathComponent().appending(path: "MailData/Signatures/AccountsMap.plist"))
         // "imap://sam%40icloud.com/", sometimes with a server after another @.
-        guard let link = (accounts?[account.lastPathComponent] as? [String: Any])?["AccountURL"] as? String, let start = link.firstRange(of: "://")?.upperBound else { return nil }
+        guard let link, let start = link.firstRange(of: "://")?.upperBound else { return nil }
         let parts = link[start...].prefix { $0 != "/" }.split(separator: "@")
         guard let login = parts.first?.removingPercentEncoding else { return nil }
         let provider = if let server = parts.dropFirst().last?.split(separator: ":").first {

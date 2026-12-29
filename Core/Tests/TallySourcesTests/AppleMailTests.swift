@@ -75,6 +75,18 @@ func theAddressOfAnAccountSaysWhoseChecksCount(link: String, isTrusted: Bool) as
     #expect(result.events.map(\.isSenderVerified) == [isTrusted])
 }
 
+/// Nobody can vouch for a sender then, and that must not take back what an earlier check confirmed.
+@Test func notesThatCannotBeReadAreNoticed() async throws {
+    let mail = MailFolder()
+    defer { mail.remove() }
+    try mail.add("inbox", to: "INBOX", of: gmail, received: Day(2026, 5, 17), headers: passed)
+    #expect(try await AppleMail(folder: mail.url).scan(since: Day(2026, 1, 1)).knowsAccounts)
+    try Data("bplist00".utf8).write(to: mail.url.appending(path: "V10/\(gmail)/.mboxCache.plist"))
+    let result = try await AppleMail(folder: mail.url).scan(since: Day(2026, 1, 1))
+    #expect(result.knowsAccounts == false)
+    #expect(result.events.map(\.isSenderVerified) == [false])
+}
+
 /// Mail may stay closed for weeks. What it loads then is weeks old and still new to Tally.
 @Test func anEmailThatMailLoadsLateIsStillRead() async throws {
     let mail = MailFolder()
