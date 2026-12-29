@@ -67,7 +67,11 @@ struct PlanEditor: View {
             identity
         } content: {
             // While typing, matches go right under the name, clear of a phone's keyboard.
-            if plan == nil, isNamed { LeftOut(search: name) }
+            if plan == nil {
+                if isNamed { LeftOut(search: name) } else {
+                    Button("Pick several from a list…") { navigator.sheet = .picker }.rowButton().foregroundStyle(Theme.Colors.coralText).listRowBackground(Theme.Colors.row)
+                }
+            }
             Section {
                 LabeledContent("Price") {
                     HStack(spacing: 8) {
