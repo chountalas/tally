@@ -131,17 +131,18 @@ struct ServicePicker: View {
                         #endif
                         Picker("How often \(pick.name) charges", selection: $pick.cadence) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
                     }
-                    HStack {
-                        if let usual = usual(pick) { Text(usual).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
-                        Spacer(minLength: 8)
-                        if let date = Binding($pick.nextDate) {
-                            DatePicker("Next charge", selection: date, displayedComponents: .date).font(Theme.Typography.detail).fixedSize()
-                        } else {
-                            Button("Add next charge…") { pick.nextDate = pick.cadence.next(after: store.today).date() }
-                                .buttonStyle(.borderless)
-                                .foregroundStyle(Theme.Colors.coralText)
-                                .accessibilityLabel("Add the next charge of \(pick.name)")
+                    // Side by side where there is room, which an iPhone with a date doesn't have.
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            usualPrice(of: pick)
+                            Spacer(minLength: 8)
+                            nextCharge(of: $pick)
                         }
+                        VStack(alignment: .leading, spacing: 6) {
+                            usualPrice(of: pick)
+                            nextCharge(of: $pick)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.leading, 50)
                 }
@@ -152,6 +153,24 @@ struct ServicePicker: View {
         }
         .listRowBackground(Theme.Colors.row)
         Button("Pick more…") { isPricing = false }.rowButton().foregroundStyle(Theme.Colors.coralText).listRowBackground(Theme.Colors.row)
+    }
+
+    @ViewBuilder private func usualPrice(of pick: Pick) -> some View {
+        if let usual = usual(pick) { Text(usual).font(Theme.Typography.detail).foregroundStyle(Theme.Colors.inkSoft) }
+    }
+
+    @ViewBuilder private func nextCharge(of pick: Binding<Pick>) -> some View {
+        if let date = Binding(pick.nextDate) {
+            HStack {
+                Text("Next charge").font(Theme.Typography.detail).accessibilityHidden(true)
+                DatePicker("Next charge of \(pick.wrappedValue.name)", selection: date, displayedComponents: .date).labelsHidden().fixedSize()
+            }
+        } else {
+            Button("Add next charge…") { pick.wrappedValue.nextDate = pick.wrappedValue.cadence.next(after: store.today).date() }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.Colors.coralText)
+                .accessibilityLabel("Add the next charge of \(pick.wrappedValue.name)")
+        }
     }
 
     /// The table's prices are in dollars.
