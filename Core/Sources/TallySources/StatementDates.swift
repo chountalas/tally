@@ -9,14 +9,18 @@ struct StatementDates {
     private struct Reading {
         let isDayFirst: Bool
         var weeks: [ClosedRange<Day>]
+        /// When it says it was made, or what it covers.
+        let stated: [Day]
     }
 
     private var reading: Reading?
     private var hasShortYears = false
     private var usual: String?
+    /// It says it was made at times too far apart for one statement.
+    private(set) var isSpread = false
 
     nonisolated(unsafe) private static let own = /(?i)statement|closing|period|balance|activity|as of|through/
-    nonisolated(unsafe) private static let made = /(?i)^(statement|closing|bill|billing) date\b/
+    nonisolated(unsafe) private static let made = /(?i)^(statement|closing|bill|billing)( closing| ending| end)? date\b/
     nonisolated(unsafe) private static let looksDated = /^\S{0,2}\d\S?[\/.-]\d/
     /// "lug 29", or "l9 Jul"
     nonisolated(unsafe) private static let looksWritten = /^(\S{3,4} \d{1,2}|\S{1,2} [A-Z][a-z]{2})\s/
@@ -29,23 +33,28 @@ struct StatementDates {
         var tiers: [[Reading]] = [[], [], [], []]
         for isDayFirst in order.map({ [$0] }) ?? [false, true] {
             var weeks: [[ClosedRange<Day>]] = [[], [], [], []]
+            var stated: [Day] = []
             for line in others {
                 let days = PrintedDate.days(in: line, isDayFirst: isDayFirst).filter { $0 <= today }
                 var isPeriod = false
-                if days.count == 2, let start = days.min(), let end = days.max(), (5...370).contains(end - start) {
-                    // What it says it covers. A purchase can be posted weeks later.
-                    weeks[0].append(start.adding(days: -45)...end.adding(days: 7))
+                // An offer can last a year. A statement that does says what it is.
+                if days.count == 2, let start = days.min(), let end = days.max(), (5...(line.contains(Self.own) ? 370 : 100)).contains(end - start) {
+                    // What it says it covers. A purchase can be posted weeks later, as long as no day comes round twice.
+                    let spare = max(0, 364 - (end - start)), after = min(7, spare)
+                    weeks[0].append(start.adding(days: -min(45, spare - after))...end.adding(days: after))
                     isPeriod = true
                 }
                 let before = days.map { $0.adding(days: -100)...$0.adding(days: 7) }
-                if line.contains(Self.made) { weeks[0] += before }
+                let isMade = line.contains(Self.made)
+                if isMade { weeks[0] += before }
+                if isMade || isPeriod { stated += days }
                 if isPeriod || line.contains(Self.own) { weeks[1] += before }
                 weeks[2] += before
             }
             // Or the lines have a year of their own.
             let days = opened.compactMap { line in Self.leading(line, isDayFirst).flatMap { date in date.year.flatMap(date.day) } }.filter { $0 <= today }
             if let start = days.min(), let end = days.max() { weeks[3] = [start...end] }
-            for tier in tiers.indices { tiers[tier].append(Reading(isDayFirst: isDayFirst, weeks: Array(Set(weeks[tier]).prefix(40)))) }
+            for tier in tiers.indices { tiers[tier].append(Reading(isDayFirst: isDayFirst, weeks: Array(Set(weeks[tier]).prefix(40)), stated: stated)) }
         }
         // What it says about itself goes first, as long as that fits the lines.
         for tier in tiers {
@@ -56,6 +65,7 @@ struct StatementDates {
             break
         }
         guard let reading else { return }
+        if let start = reading.stated.min(), let end = reading.stated.max() { isSpread = end - start > 100 }
         let dates = opened.compactMap { Self.leading($0, reading.isDayFirst) }
         usual = Dictionary(dates.map { ($0.style, 1) }, uniquingKeysWith: +).first { $0.value * 2 > dates.count }?.key
         // "28 Dec 25" on every line is a year. On one of them it may be 24 Hour Fitness.
@@ -100,9 +110,9 @@ struct StatementDates {
     private static func read(_ date: PrintedDate, in weeks: [ClosedRange<Day>]) -> (day: Day, rest: Substring)? {
         if let year = date.year, let day = date.day(in: year), weeks.contains(where: { $0.contains(day) }) { return (day, date.rest) }
         guard let rest = date.year == nil ? date.rest : date.restWithYear else { return nil }
-        let days = Set(weeks.compactMap { weeks in
+        let days = Set(weeks.flatMap { weeks in
             let last = weeks.upperBound.components.year
-            return [last, last - 1].lazy.compactMap { date.day(in: $0) }.first(where: weeks.contains)
+            return [last, last - 1].compactMap { date.day(in: $0) }.filter(weeks.contains)
         })
         return days.count == 1 ? days.first.map { ($0, rest) } : nil
     }

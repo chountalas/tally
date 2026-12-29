@@ -12,6 +12,8 @@ struct PrintedSum {
     }
 
     fileprivate(set) var steps: [Int: Step] = [:]
+    /// The ones each account went through, by its `run`. Empty when there's only one account.
+    fileprivate(set) var balances: [Int: Set<Int>] = [:]
     /// Parts the balances do without, such as a list of what comes back every month.
     fileprivate(set) var spare: Set<Int> = []
     fileprivate(set) var isWhole = false
@@ -43,6 +45,8 @@ extension PrintedPage {
         var sum = PrintedSum()
         var known: Int?, seen: Set<Int> = [], used: Set<Int> = [], run = 0, work = 0
         var group: [Int] = []
+        // What each account started with, and where one ended on the balance the next one started with.
+        var starts: [Int: Int] = [:], meetings: Set<Int> = [], isClosed = false
 
         /// Takes the lines since the last balance to this one, when there is only one way to.
         func reach(_ balance: Int) -> Bool {
@@ -52,6 +56,7 @@ extension PrintedPage {
                 run += 1
                 used.insert(start)
             }
+            starts[run] = starts[run] ?? start
             for (row, sign) in zip(group, signs) where sign != 0 {
                 let place = max(0, rows[row].figures.count - 2), figure = rows[row].figures[place]
                 // A mark that says otherwise means something was misread.
@@ -59,27 +64,42 @@ extension PrintedPage {
             }
             (known, group) = (balance, [])
             seen.formUnion([start, balance])
+            sum.balances[run, default: []].formUnion([start, balance])
             return true
         }
 
         for item in items {
             switch item {
-            case let .balance(balance, isFirst):
+            case let .balance(balance, isFirst, isCarried):
                 // Lines without a date before it are the summary, which adds up too.
                 if group.allSatisfy({ rows[$0].isDated == false }) { group = [] }
-                // The one at the top can be on every page.
-                if reach(balance) == false, isFirst, used.contains(balance) == false {
+                let isReached = reach(balance)
+                if isReached == false, isFirst, group.isEmpty, known == balance, sum.balances[run] != nil, isClosed || isCarried == false {
+                    // Another account that starts with what this one ended with. A balance carried to the next page isn't.
+                    run += 1
+                    meetings.insert(balance)
+                    used.insert(balance)
+                } else if isReached == false, isFirst, used.contains(balance) == false {
+                    // The one at the top can be on every page.
                     if known != balance { run += 1 }
                     (known, group) = (balance, [])
                     (seen, used) = (seen.union([balance]), used.union([balance]))
                 }
+                isClosed = isFirst == false && isCarried == false && known == balance
             case let .row(row):
+                isClosed = false
                 group.append(row)
                 guard rows[row].figures.count > 1, let balance = rows[row].figures.last?.balance, reach(balance) == false else { continue }
                 if rows[row].isDated { (known, group) = (balance, []) } else { group.removeLast() }
             }
         }
         sum.isWhole = known.map(last.contains) == true && last.isSubset(of: seen)
+        // A balance where two of them meet belongs to the one that starts there, unless both do.
+        for meeting in meetings {
+            let starting = starts.filter { $0.value == meeting }.map(\.key)
+            for run in sum.balances.keys where starting != [run] { sum.balances[run]?.remove(meeting) }
+        }
+        if first.count < 2, meetings.isEmpty { sum.balances = [:] }
         return sum
     }
 
@@ -109,6 +129,7 @@ extension PrintedPage {
         var work = 0
         // Everything first, then without one line that can't be read, or a part that only repeats another.
         for (rest, canSpare) in [([0], false), (undated, false), (others, false), (undated, true)] as [(Set<Int>, Bool)] {
+            guard first.count * last.count * rest.count <= Self.mostEnds else { continue }
             let ends = Set(first.flatMap { first in last.flatMap { last in rest.flatMap { [last - first - $0, last - first + $0] } } })
             let choices = sums.map { $0 == 0 ? [0] : canSpare ? [$0, -$0, 0] : [$0, -$0] }
             guard let found = Self.solve(choices, work: &work, start: { ends.contains($0) ? 0 : nil }), found.changes.contains(where: { $0 != 0 }) else { continue }
@@ -117,8 +138,12 @@ extension PrintedPage {
             for (place, part) in parts.enumerated() {
                 guard found.changes[place] != 0 else { sum.spare.insert(part.key); continue }
                 let sign = found.changes[place] == sums[place] ? 1 : -1
+                let figures = part.value.compactMap { rows[$0].figures.last }.filter { $0.cents > 0 }
+                // The other way round, a minus is for what went back. That can't be all of them.
+                if sign < 0, figures.allSatisfy({ $0.mark == .minus }) { continue }
                 for row in part.value {
-                    guard let figure = rows[row].figures.last, figure.cents > 0 else { continue }
+                    // And a plus never made it smaller.
+                    guard let figure = rows[row].figures.last, figure.cents > 0, sign > 0 || figure.mark != .plus else { continue }
                     sum.steps[row] = PrintedSum.Step(change: sign * figure.signed, figure: rows[row].figures.count - 1, run: 0)
                 }
             }
@@ -136,6 +161,7 @@ extension PrintedPage {
     /// More than this for one statement takes too long.
     private static let mostWork = 3_000_000
     private static let mostWays = 512
+    private static let mostEnds = 100_000
 
     /// Picks one of each, so that together they fit. `nil` unless there is exactly one way.
     private static func solve(_ choices: [[Int]], work: inout Int, start: (Int) -> Int?) -> (start: Int, changes: [Int])? {

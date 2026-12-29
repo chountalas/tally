@@ -33,21 +33,26 @@ struct Figure {
     private static let codes = ["USD", "CAD", "EUR", "GBP", "AUD", "NZD", "CHF"]
 
     // Made once, since making one takes far longer than using it.
-    nonisolated(unsafe) private static let pattern = /(?:[-−–—+(]\s?)?(?:(?:[$€£]|USD|CAD|EUR|GBP|AUD|NZD|CHF)\s?)?[-−–—]?\d{1,3}(?:[.,]?\d{3})*[.,]\d{2}\)?[-−]?(?:\s?(?:€|EUR))?(?:\s?(?:CR|DR|OD|D)\b)?(?=\s|$)/
+    nonisolated(unsafe) private static let pattern = /(?:[-−–—+(]\s?)?(?:(?:[$€£]|USD|CAD|EUR|GBP|AUD|NZD|CHF)\s?)?[-−–—]?(?:\d{1,3}(?:[.,]?\d{3})*)?[.,]\d{2}\)?[-−]?(?:\s?(?:€|USD|CAD|EUR|GBP|AUD|NZD|CHF))?(?:\s?(?:CR|DR|OD|D)\b)?(?=\s|$)/
 
     static func all(in text: Substring) -> [Placed] {
         guard text.contains(where: \.isNumber) else { return [] }
         var end = text.startIndex
+        var next = ""
         return text.matches(of: pattern).compactMap { match in
             let written = match.output, digits = written.filter(\.isNumber)
             // Not the end of a longer number, or of a date.
             guard match.range.lowerBound == text.startIndex || text[text.index(before: match.range.lowerBound)].isWhitespace, digits.count <= 11, let cents = Int(digits) else { return nil }
             let mark: Mark = written.hasSuffix("CR") ? .credit : written.hasSuffix("OD") ? .minus : written.hasSuffix(" D") || written.hasSuffix("DR") ? .debit : written.contains("+") ? .plus : written.contains { "-−–—(".contains($0) } ? .minus : .none
+            // "USD 11.04 CAD 15.49" is one before each. In "11.04 USD 15.49 CAD" they come after.
+            let printed = codes.compactMap { code in written.firstRange(of: code).map { ($0.lowerBound, code) } }.sorted { $0.0 < $1.0 }.map(\.1)
+            let currency = printed.first ?? next
+            next = printed.count > 1 ? printed[1] : ""
             defer { end = match.range.upperBound }
             return Placed(
                 figure: Figure(
                     cents: cents, mark: mark, sign: written.first { "€£".contains($0) }.map(String.init) ?? "",
-                    currency: codes.first(where: written.contains) ?? "", isLoose: written.contains(/^\S\s/)
+                    currency: currency, isLoose: written.contains(/^\S\s/)
                 ),
                 label: text[end..<match.range.lowerBound], before: text[..<match.range.lowerBound], end: match.range.upperBound
             )
