@@ -34,17 +34,21 @@ struct WelcomeView: View {
 
     private var ways: some View {
         VStack(alignment: .leading, spacing: 20) {
+            let picking = Button { navigator.sheet = .picker } label: { Text("Pick them from a list").frame(maxWidth: Self.buttonWidth) }
             #if os(macOS)
             Button { AppleMailFolder.ask() } label: { Text("Find them in Apple Mail").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
+            picking.buttonStyle(.tally).padding(.top, -10)
             #else
-            Button { navigator.sheet = .mail } label: { Text("Connect your email").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
+            // A phone has no Apple Mail folder to read, so the way without a password comes first.
+            picking.buttonStyle(.tallyMain)
             #endif
-            Button { navigator.sheet = .picker } label: { Text("Pick them from a list").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tally).padding(.top, -10)
             PageSection(title: "Other ways") {
                 // Two side by side on a Mac.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 36, alignment: .topLeading)], spacing: 0) {
                     #if os(macOS)
                     WayRow(title: "Connect another mailbox", detail: "With an app password from your mail provider", icon: "envelope.fill") { navigator.sheet = .mail }
+                    #else
+                    WayRow.mail { navigator.sheet = .mail }
                     #endif
                     WayRow.bank { navigator.sheet = .bank }
                     WayRow.file { navigator.isPickingFile = true }
