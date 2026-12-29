@@ -134,7 +134,8 @@ struct Contender {
         guard other.isOver == false else { return false }
         return switch likeness(to: other) {
         case .kind: agrees(with: other) != false
-        case .same: agrees(with: other) == false && isKnownService && other.isUnsure == false
+        // In another currency it is another payment, and those are never added up.
+        case .same: agrees(with: other) == false && currency == other.currency && isKnownService && other.isUnsure == false
         default: false
         }
     }

@@ -13,8 +13,8 @@ private func monthly(_ count: Int, ending: Day, _ amount: String, _ line: String
     (0..<count).map { charge(ending.adding(months: -$0), amount, line, prefix: prefix) }
 }
 
-private func pick(_ name: String, _ amount: String? = nil, _ cadence: Cadence? = nil) -> Plan {
-    Plan(name: name, amount: amount.flatMap { Decimal(string: $0) }, currency: "USD", cadence: cadence, nextDay: nil, added: today)
+private func pick(_ name: String, _ amount: String? = nil, _ cadence: Cadence? = nil, currency: String = "USD") -> Plan {
+    Plan(name: name, amount: amount.flatMap { Decimal(string: $0) }, currency: currency, cadence: cadence, nextDay: nil, added: today)
 }
 
 private func library(_ charges: [Charge], kind: Source.Kind = .bank) -> (Library, UUID) {
@@ -207,6 +207,7 @@ struct LibraryTests {
         // Another name for the same, and a price from memory.
         Case(picks: [pick("NYT")], charges: monthly(4, ending: Day(2026, 6, 3), "17", "NYTIMES*NYTIMES"), list: ["NYT 17"]),
         Case(picks: [pick("Netflix", "15.49")], charges: monthly(4, ending: Day(2026, 6, 3), "19.43", "NETFLIX.COM"), list: ["Netflix 15.49"]),
+        Case(picks: [pick("Netflix", "10", currency: "EUR")], charges: monthly(4, ending: Day(2026, 6, 3), "20", "NETFLIX.COM"), list: ["Netflix 10", "Netflix 20"]),
         // The ring is not the membership, and any shop can be called Bolt.
         Case(picks: [pick("Oura")], charges: [charge(Day(2026, 5, 3), "349", "OURARING.COM")], list: ["Oura -", "Oura 349"]),
         Case(picks: [pick("Bolt")], charges: monthly(5, ending: Day(2026, 6, 3), "9.10", "BOLT.EU"), list: ["Bolt -", "Bolt 9.1"]),
