@@ -19,13 +19,14 @@ public struct Statement: Sendable, Equatable {
 /// from what is in them.
 public enum StatementReader {
     public enum Failure: LocalizedError, Equatable {
-        case notAStatement, empty, unreadable, tooLarge
+        case notAStatement, noCharges, empty, unreadable, tooLarge
 
         public var errorDescription: String? {
             switch self {
             case .notAStatement: "Tally couldn’t find dates and amounts in that file. Export your transactions as CSV and try again."
+            case .noCharges: "Tally couldn’t find any charges in that PDF. Export your transactions as CSV and try that instead."
             case .empty: "That file has no transactions in it."
-            case .unreadable: "That file is damaged or password protected. Export it again as CSV."
+            case .unreadable: "That file is damaged or password protected. Export your transactions as CSV and try that instead."
             case .tooLarge: "That file is too big. Export a shorter period and try again."
             }
         }

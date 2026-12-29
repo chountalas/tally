@@ -18,6 +18,7 @@
 				<string>public.comma-separated-values-text</string>
 				<string>com.microsoft.excel.xls</string>
 				<string>org.openxmlformats.spreadsheetml.sheet</string>
+				<string>com.adobe.pdf</string>
 			</array>
 		</dict>
 	</array>

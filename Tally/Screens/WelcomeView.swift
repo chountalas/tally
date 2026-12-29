@@ -90,7 +90,7 @@ struct WayRow: View {
     static func bank(_ action: @escaping () -> Void) -> WayRow {
         WayRow(title: "Connect your bank", detail: "Read-only, through SimpleFIN, about $1.50 a month", icon: "building.columns.fill", action: action)
     }
-    static func file(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Open a bank file", detail: "Exported from your bank’s site, free", icon: "doc.fill", action: action) }
+    static func file(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Open a bank statement", detail: "A PDF, CSV or Excel file from your bank’s site", icon: "doc.fill", action: action) }
     static func typing(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Type one in", detail: "Only the ones you remember", icon: "pencil", action: action) }
 
     var body: some View {
