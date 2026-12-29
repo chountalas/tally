@@ -12,6 +12,16 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
         case appleMail
         case bank
         case file
+
+        /// The first version of the saved list that can hold it. An older Tally then
+        /// says the list is newer, and doesn't take it for a damaged one.
+        var listVersion: Int {
+            switch self {
+            case .mail, .bank, .file: 1
+            case .appleMail: 2
+            case .google: 3
+            }
+        }
     }
 
     public let id: UUID
@@ -62,9 +72,8 @@ public struct Library: Codable, Sendable, Equatable {
         public init() {}
     }
 
-    /// 2 can have Apple Mail in it, which an older Tally can't read. That one then
-    /// says so, where it would otherwise take the list for a damaged one.
-    static let currentVersion = 2
+    /// Goes up with every kind of source that is added. See `Source.Kind.listVersion`.
+    static let currentVersion = 3
 
     var version = 1
     public private(set) var plans: [Plan] = []
