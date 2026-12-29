@@ -2,7 +2,7 @@
 
 Tally finds every subscription you pay for and warns you before each one renews. It's a Mac app that reads your billing emails and bank charges, works out what repeats, and keeps the list on your device.
 
-- **Finds them for you.** Point it at Apple Mail, connect a mailbox or a bank, or drop in a bank file. Tally knows more than 300 services by name and spots the ones it doesn't know from how they charge.
+- **Finds them for you.** Point it at Apple Mail, connect a mailbox or a bank, or drop in a bank statement. Tally knows more than 300 services by name and spots the ones it doesn't know from how they charge.
 - **Asks when it isn't sure.** One yes-or-no question at a time. Your answer sticks.
 - **Says what changed.** Trials about to end, price rises, yearly renewals, failed payments, and anything that charges you after you cancelled.
 - **Shows its work.** Every subscription lists the charges and emails behind it.
@@ -33,7 +33,7 @@ brew upgrade --cask tally
 | Apple Mail | One press. No password | Receipts, trials, price changes, cancellations, and the names behind Apple and PayPal charges, from every account you have in Mail |
 | Another mailbox (Gmail, iCloud, Yahoo, Fastmail, or any IMAP server) | An app password from your mail provider | The same, from one mailbox |
 | Bank, through [SimpleFIN](https://bridge.simplefin.org) | A SimpleFIN account, which costs about $1.50 a month | Every charge as it lands, read-only |
-| A bank file | A CSV, Excel, OFX, QFX or QBO export | Everything in the file |
+| A bank file | A PDF statement, or a CSV, Excel, OFX, QFX or QBO export | Everything in the file |
 
 Business names Tally has never heard of can be looked up with Claude, using your own API key. It's off until you turn it on in Settings, and only the names are sent.
 

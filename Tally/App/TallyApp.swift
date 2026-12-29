@@ -87,7 +87,7 @@ private struct TallyCommands: Commands {
                 Button("Use Apple Mail…") { AppleMailFolder.ask() }
                 Button("Connect Email…") { navigator.sheet = .mail }
                 Button("Connect Bank…") { navigator.sheet = .bank }
-                Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
+                Button("Open Bank Statement…") { navigator.isPickingFile = true }.keyboardShortcut("o")
             }
             .disabled(store.phase != .ready)
         }
