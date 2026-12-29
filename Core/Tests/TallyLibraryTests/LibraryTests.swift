@@ -241,6 +241,16 @@ struct LibraryTests {
         #expect(library.plans.map { $0.status(on: Day(2026, 9, 1)) } == [.ended])
     }
 
+    /// The price they remember is what an old one cost, but they still have the one that runs.
+    @Test func aPickAtAnOldPriceIsTheOneThatRuns() {
+        var (library, _) = library(monthly(4, ending: Day(2026, 6, 3), "19.43", "NETFLIX.COM"))
+        var old = pick("Netflix", "15.49")
+        old.end(on: Day(2025, 6, 3))
+        library.add(old)
+        library.add(picked: [pick("Netflix", "15.49")], today: today)
+        #expect(library.plans.map { $0.isRunning(on: today) } == [true, false])
+    }
+
     /// Two picks at once are two subscriptions, even when their names overlap.
     @Test func picksOfOneBatchStayApart() {
         var (library, _) = library([])

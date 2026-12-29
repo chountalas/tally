@@ -89,19 +89,23 @@ struct Contender {
     /// Finds each of `named` among `others`, best fit first. The keys count through `named`, the values through `others`.
     static func pairs(_ named: [Contender], with others: [Contender]) -> [Int: Int] {
         var result: [Int: Int] = [:]
-        var left = Set(others.indices)
-        let fits = named.indices.flatMap { mine in others.indices.compactMap { other in named[mine].fit(others[other]).map { (mine: mine, other: other, fit: $0) } } }
-        for pair in fits.sorted(by: { ($0.fit, $1.mine, $1.other) > ($1.fit, $0.mine, $0.other) }) where result[pair.mine] == nil && left.contains(pair.other) {
-            result[pair.mine] = pair.other
-            left.remove(pair.other)
-        }
-        // With one of each left, there is nothing else it could be.
-        for mine in named.indices where result[mine] == nil {
-            let possible = left.filter { named[mine].couldBe(others[$0]) }
-            guard let other = possible.first, possible.count == 1,
-                  named.indices.filter({ result[$0] == nil && named[$0].couldBe(others[other]) }) == [mine] else { continue }
-            result[mine] = other
-            left.remove(other)
+        // What still runs goes before what is over, also when the price isn't quite right.
+        for isOver in [false, true] {
+            var left = Set(others.indices.filter { others[$0].isOver == isOver })
+            let open = named.indices.filter { result[$0] == nil }
+            let fits = open.flatMap { mine in left.compactMap { other in named[mine].fit(others[other]).map { (mine: mine, other: other, fit: $0) } } }
+            for pair in fits.sorted(by: { ($0.fit, $1.mine, $1.other) > ($1.fit, $0.mine, $0.other) }) where result[pair.mine] == nil && left.contains(pair.other) {
+                result[pair.mine] = pair.other
+                left.remove(pair.other)
+            }
+            // With one of each left, there is nothing else it could be.
+            for mine in open where isOver == false && result[mine] == nil {
+                let possible = left.filter { named[mine].couldBe(others[$0]) }
+                guard let other = possible.first, possible.count == 1,
+                      named.indices.filter({ result[$0] == nil && named[$0].couldBe(others[other]) }) == [mine] else { continue }
+                result[mine] = other
+                left.remove(other)
+            }
         }
         return result
     }
@@ -116,7 +120,7 @@ struct Contender {
         identities.flatMap { mine in other.identities.compactMap { mine.likeness(to: $0) } }.max { $0.rawValue < $1.rawValue }
     }
 
-    /// How sure it is that `other` is this one. What still runs always goes before what is over.
+    /// How sure it is that `other` is this one.
     private func fit(_ other: Contender) -> Int? {
         guard let likeness = likeness(to: other) else { return nil }
         let level: Int
@@ -126,13 +130,12 @@ struct Contender {
         case nil where likeness == .same && (other.isUnsure && other.amount != nil && isKnownService) == false: level = 2
         default: return nil
         }
-        return (other.isOver ? 0 : 100) + level * 10 + other.standing
+        return level * 10 + other.standing
     }
 
     /// Not enough to go by when there are others like it: "Insurance", or a price typed from memory.
     private func couldBe(_ other: Contender) -> Bool {
-        guard other.isOver == false else { return false }
-        return switch likeness(to: other) {
+        switch likeness(to: other) {
         case .kind: agrees(with: other) != false
         // In another currency it is another payment, and those are never added up.
         case .same: agrees(with: other) == false && currency == other.currency && isKnownService && other.isUnsure == false
