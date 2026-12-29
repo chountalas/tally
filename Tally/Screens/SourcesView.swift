@@ -157,7 +157,7 @@ private struct SourceRow: View {
 
     private var icon: String {
         switch source.kind {
-        case .mail, .appleMail: "envelope.fill"
+        case .mail, .google, .appleMail: "envelope.fill"
         case .bank: "building.columns.fill"
         case .file: "doc.fill"
         }
@@ -166,7 +166,7 @@ private struct SourceRow: View {
     /// "312 charges on Everyday card, checked 2 hours ago".
     private var detail: String {
         var text = switch source.kind {
-        case .mail, .appleMail: "\(source.mail.count.formatted()) billing \(source.mail.count == 1 ? "email" : "emails")"
+        case .mail, .google, .appleMail: "\(source.mail.count.formatted()) billing \(source.mail.count == 1 ? "email" : "emails")"
         case .bank, .file: "\(source.charges.count.formatted()) \(source.charges.count == 1 ? "charge" : "charges")"
         }
         if source.accounts.isEmpty == false { text += " on \(source.accounts.formatted(.list(type: .and)))" }

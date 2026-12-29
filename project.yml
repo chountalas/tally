@@ -30,6 +30,7 @@ targets:
               - com.microsoft.excel.xls
               - org.openxmlformats.spreadsheetml.sheet
         LSSupportsOpeningDocumentsInPlace: true
+        TallyGoogleClientID: $(TALLY_GOOGLE_CLIENT_ID)
     configFiles:
       Debug: Config/Tally.xcconfig
       Release: Config/Tally.xcconfig

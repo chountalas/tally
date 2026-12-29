@@ -254,6 +254,22 @@ final class LibraryStore {
         addIfNew(source)
     }
 
+    /// Names the app to Google. Not a secret. A build without one leaves the button out.
+    static let googleClientID = (Bundle.main.object(forInfoDictionaryKey: "TallyGoogleClientID") as? String).flatMap { $0.isEmpty ? nil : $0 }
+
+    /// The person said yes on Google's page, which handed back `callback`.
+    func connectGoogle(_ signIn: GoogleSignIn, callback: URL) async throws {
+        let era = era
+        let (address, key) = try await signIn.finish(callback)
+        try Task.checkCancellation()
+        guard era == self.era, phase == .ready else { throw Interrupted() }
+        leaveSample()
+        let kind = Source.Kind.google(address: address)
+        let source = library.sources.first { $0.kind == kind } ?? Source(kind: kind, name: address, added: today)
+        try secrets.save(key, for: source.id.uuidString)
+        addIfNew(source)
+    }
+
     #if os(macOS)
     /// Reads the emails Apple Mail keeps on this Mac, from the folder the person picked.
     func connectAppleMail(_ folder: URL) async {
@@ -327,16 +343,32 @@ final class LibraryStore {
     }
 
     func removeSource(_ id: UUID) {
+        let key = googleKeys(of: library.sources.filter { $0.id == id })
         try? secrets.remove(id.uuidString)
         changeAndFind { $0.removeSource(id) }
+        signOut(key)
+    }
+
+    private func googleKeys(of sources: [Source]) -> [String] {
+        sources.compactMap { source in
+            guard case .google = source.kind else { return nil }
+            return try? secrets.secret(for: source.id.uuidString)
+        }
+    }
+
+    /// Has Google forget them too. Nobody waits for it: here they are gone already.
+    private func signOut(_ googleKeys: [String]) {
+        for key in googleKeys { Task { await GoogleSignIn.signOut(key: key) } }
     }
 
     /// Forgets everything, passwords and keys included.
     func eraseEverything() async {
         while saving != nil { await finishSaving() }
+        let keys = googleKeys(of: (isSample ? own : library).sources)
         do {
             // Not only for the sources listed: a list that can't be read lists none.
             try secrets.removeAll()
+            signOut(keys)
             try file?.erase()
             isSample = false
             own = Library()
@@ -379,6 +411,11 @@ final class LibraryStore {
         }
     }
 
+    /// A few days are read twice, since an email can arrive late.
+    private func mailStart(of source: Source) -> Day {
+        source.lastChecked.map { Day($0).adding(days: -3) } ?? today.adding(days: -400)
+    }
+
     private func check(_ id: UUID) async {
         guard let source = library.sources.first(where: { $0.id == id }) else { return }
         let started = Date.now
@@ -391,7 +428,7 @@ final class LibraryStore {
                 let provider = MailProvider.all.first { $0.host == host } ?? .other(host: host)
                 // All of it once more for a mailbox added when Tally believed more senders.
                 let isDue = source.completeThrough == nil
-                let start = (isDue ? nil : source.lastChecked).map { Day($0).adding(days: -3) } ?? today.adding(days: -400)
+                let start = isDue ? today.adding(days: -400) : mailStart(of: source)
                 let result = try await MailScanner(provider: provider, address: address, password: secret).scan(since: start) { progress in
                     Task { @MainActor in self.report(progress, for: id) }
                 }
@@ -399,6 +436,13 @@ final class LibraryStore {
                     library.file(mail: result.events, from: id, isWhole: isDue)
                     if isDue { library.updateSource(id) { $0.completeThrough = today } }
                 }
+            case .google:
+                guard let clientID = Self.googleClientID else { throw GoogleSignIn.Failure.signedOut }
+                activity[id]?.text = "Looking through Gmail…"
+                let result = try await GmailScanner(clientID: clientID, key: secret).scan(since: mailStart(of: source)) { progress in
+                    Task { @MainActor in self.report(progress, for: id) }
+                }
+                change { $0.file(mail: result.events, from: id) }
             case .appleMail:
                 #if os(macOS)
                 activity[id]?.text = "Looking through Apple Mail…"
@@ -481,6 +525,7 @@ final class LibraryStore {
 
     private static func needsSignIn(_ error: any Error) -> Bool {
         error is MissingSecret || error as? MailFailure == .signInRefused || error as? AppleMail.Failure == .noAccess || error as? SimpleFINClient.Failure == .accessRemoved
+            || [.signedOut, .notAllowed].contains(error as? GoogleSignIn.Failure)
     }
 
     private struct MissingSecret: LocalizedError {
