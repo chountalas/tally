@@ -43,7 +43,8 @@ public struct ServiceCatalog: Sendable {
     /// Every way to write a service's own names, without spaces or punctuation.
     private let byWholeName: [String: Service]
     private let byDomain: [String: Service]
-    /// One name for a company in a row about a kind of business: `WM COM` is `WASTE MANAGEMENT`.
+    /// The companies in a row about a kind of business, by every way to write them: `WM COM` is
+    /// `WASTE MANAGEMENT`, and so is `WASTEMANAGEMENT`.
     private let companyBySpelling: [String: String]
     /// Names too short to search for inside other text, like `X`.
     private let exact: [String: Service]
@@ -77,12 +78,15 @@ public struct ServiceCatalog: Sendable {
                 domains: fields.count > 3 ? fields[3].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } : [],
                 isGeneric: fields[0].hasPrefix("~"),
                 manageURL: fields.count > 5 && fields[5].isEmpty == false ? URL(string: "https://" + fields[5]) : nil,
-                patterns: fields[2].split { ",/".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }
+                patterns: fields[2].split { ",;/".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }
                     .map { $0.hasPrefix("=") ? $0 : Descriptor.squash($0) }
             ))
-            for group in fields[2].split(separator: ",") where group.contains("/") {
-                let spellings = group.split(separator: "/").map { Descriptor.squash(String($0).replacing("=", with: "")) }
-                for spelling in spellings { companies[spelling] = spellings[0] }
+            for company in fields[2].split(separator: ";").dropFirst().joined().split(separator: ",") {
+                let spellings = company.split(separator: "/").map { Descriptor.squash(String($0).replacing("=", with: "")) }
+                for spelling in spellings {
+                    companies[spelling] = spellings[0]
+                    companies[spelling.replacing(" ", with: "")] = spellings[0]
+                }
             }
         }
         self.services = services
@@ -125,10 +129,11 @@ public struct ServiceCatalog: Sendable {
         exact[Descriptor.squash(text.uppercased())] ?? match(in: Descriptor.squash(text.uppercased()))
     }
 
-    /// The company, when a kind of business has it written in more than one way.
+    /// The company behind a bill, however it's written: "Nelnet loans" and `NELNET STUDENT LN` are both `NELNET`.
     public func company(named text: String) -> String? {
         let text = Descriptor.squash(text.uppercased())
-        return companyBySpelling[text] ?? bestMatch(in: text).flatMap { companyBySpelling[$0.pattern] }
+        let found = companyBySpelling[text] ?? bestMatch(in: text) { companyBySpelling[$0] != nil }.flatMap { companyBySpelling[$0.pattern] }
+        return found ?? text.split(separator: " ").lazy.compactMap { $0.count > 5 ? companyBySpelling[String($0)] : nil }.first
     }
 
     /// What a person typed. For them "Ring" is the one everybody knows. In a bank's
@@ -176,11 +181,11 @@ public struct ServiceCatalog: Sendable {
 
     private func match(in text: String) -> Service? { bestMatch(in: text)?.service }
 
-    private func bestMatch(in text: String) -> (pattern: String, service: Service)? {
+    private func bestMatch(in text: String, where isWanted: (String) -> Bool = { _ in true }) -> (pattern: String, service: Service)? {
         var best: (pattern: String, service: Service)?
         for word in Set(text.split(separator: " ")) {
             for candidate in byFirstWord[word] ?? [] where candidate.pattern.count > (best?.pattern.count ?? 0) {
-                if text.contains(candidate.pattern) {
+                if text.contains(candidate.pattern), isWanted(candidate.pattern) {
                     best = candidate
                     break
                 }

@@ -38,7 +38,9 @@ struct Identity {
         if name.key == other.name.key { return .same }
         guard let hint, hint.isGeneric, hint.id == other.hint?.id else { return name.isPart(of: other.name) ? .lookalike : nil }
         if let company = name.company, let theirs = other.name.company { return company == theirs ? .same : nil }
-        return name.words.isEmpty ? .kind : name.isPart(of: other.name) ? .same : nil
+        if name.words.isEmpty { return .kind }
+        // The bank leaves words out, and so do people.
+        return name.isPart(of: other.name) || other.name.isPart(of: name) ? .same : nil
     }
 
     func hasSameName(as other: Identity) -> Bool { service != nil && service == other.service || name.key == other.name.key }
@@ -46,7 +48,7 @@ struct Identity {
 
 private struct Name {
     let key: String
-    /// "WASTE MANAGEMENT" for WM.COM, when it's a company with more than one spelling.
+    /// "WASTE MANAGEMENT" for WM.COM, when Tally knows the company.
     let company: String?
     /// What sets the name apart from others of its kind.
     let words: Set<String>
@@ -71,10 +73,11 @@ private struct Name {
     }
 
     private static let common = Set("""
-    MY OUR THE A AND OF FOR MONTHLY YEARLY ANNUAL BILL PAYMENT PLAN MEMBERSHIP SUBSCRIPTION DUES FEE \
+    MY OUR THE A AND OF FOR MONTHLY YEARLY ANNUAL BILL PAYMENT PLAN POLICY ACCOUNT MEMBERSHIP SUBSCRIPTION DUES FEE \
+    INS CO COMPANY GROUP BILLING SERVICES \
     INSURANCE CAR AUTO VEHICLE HOME HOUSE HOMEOWNERS RENTERS HEALTH LIFE PET DENTAL TRAVEL \
     GYM FITNESS YOGA PILATES CLIMBING CROSSFIT STUDIO CLUB CLASS CLASSES RENT MORTGAGE APARTMENT APARTMENTS CONDO HOA STRATA \
-    LOAN LEASE STUDENT PERSONAL ELECTRIC ELECTRICITY POWER ENERGY HYDRO GAS WATER WASTE TRASH GARBAGE SEWER UTILITY UTILITIES \
+    LOAN LOANS LN PMT LEASE STUDENT PERSONAL ELECTRIC ELECTRICITY POWER ENERGY HYDRO GAS WATER WASTE TRASH GARBAGE SEWER UTILITY UTILITIES \
     CHILDCARE DAYCARE CHILD CARE PRESCHOOL SCHOOL TUITION
     """.split(separator: " ").map(String.init))
 }
@@ -116,8 +119,9 @@ struct Contender {
         for isOver in [false, true] {
             var left = Set(others.indices.filter { others[$0].isOver == isOver })
             let open = named.indices.filter { result[$0] == nil }
-            let fits = open.flatMap { mine in left.compactMap { other in named[mine].fit(others[other]).map { (mine: mine, other: other, fit: $0) } } }
-            for pair in fits.sorted(by: { ($0.fit, $1.mine, $1.other) > ($1.fit, $0.mine, $0.other) }) where result[pair.mine] == nil && left.contains(pair.other) {
+            // Two bills from one insurance go by their prices.
+            let fits = open.flatMap { mine in left.compactMap { other in named[mine].fit(others[other]).map { (mine: mine, other: other, fit: $0, gap: named[mine].gap(to: others[other])) } } }
+            for pair in fits.sorted(by: { ($0.fit, $1.gap, $1.mine, $1.other) > ($1.fit, $0.gap, $0.mine, $0.other) }) where result[pair.mine] == nil && left.contains(pair.other) {
                 result[pair.mine] = pair.other
                 left.remove(pair.other)
             }
@@ -138,6 +142,8 @@ struct Contender {
         guard let amount, let theirs = other.amount else { return nil }
         return currency == other.currency && abs(amount - theirs) <= max(1, amount * Decimal(string: "0.15")!)
     }
+
+    private func gap(to other: Contender) -> Decimal { amount.flatMap { mine in other.amount.map { abs(mine - $0) } } ?? 0 }
 
     func likeness(to other: Contender) -> Identity.Likeness? {
         // Someone who types "SoCalGas home" and "SoCalGas cabin" means two.

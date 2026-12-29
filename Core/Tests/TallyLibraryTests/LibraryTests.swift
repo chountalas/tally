@@ -206,6 +206,11 @@ struct LibraryTests {
         Case(picks: [pick("Duke Energy bill", "120")], charges: monthly(5, ending: Day(2026, 6, 3), "121", "DUKEENERGY BILL PAY"), list: ["Duke Energy bill 120"]),
         Case(picks: [pick("Waste Management", "40")], charges: monthly(5, ending: Day(2026, 6, 3), "40", "WM.COM"), list: ["Waste Management 40"]),
         Case(picks: [pick("Bright Horizons", "900")], charges: monthly(5, ending: Day(2026, 6, 3), "900", "BRIGHTHORIZONS CHILDCARE"), list: ["Bright Horizons 900"]),
+        Case(picks: [pick("Toyota Financial Services", "410")], charges: monthly(5, ending: Day(2026, 6, 3), "410", "TOYOTA FINANCIAL PMT"), list: ["Toyota Financial Services 410"]),
+        Case(picks: [pick("Nelnet student loans", "100")], charges: monthly(5, ending: Day(2026, 6, 3), "101", "NELNET STUDENT LN"), list: ["Nelnet student loans 100"]),
+        Case(picks: [pick("Blue Cross Blue Shield", "300")], charges: monthly(5, ending: Day(2026, 6, 3), "300", "BLUE CROSS CA"), list: ["Blue Cross Blue Shield 300"]),
+        Case(picks: [pick("Bright Horizons Emma", "900")], charges: monthly(5, ending: Day(2026, 6, 3), "900", "BRIGHTHORIZONS CHILDCARE"), list: ["Bright Horizons Emma 900"]),
+        Case(picks: [pick("Mercury Insurance Group", "100")], charges: monthly(5, ending: Day(2026, 6, 3), "101", "MERCURY INSURANCE"), list: ["Mercury Insurance Group 100"]),
         Case(picks: [pick("Geico", "61")], charges: monthly(5, ending: Day(2026, 6, 3), "61.20", "TRUPANION PET"), list: ["Geico 61", "Trupanion Pet 61.2"]),
         // Two things from one company.
         Case(picks: [pick("Adobe Stock", "29.99"), pick("Adobe")], charges: monthly(4, ending: Day(2026, 6, 3), "29.99", "ADOBE INC"), list: ["Adobe -", "Adobe Stock 29.99"]),
@@ -219,6 +224,13 @@ struct LibraryTests {
         Case(picks: [pick("Oura")], charges: [charge(Day(2026, 5, 3), "349", "OURARING.COM")], list: ["Oura -", "Oura 349"]),
         Case(picks: [pick("Bolt")], charges: monthly(5, ending: Day(2026, 6, 3), "9.10", "BOLT.EU"), list: ["Bolt -", "Bolt 9.1"]),
     ]
+
+    @Test func twoBillsFromOneCompanyGoByTheirPrices() {
+        var (library, source) = library([])
+        library.add(picked: [pick("State Farm home", "100"), pick("State Farm Honda", "110")], today: today)
+        library.record(charges: monthly(5, ending: Day(2026, 6, 3), "110", "STATE FARM INSURANCE") + monthly(5, ending: Day(2026, 6, 20), "101", "STATE FARM RO 27"), from: source, today: today)
+        #expect(library.plans.map { "\($0.name) \($0.detection.map { "\($0.amount)" } ?? "-")" }.sorted() == ["State Farm Honda 110", "State Farm home 101"])
+    }
 
     /// The person has it now, whatever an old statement says. What runs is what they mean, also when it turns up last.
     @Test func anOldHistoryDoesNotEndAPick() throws {
