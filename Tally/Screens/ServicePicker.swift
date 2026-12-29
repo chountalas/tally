@@ -10,6 +10,7 @@ struct ServicePicker: View {
         var serviceID: String?
         let category: String
         let usualPrice: ClosedRange<Double>?
+        var isBill = false
         var amount: Decimal?
         var cadence = Cadence.monthly
         /// Unknown until the person says. A made-up day would bring made-up reminders.
@@ -17,6 +18,7 @@ struct ServicePicker: View {
 
         init(_ service: Service) {
             (id, name, serviceID, category, usualPrice) = (service.id, service.name, service.id, service.category, service.monthlyPrice)
+            isBill = service.kind == .bill
         }
 
         init(typed name: String) {
@@ -39,7 +41,7 @@ struct ServicePicker: View {
             VStack(alignment: .leading, spacing: 4) {
                 SheetTitle(text: title)
                 Text(line).font(Theme.Typography.lead).contentTransition(.numericText())
-                if isPricing == false { SearchField(text: $search).padding(.top, 10) }
+                if isPricing == false { SearchField(text: $search).onSubmit(pickFound).submitScope().padding(.top, 10) }
             }
         } content: {
             if isPricing { prices } else { wall }
@@ -58,11 +60,15 @@ struct ServicePicker: View {
 
     private func goOn() {
         guard picks.isEmpty == false else { return }
-        // Return in the search field picks what it found.
-        if isPricing == false, typed.isEmpty == false {
-            if let first = found.first { pick(Pick(first)) } else { pick(Pick(typed: typed)) }
-            search = ""
-        } else if isPricing { save() } else { isPricing = true }
+        if isPricing { save() } else { isPricing = true }
+    }
+
+    /// Return in the search field picks what it found.
+    private func pickFound() {
+        guard typed.isEmpty == false else { return }
+        let choice = found.first.map(Pick.init) ?? Pick(typed: typed)
+        if picks.contains(where: { $0.id == choice.id }) == false { picks.append(choice) }
+        search = ""
     }
 
     // MARK: Picking
@@ -190,7 +196,7 @@ struct ServicePicker: View {
         let plans = picks.map { pick in
             Plan(
                 name: pick.name, amount: pick.amount.flatMap { $0 > 0 ? $0 : nil }, currency: currency, cadence: pick.cadence,
-                nextDay: pick.nextDate.map { Day($0) }, category: pick.category, added: store.today
+                nextDay: pick.nextDate.map { Day($0) }, category: pick.category, isBill: pick.isBill, added: store.today
             )
         }
         store.changeAndFind { library in plans.forEach { library.add($0) } }
