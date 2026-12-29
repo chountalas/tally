@@ -53,7 +53,7 @@ public struct MIMEMessage: Sendable {
     }
 
     /// The server that says it checked the sender, taken from the topmost check.
-    /// A claim like any other until enough emails in one mailbox agree on it.
+    /// The sender may have written it, so it proves nothing about the mailbox.
     public static func checkingServer(in data: Data) -> String? {
         Part(data).verdicts.first.map { String(Verdict($0).server) }
     }

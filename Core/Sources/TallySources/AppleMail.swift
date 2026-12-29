@@ -53,7 +53,7 @@ public struct AppleMail: Sendable {
         var result = Result()
         let accounts = try await Self.inParallel(accountFolders(), every: 1) { folder in
             let files = Self.messages(in: folder)
-            return Account(files: files, trustedServer: Self.trustedServer(for: files))
+            return Account(files: files, trustedServer: Self.trustedServer(for: folder))
         }
         result.lastActive = accounts.flatMap(\.files).map(\.modified).max()
 
@@ -115,15 +115,20 @@ public struct AppleMail: Sendable {
         return files
     }
 
-    /// Mail doesn't say which provider an account is with, and a server's name in
-    /// one email proves nothing: the sender could have written it. To fool this
-    /// one, they'd have to have sent a third of the newest mail.
-    private static func trustedServer(for files: [File]) -> String? {
-        let newest = files.sorted { $0.modified > $1.modified }.prefix(100)
-        let servers = newest.compactMap { read($0.url, upTo: headerBytes).flatMap { MIMEMessage.checkingServer(in: $0.message) } }
-        return MailProvider.all.compactMap(\.trustedServer).first { owner in
-            servers.count { $0 == owner || $0.hasSuffix("." + owner) } * 3 > newest.count
+    /// Whose checks on senders to believe in an account. Never settled by the emails
+    /// in it, since whoever sends one can write anything there. Only Gmail's servers have
+    /// this folder, and Mail notes the address of the accounts it has a signature for.
+    /// The rest can still raise questions.
+    private static func trustedServer(for account: URL) -> String? {
+        for name in ["[Gmail]", "[Google Mail]"] where FileManager.default.fileExists(atPath: account.appending(path: "\(name).mbox").path) {
+            return MailProvider.gmail.trustedServer
         }
+        let map = account.deletingLastPathComponent().appending(path: "MailData/Signatures/AccountsMap.plist")
+        guard let data = try? Data(contentsOf: map), let accounts = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [String: Any]],
+              // "imap://sam%40icloud.com/", sometimes with a server after another @.
+              let link = accounts[account.lastPathComponent]?["AccountURL"] as? String, let start = link.firstRange(of: "://")?.upperBound,
+              let address = link[start...].prefix(while: { "@/".contains($0) == false }).removingPercentEncoding else { return nil }
+        return MailProvider.matching(address)?.trustedServer
     }
 
     // MARK: Messages

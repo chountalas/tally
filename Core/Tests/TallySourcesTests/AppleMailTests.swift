@@ -17,6 +17,13 @@ private struct MailFolder {
         try FileManager.default.setAttributes([.modificationDate: (saved ?? received).date()], ofItemAtPath: file.path)
     }
 
+    /// What Mail notes about the accounts that have a signature.
+    func note(_ link: String, for account: String) throws {
+        let folder = url.appending(path: "V10/MailData/Signatures")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: [account: ["AccountURL": link]], format: .xml, options: 0).write(to: folder.appending(path: "AccountsMap.plist"))
+    }
+
     func remove() { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 }
 
@@ -31,9 +38,8 @@ private let passed = "Authentication-Results: mx.google.com; dmarc=pass header.f
     try mail.add("junk", to: "[Gmail].mbox/Spam", of: gmail, received: Day(2026, 5, 17), headers: passed)
     try mail.add("mine", to: "[Gmail].mbox/All Mail", of: gmail, received: Day(2026, 5, 17), from: "me@example.com")
     try mail.add("old", to: "INBOX", of: gmail, received: Day(2024, 5, 17), saved: Day(2026, 5, 18), headers: passed)
-    // One forged check among mail that has none proves nothing.
+    // Nothing but this email says the account is with Google.
     try mail.add("forged", to: "INBOX", of: small, received: Day(2026, 5, 17), headers: passed)
-    for index in 1...4 { try mail.add("plain\(index)", to: "Notes", of: small, received: Day(2026, 5, 17), from: "Sam <sam@gmail.com>") }
 
     let result = try await AppleMail(folder: mail.url).scan(since: Day(2026, 1, 1))
     let events = Dictionary(uniqueKeysWithValues: result.events.map { ($0.id, $0) })
@@ -42,6 +48,17 @@ private let passed = "Authentication-Results: mx.google.com; dmarc=pass header.f
     #expect(events["inbox@netflix.com"]?.amount == Decimal(string: "17.99"))
     #expect(events["inbox@netflix.com"]?.day == Day(2026, 5, 17))
     #expect(events["forged@netflix.com"]?.isSenderVerified == false)
+}
+
+@Test(arguments: [("imap://sam%40icloud.com/", true), ("imap://sam%40me.com@imap.mail.me.com/", true), ("imap://sam%40example.com/", false)])
+func theAddressOfAnAccountSaysWhoseChecksCount(link: String, isTrusted: Bool) async throws {
+    let mail = MailFolder()
+    defer { mail.remove() }
+    try mail.note(link, for: small)
+    try mail.add("inbox", to: "INBOX", of: small, received: Day(2026, 5, 17), headers: "Authentication-Results: dmarc.icloud.com; dmarc=pass header.from=netflix.com\n")
+
+    let result = try await AppleMail(folder: mail.url).scan(since: Day(2026, 1, 1))
+    #expect(result.events.map(\.isSenderVerified) == [isTrusted])
 }
 
 /// Mail may stay closed for weeks. What it loads then is weeks old and still new to Tally.
