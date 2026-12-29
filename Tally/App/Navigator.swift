@@ -75,8 +75,8 @@ final class Navigator {
     var sheet: Sheet? { didSet { if sheet != nil { hasSheet = true } } }
     /// Until it's off the screen. A message or another sheet that comes up before that never shows.
     private(set) var hasSheet = false
-    /// What came up while something else was open, so nothing half typed is lost.
-    private var waiting: [Sheet] = []
+    /// What came up while something else was open, so nothing half typed is lost. By its turn there may be nothing left to show.
+    private var waiting: [() -> Sheet?] = []
     /// A message is showing.
     var isAlerting = false { didSet { showNext() } }
     var isPickingFile = false
@@ -89,10 +89,12 @@ final class Navigator {
         openedFrom = source
     }
 
-    func showWhenFree(_ next: Sheet) {
+    func showWhenFree(_ next: @escaping () -> Sheet?) {
         waiting.append(next)
         showNext()
     }
+
+    func showNothingElse() { waiting = [] }
 
     func sheetClosed() {
         hasSheet = sheet != nil
@@ -100,8 +102,7 @@ final class Navigator {
     }
 
     private func showNext() {
-        guard hasSheet == false, isAlerting == false, waiting.isEmpty == false else { return }
-        sheet = waiting.removeFirst()
+        while hasSheet == false, isAlerting == false, waiting.isEmpty == false { sheet = waiting.removeFirst()() }
     }
 
     func go(to screen: Screen) {

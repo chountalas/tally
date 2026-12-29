@@ -349,16 +349,19 @@ final class LibraryStore {
         let (found, problems) = await task.value
         guard task.isCancelled == false else { return }
         pictureReadings.removeAll { $0 == task }
-        let new = found.filter { seen in
-            guard isSample == false, let plan = library.current(named: seen.name, on: today) else { return true }
-            // What is still missing is worth having.
-            return plan.amount == nil && seen.amount != nil
-        }
-        if new.isEmpty == false {
-            Navigator.shared.showWhenFree(.seen(new, unread: problems.count))
-        } else {
+        // What was open before it can have added some of them.
+        Navigator.shared.showWhenFree { [self] in
+            let new = found.filter(isNew)
+            if new.isEmpty == false { return .seen(new, unread: problems.count) }
             tell(problems.first ?? Self.nothingNew)
+            return nil
         }
+    }
+
+    private func isNew(_ seen: SeenSubscription) -> Bool {
+        guard isSample == false, let plan = library.current(named: seen.name, on: today) else { return true }
+        // What is still missing is worth having.
+        return plan.amount == nil && seen.amount != nil
     }
 
     /// Without losing what the person hasn't seen yet.
@@ -399,6 +402,7 @@ final class LibraryStore {
             isSample = false
             own = Library()
             stopReadingPictures()
+            Navigator.shared.showNothingElse()
             replace(with: Library())
             phase = .ready
             // An offer turned down for the old list.

@@ -53,7 +53,8 @@ public enum ScreenshotReader {
         guard data.count <= StatementReader.mostBytes, let source = CGImageSourceCreateWithData(data as CFData, nil),
               let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = facts[kCGImagePropertyPixelWidth] as? Int, let height = facts[kCGImagePropertyPixelHeight] as? Int,
-              width > 0, height > 0, height <= mostArea / width,
+              // One with more bits to a colour takes that much more.
+              case let depth = facts[kCGImagePropertyDepth] as? Int ?? 32, width > 0, height > 0, height <= mostArea * 8 / max(8, depth) / width,
               let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { throw Failure.unreadable }
         let found = subscriptions(in: PageText.rows(try await pieces(in: picture)), today: today)
         guard found.isEmpty == false else { throw Failure.nothingFound }
