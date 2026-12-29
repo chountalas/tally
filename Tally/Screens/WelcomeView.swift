@@ -34,9 +34,16 @@ struct WelcomeView: View {
 
     private var ways: some View {
         VStack(alignment: .leading, spacing: 20) {
+            #if os(macOS)
+            Button { AppleMailFolder.ask() } label: { Text("Find them in Apple Mail").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
+            #else
             Button { navigator.sheet = .mail } label: { Text("Connect your email").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
-            // Two by two on a Mac.
+            #endif
+            // Two side by side on a Mac.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 36, alignment: .topLeading)], spacing: 0) {
+                #if os(macOS)
+                WayRow(title: "Connect another mailbox", detail: "With an app password from your mail provider", icon: "envelope.fill") { navigator.sheet = .mail }
+                #endif
                 WayRow.bank { navigator.sheet = .bank }
                 WayRow.file { navigator.isPickingFile = true }
                 WayRow.typing { navigator.sheet = .newPlan() }
@@ -78,6 +85,7 @@ struct WayRow: View {
     let icon: String
     let action: () -> Void
 
+    static func appleMail(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Use Apple Mail", detail: "Every account you have there, no password needed", icon: "envelope.fill", action: action) }
     static func mail(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Connect your email", detail: "Receipts, trials and price rises", icon: "envelope.fill", action: action) }
     static func bank(_ action: @escaping () -> Void) -> WayRow {
         WayRow(title: "Connect your bank", detail: "Read-only, through SimpleFIN, about $1.50 a month", icon: "building.columns.fill", action: action)

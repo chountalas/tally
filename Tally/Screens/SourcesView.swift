@@ -13,11 +13,17 @@ struct SourcesSection: View {
         Section {
             ForEach(sources) { SourceRow(source: $0, sheet: $sheet) }
             if sources.isEmpty {
+                #if os(macOS)
+                add("Apple Mail", detail: "Every account you have there, no password needed", icon: "envelope.fill") { AppleMailFolder.ask() }
+                #endif
                 add("Email", detail: "Receipts, trials, price rises and cancellations", icon: "envelope.fill") { sheet = .mail }
                 add("Bank", detail: "Every charge as it lands, read-only", icon: "building.columns.fill") { sheet = .bank }
                 add("Bank file", detail: "CSV, Excel, OFX or QFX from your bank’s site", icon: "doc.fill") { isPickingFile = true }
             } else {
                 Menu {
+                    #if os(macOS)
+                    if sources.contains(where: { $0.kind == .appleMail }) == false { Button("Apple Mail", systemImage: "envelope") { AppleMailFolder.ask() } }
+                    #endif
                     Button("Email", systemImage: "envelope") { sheet = .mail }
                     if sources.contains(where: { $0.kind == .bank }) == false { Button("Bank", systemImage: "building.columns") { sheet = .bank } }
                     Button("Bank file", systemImage: "doc") { isPickingFile = true }
@@ -121,13 +127,7 @@ private struct SourceRow: View {
                     ProgressView(value: activity.fraction).progressViewStyle(.linear).tint(Theme.Colors.coral).frame(maxWidth: 320)
                 } else if let problem = source.problem {
                     Text(problem).foregroundStyle(isBroken ? Theme.Colors.destructive : Theme.Colors.inkSoft).fixedSize(horizontal: false, vertical: true)
-                    Group {
-                        if let reconnect = Sheet.reconnect(source) {
-                            Button("Reconnect") { sheet = reconnect }
-                        } else {
-                            Button("Check again") { store.update([source.id]) }
-                        }
-                    }
+                    FixButton(source: source) { sheet = $0 }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.Colors.coralText)
                 } else {
@@ -157,7 +157,7 @@ private struct SourceRow: View {
 
     private var icon: String {
         switch source.kind {
-        case .mail: "envelope.fill"
+        case .mail, .appleMail: "envelope.fill"
         case .bank: "building.columns.fill"
         case .file: "doc.fill"
         }
@@ -166,7 +166,7 @@ private struct SourceRow: View {
     /// "312 charges on Everyday card, checked 2 hours ago".
     private var detail: String {
         var text = switch source.kind {
-        case .mail: "\(source.mail.count.formatted()) billing \(source.mail.count == 1 ? "email" : "emails")"
+        case .mail, .appleMail: "\(source.mail.count.formatted()) billing \(source.mail.count == 1 ? "email" : "emails")"
         case .bank, .file: "\(source.charges.count.formatted()) \(source.charges.count == 1 ? "charge" : "charges")"
         }
         if source.accounts.isEmpty == false { text += " on \(source.accounts.formatted(.list(type: .and)))" }

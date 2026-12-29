@@ -295,16 +295,34 @@ struct Troubles: View {
                 icon: isNotice ? "info" : "exclamationmark", tint: isNotice ? Theme.Colors.inkSoft : Theme.Colors.destructive,
                 text: isNotice ? "About \(source.name)" : "Tally can’t check \(source.name)", detail: isChecking ? "Checking…" : source.problem
             ) {
-                Group {
-                    if let sheet = Sheet.reconnect(source) {
-                        Button("Reconnect") { navigator.sheet = sheet }
-                    } else {
-                        Button("Check again") { store.update([source.id]) }
-                    }
-                }
-                .disabled(isChecking)
+                FixButton(source: source) { navigator.sheet = $0 }.disabled(isChecking)
             }
         }
+    }
+}
+
+/// What helps with a source that has a problem.
+struct FixButton: View {
+    let source: Source
+    let open: (Sheet) -> Void
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        #if os(macOS)
+        if source.kind == .appleMail, source.trouble == .signIn {
+            Button("Pick the folder…") { AppleMailFolder.ask() }
+        } else if source.kind == .appleMail, source.trouble == .notice {
+            Button("Open Mail") { AppleMailFolder.openMail() }
+        } else {
+            usual
+        }
+        #else
+        usual
+        #endif
+    }
+
+    @ViewBuilder private var usual: some View {
+        if let sheet = Sheet.reconnect(source) { Button("Reconnect") { open(sheet) } } else { Button("Check again") { store.update([source.id]) } }
     }
 }
 
@@ -313,10 +331,17 @@ private struct SourceOffer: View {
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
+        #if os(macOS)
+        Prompt(icon: "envelope.fill", tint: Theme.Colors.coralText, text: "Tally can find the rest in Apple Mail.") {
+            Button("Use Apple Mail") { AppleMailFolder.ask() }
+            Button("Not now", action: onHide)
+        }
+        #else
         Prompt(icon: "envelope.fill", tint: Theme.Colors.coralText, text: "Connect your email and Tally finds the rest.") {
             Button("Connect") { navigator.sheet = .mail }
             Button("Not now", action: onHide)
         }
+        #endif
     }
 }
 

@@ -252,6 +252,24 @@ final class LibraryStore {
         addIfNew(source)
     }
 
+    #if os(macOS)
+    /// Reads the emails Apple Mail keeps on this Mac, from the folder the person picked.
+    func connectAppleMail(_ folder: URL) async {
+        let era = era
+        do {
+            let bookmark = try AppleMailFolder.bookmark(for: folder)
+            try AppleMail(folder: folder).check()
+            guard era == self.era, phase == .ready else { return }
+            leaveSample()
+            let source = library.sources.first { $0.kind == .appleMail } ?? Source(kind: .appleMail, name: "Apple Mail", added: today)
+            try secrets.save(bookmark, for: source.id.uuidString)
+            addIfNew(source)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+    #endif
+
     /// A setup token works once and is swapped for a lasting read-only link.
     func connectBank(setupToken: String) async throws {
         let era = era
@@ -337,7 +355,9 @@ final class LibraryStore {
     private func updateIfStale() {
         let limit = Date.now.addingTimeInterval(-12 * 3600)
         let recently = Date.now.addingTimeInterval(-3600)
-        update(library.sources.filter { ($0.lastChecked ?? .distantPast) < limit && (failures[$0.id] ?? .distantPast) < recently }.map(\.id), isAsked: false)
+        // Back from opening Mail, which has new emails by now.
+        let isBehind = library.sources.filter { $0.kind == .appleMail && $0.trouble == .notice && ($0.lastChecked ?? .distantPast) < .now.addingTimeInterval(-60) }
+        update(library.sources.filter { ($0.lastChecked ?? .distantPast) < limit && (failures[$0.id] ?? .distantPast) < recently }.map(\.id) + isBehind.map(\.id), isAsked: false)
     }
 
     /// The task is for a pull to refresh, which spins until the check is done.
@@ -362,7 +382,7 @@ final class LibraryStore {
         let started = Date.now
         var used: String?
         do {
-            guard let secret = try secrets.secret(for: id.uuidString) else { throw MissingSecret() }
+            guard let secret = try secrets.secret(for: id.uuidString) else { throw source.kind == .appleMail ? AppleMail.Failure.noAccess : MissingSecret() }
             used = secret
             switch source.kind {
             case let .mail(host, address):
@@ -372,6 +392,24 @@ final class LibraryStore {
                     Task { @MainActor in self.report(progress, for: id) }
                 }
                 change { $0.file(mail: result.events, from: id) }
+            case .appleMail:
+                #if os(macOS)
+                activity[id]?.text = "Looking through Apple Mail…"
+                let folder = try AppleMailFolder(bookmark: secret)
+                defer { folder.close() }
+                // What was being saved during the last check comes round again.
+                let saved = source.lastChecked?.addingTimeInterval(-24 * 3600) ?? .distantPast
+                let result = try await AppleMail(folder: folder.url).scan(since: today.adding(days: -400), savedAfter: saved) { progress in
+                    Task { @MainActor in self.report(progress, for: id) }
+                }
+                change { $0.file(mail: result.events, from: id) }
+                guard let last = result.lastActive else { throw SourceNotice(errorDescription: AppleMail.Failure.empty.errorDescription) }
+                if Day(last) < today.adding(days: -3) {
+                    throw SourceNotice(errorDescription: "Nothing new in Mail since \(Day(last).label(relativeTo: today)). Open Mail so it can catch up.")
+                }
+                #else
+                throw MissingSecret()
+                #endif
             case .bank:
                 guard let access = URL(string: secret) else { throw MissingSecret() }
                 activity[id]?.text = "Reading transactions…"
@@ -399,11 +437,11 @@ final class LibraryStore {
                         }
                     }
                 }
-                if let notice = snapshot.notices.first { throw BankNotice(errorDescription: notice) }
+                if let notice = snapshot.notices.first { throw SourceNotice(errorDescription: notice) }
             case .file: break
             }
             finish(id, at: started)
-        } catch let notice as BankNotice {
+        } catch let notice as SourceNotice {
             finish(id, at: started, problem: notice.errorDescription, trouble: .notice)
         } catch {
             // The person signed in again meanwhile, so this is about the old password.
@@ -429,15 +467,15 @@ final class LibraryStore {
     }
 
     private static func needsSignIn(_ error: any Error) -> Bool {
-        error is MissingSecret || error as? MailFailure == .signInRefused || error as? SimpleFINClient.Failure == .accessRemoved
+        error is MissingSecret || error as? MailFailure == .signInRefused || error as? AppleMail.Failure == .noAccess || error as? SimpleFINClient.Failure == .accessRemoved
     }
 
     private struct MissingSecret: LocalizedError {
         var errorDescription: String? { "Tally no longer has the password for this." }
     }
 
-    /// The feed worked, but the bank wants the person to do something.
-    private struct BankNotice: LocalizedError { let errorDescription: String? }
+    /// The check worked, but there is something for the person to do.
+    private struct SourceNotice: LocalizedError { let errorDescription: String? }
 
     private func report(_ progress: MailScanner.Progress, for id: UUID) {
         // A late report must not bring a finished check back to life.

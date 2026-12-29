@@ -51,6 +51,8 @@ public struct LibraryFile: Sendable {
     }
 
     public func save(_ library: Library) throws {
+        var library = library
+        library.version = library.sources.contains { $0.kind == .appleMail } ? 2 : 1
         let data = try JSONEncoder().encode(library)
         let files = FileManager.default
         if files.fileExists(atPath: url.path) {

@@ -53,7 +53,10 @@ struct BillingEmailTests {
         #expect(passes("mx.example.com; spf=pass (a \" b) smtp.mailfrom=x; dmarc=fail (\") ; dmarc=pass header.from=netflix.com") == false)
         #expect(passes("mx.example.com; spf=pass (\\) ; dmarc=pass header.from=netflix.com") == false)
         #expect(passes("mx.example.com; dkim=pass header.i=x\u{A0}header.d=netflix.com header.d=attacker.example") == false)
+        #expect(passes("mx.example.com; dkim=pass header.d=netflix.com(.attacker.example header.s=a)") == false)
+        #expect(passes("mx.example.com; dkim=pass header.d=netflix.com\".attacker.example header.s=a\"") == false)
         #expect(passes("mx.example.com; dmarc=pass (p=REJECT sp=REJECT) header.from=netflix.com"))
+        #expect(passes("mx.example.com; dmarc=pass(p=REJECT) header.from=netflix.com"))
         #expect(passes("mx.example.com; dmarc=pass header.from=attacker.example") == false)
     }
 
@@ -66,6 +69,20 @@ struct BillingEmailTests {
         }
         #expect(try isTrusted("spf=fail smtp.mailfrom=attacker.example") == false)
         #expect(try isTrusted("dmarc=pass\theader.from=netflix.com"))
+    }
+
+    /// Google puts its verdict right above the sender's first line, which may start with a space.
+    @Test(arguments: [
+        "X-A:\u{301}\r\n ; dmarc=pass header.from=netflix.com", "X-A:\u{200D}\r\n ; dmarc=pass header.from=netflix.com", "X-A\r\n ; dmarc=pass header.from=netflix.com",
+        "\r ; dmarc=pass header.from=netflix.com", " ; dmarc=pass header.from=netflix.com", " X-A: ; dkim=pass header.d=netflix.com", "\tX-A: a;\r\n dmarc=pass header.from=netflix.com"
+    ])
+    func aLineOfTheSenderNeverJoinsTheVerdict(first: String) throws {
+        func isTrusted(_ verdict: String) throws -> Bool {
+            let raw = "Authentication-Results: mx.google.com;\r\n       spf=pass (google.com: domain of a@b.example) smtp.mailfrom=a@b.example\(verdict)\r\nFrom: Netflix <info@netflix.com>\r\n\r\nHi"
+            return try #require(MIMEMessage(data: Data(raw.utf8), trustedServer: "google.com")).isAuthenticated
+        }
+        #expect(try isTrusted("\r\n\(first)") == false)
+        #expect(try isTrusted(";\r\n       dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=netflix.com\r\n\(first)"))
     }
 
     @Test func emailsWithoutAnIDStayApart() throws {

@@ -198,6 +198,9 @@ private struct MoreWays: View {
     var body: some View {
         let sources = store.library.sources
         VStack(spacing: 0) {
+            #if os(macOS)
+            if sources.contains(where: { $0.kind == .appleMail }) == false { WayRow.appleMail { AppleMailFolder.ask() } }
+            #endif
             if sources.contains(where: { $0.kind.isMail }) == false { WayRow.mail { navigator.sheet = .mail } }
             if sources.contains(where: { $0.kind == .bank }) == false { WayRow.bank { navigator.sheet = .bank } }
             WayRow.file { navigator.isPickingFile = true }

@@ -52,11 +52,17 @@ public struct MIMEMessage: Sendable {
         }
     }
 
+    /// Whether anything says it checked the sender. The sender may have written it.
+    public static func isChecked(_ data: Data) -> Bool {
+        Part(data).verdicts.isEmpty == false
+    }
+
     // MARK: Parts
 
     private struct Part {
         let headers: [String: String]
-        /// Every `Authentication-Results` header above the next hop, topmost first.
+        /// Every `Authentication-Results` header above the next hop, topmost first,
+        /// with its folded lines still apart.
         let verdicts: [String]
         let body: Data
 
@@ -73,13 +79,15 @@ public struct MIMEMessage: Sendable {
             let text = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1) ?? ""
             // Only real line breaks: Swift also counts U+2028 and friends, which
             // would let a sender start a header in the middle of another.
-            for line in text.split(omittingEmptySubsequences: true, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }) {
-                if line.first == " " || line.first == "\t" {
-                    let more = " " + line.trimmingCharacters(in: .whitespaces)
-                    if current == Self.verdictHeader { verdicts[verdicts.count - 1] += more } else if let current { headers[current, default: ""] += more }
-                } else if let colon = line.firstIndex(of: ":") {
-                    let name = line[..<colon].lowercased()
-                    let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            for line in text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }) {
+                // One scalar at a time: a mark right after a colon makes one character with it.
+                let scalars = line.unicodeScalars
+                if scalars.first == " " || scalars.first == "\t" {
+                    let more = line.trimmingCharacters(in: .whitespaces)
+                    if current == Self.verdictHeader { verdicts[verdicts.count - 1] += "\n" + more } else if let current { headers[current, default: ""] += " " + more }
+                } else if let colon = scalars.firstIndex(of: ":") {
+                    let name = String(scalars[..<colon]).lowercased()
+                    let value = String(scalars[scalars.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
                     if name == "received", verdicts.isEmpty == false { isPastVerdicts = true }
                     if name == Self.verdictHeader {
                         // Below the first hop the sender could have written it,
@@ -97,6 +105,10 @@ public struct MIMEMessage: Sendable {
                     } else {
                         current = nil
                     }
+                } else {
+                    // Not a header. What is folded under it must not join the
+                    // one above, which may be the server's verdict.
+                    current = nil
                 }
             }
             self.headers = headers
@@ -252,7 +264,7 @@ public struct MIMEMessage: Sendable {
             guard let other else { return false }
             return domain == other || domain.hasSuffix("." + other) || other.hasSuffix("." + domain)
         }
-        let verdicts = headers.map(Verdict.init)
+        let verdicts = headers.map { Verdict(trustedServer == "google.com" ? linesByGoogle(in: $0) : $0) }
         guard let first = verdicts.first, first.isFrom(trustedServer) else { return false }
         // iCloud writes one header per check (`dmarc.icloud.com; dmarc=pass`).
         // Everyone else writes a single header.
@@ -266,6 +278,23 @@ public struct MIMEMessage: Sendable {
         return first.results(for: "dkim").contains { result in
             result.value == "pass" && covers((result.property("header.d") ?? result.property("header.i"))?.split(separator: "@").last.map(String.init))
         }
+    }
+
+    /// Google puts nothing between its verdict and the sender's first line, which
+    /// is folded into the verdict when it starts with a space. Google writes one
+    /// result a line and ends all but the last with ";", so what follows that one,
+    /// or has more on a line, isn't Google's.
+    private static func linesByGoogle(in verdict: String) -> String {
+        let end = UInt8(ascii: ";")
+        var own: [Substring] = []
+        for line in verdict.split(separator: "\n") {
+            if let last = own.last {
+                guard last.utf8.last == end else { break }
+                guard line.utf8.dropLast().contains(end) == false else { return "" }
+            }
+            own.append(line)
+        }
+        return own.joined(separator: "\n")
     }
 
     /// One `Authentication-Results` header, split the way RFC 8601 lays it out.
@@ -294,8 +323,13 @@ public struct MIMEMessage: Sendable {
         /// inside comments (and the reverse) mean nothing. A header that ends in
         /// the middle of either is not worth trusting, and neither is one with
         /// anything but plain text left: servers disagree on what an odd space is.
+        /// A value that runs into either keeps a "(", because it is only the start
+        /// of what the server checked: `header.d=bank.example(.scam.example`.
         private static func topLevel(_ header: String) -> String {
             var result = String.UnicodeScalarView()
+            func markCut() {
+                if let last = result.last, last != " ", last != ";" { result.append("(") }
+            }
             var isQuoted = false
             var commentDepth = 0
             var isEscaped = false
@@ -307,13 +341,18 @@ public struct MIMEMessage: Sendable {
                 } else if isQuoted {
                     isQuoted = scalar != "\""
                 } else if scalar == "(" {
+                    if commentDepth == 0 { markCut() }
                     commentDepth += 1
                 } else if commentDepth > 0 {
                     commentDepth -= scalar == ")" ? 1 : 0
                 } else if scalar == "\"" {
+                    markCut()
                     isQuoted = true
+                } else if scalar == " " || scalar == "\t" || scalar == "\n" {
+                    // One is enough. Thousands in a row take the pattern above a minute.
+                    if result.last != " " { result.append(" ") }
                 } else {
-                    result.append(scalar == "\t" ? " " : scalar)
+                    result.append(scalar)
                 }
             }
             let isPlain = result.allSatisfy { (" "..."~").contains($0) }
@@ -328,7 +367,8 @@ public struct MIMEMessage: Sendable {
         func results(for method: String) -> [Result] {
             parts.compactMap { words in
                 guard let first = words.first, first.hasPrefix(method + "=") else { return nil }
-                return Result(value: first.dropFirst(method.count + 1), properties: Array(words.dropFirst()))
+                // Yahoo writes `dmarc=pass(p=REJECT)`.
+                return Result(value: first.dropFirst(method.count + 1).prefix { $0 != "(" }, properties: Array(words.dropFirst()))
             }
         }
     }

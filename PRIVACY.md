@@ -7,11 +7,11 @@ Tally has no server, no account, no analytics and no ads. Your list lives on you
 | What | Where |
 |---|---|
 | Subscriptions, your answers and edits, charges from your bank or files, and facts read from billing emails (service, price, dates, subject line) | `library.json` in the app's own container, with one previous version beside it |
-| Mail app passwords, the SimpleFIN access link and a Claude API key | Your Keychain |
+| Mail app passwords, the SimpleFIN access link, a Claude API key and the permission to read Apple Mail’s folder | Your Keychain |
 
-Email bodies are read in memory and thrown away. The account number a bank file gives for each line is cut to its last four digits before anything is saved. The description on each line is kept as the bank wrote it.
+Apple Mail is read from its own folder on your Mac, only after you pick that folder, and never changed. Nothing is sent anywhere for that. Email bodies are read in memory and thrown away. The account number a bank file gives for each line is cut to its last four digits before anything is saved. The description on each line is kept as the bank wrote it.
 
-"Erase everything" in Settings deletes all of it, takes back every reminder, and removes the list a version before 0.2 may have left. Removing one source deletes that source's data and password.
+"Erase everything" in Settings deletes all of it, takes back every reminder, and removes the list a version before 0.2 may have left. Removing one source deletes that source's data and its password or permission.
 
 ## Connections the app can make
 
