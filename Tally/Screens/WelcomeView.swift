@@ -40,14 +40,17 @@ struct WelcomeView: View {
             Button { navigator.sheet = .mail } label: { Text("Connect your email").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tallyMain)
             #endif
             Button { navigator.sheet = .picker } label: { Text("Pick them from a list").frame(maxWidth: Self.buttonWidth) }.buttonStyle(.tally).padding(.top, -10)
-            // Two side by side on a Mac.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 36, alignment: .topLeading)], spacing: 0) {
-                #if os(macOS)
-                WayRow(title: "Connect another mailbox", detail: "With an app password from your mail provider", icon: "envelope.fill") { navigator.sheet = .mail }
-                #endif
-                WayRow.bank { navigator.sheet = .bank }
-                WayRow.file { navigator.isPickingFile = true }
-                WayRow(title: "Look around first", detail: "With made-up data", icon: "eyes") { store.showSample() }
+            VStack(alignment: .leading, spacing: 4) {
+                FormTitle("Other ways")
+                // Two side by side on a Mac.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 36, alignment: .topLeading)], spacing: 0) {
+                    #if os(macOS)
+                    WayRow(title: "Connect another mailbox", detail: "With an app password from your mail provider", icon: "envelope.fill") { navigator.sheet = .mail }
+                    #endif
+                    WayRow.bank { navigator.sheet = .bank }
+                    WayRow.file { navigator.isPickingFile = true }
+                    WayRow(title: "Look around first", detail: "With made-up data", icon: "eyes") { store.showSample() }
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("No account and no server. Your list stays on this device.")
