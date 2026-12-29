@@ -50,7 +50,10 @@ private let passed = "Authentication-Results: mx.google.com; dmarc=pass header.f
     #expect(events["forged@netflix.com"]?.isSenderVerified == false)
 }
 
-@Test(arguments: [("imap://sam%40icloud.com/", true), ("imap://sam%40me.com@imap.mail.me.com/", true), ("imap://sam%40example.com/", false), ("imap://sam%40icloud.com@mail.example.com/", false)])
+@Test(arguments: [
+    ("imap://sam%40icloud.com/", true), ("imap://sam%40me.com@imap.mail.me.com/", true), ("imap://sam@p61-imap.mail.me.com:993/", true),
+    ("imap://sam%40example.com/", false), ("imap://sam%40icloud.com@mail.example.com/", false)
+])
 func theAddressOfAnAccountSaysWhoseChecksCount(link: String, isTrusted: Bool) async throws {
     let mail = MailFolder()
     defer { mail.remove() }

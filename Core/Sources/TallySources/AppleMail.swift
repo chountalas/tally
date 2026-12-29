@@ -88,7 +88,7 @@ public struct AppleMail: Sendable {
 
     /// What the person sent, wrote or threw away says nothing about a subscription.
     static let ignoredMailboxes: Set<String> = [
-        "junk", "junk e-mail", "junk email", "spam", "bulk", "bulk mail", "trash", "bin", "deleted messages", "deleted items", "drafts", "draft", "outbox", "sendlater",
+        "junk", "junk mail", "junk e-mail", "junk email", "spam", "bulk", "bulk mail", "trash", "bin", "deleted messages", "deleted items", "drafts", "draft", "outbox", "sendlater",
         "sent", "sent mail", "sent messages", "sent items"
     ]
 
@@ -132,10 +132,16 @@ public struct AppleMail: Sendable {
               // "imap://sam%40icloud.com/", sometimes with a server after another @.
               let link = accounts[account.lastPathComponent]?["AccountURL"] as? String, let start = link.firstRange(of: "://")?.upperBound else { return nil }
         let parts = link[start...].prefix { $0 != "/" }.split(separator: "@")
-        guard let address = parts.first?.removingPercentEncoding, let provider = MailProvider.matching(address) else { return nil }
-        // An address can be the login of a server that isn't its own.
-        guard parts.count == 1 || parts.last?.split(separator: ":").first.map(String.init) == provider.host else { return nil }
-        return provider.trustedServer
+        guard let login = parts.first?.removingPercentEncoding else { return nil }
+        let provider = if let server = parts.dropFirst().last?.split(separator: ":").first {
+            // An address can be the login of a server that isn't its own, so a server that is
+            // named decides. iCloud has numbered ones, like "p61-imap.mail.me.com".
+            MailProvider.all.first { server == $0.host || server.hasSuffix("-\($0.host)") }
+        } else {
+            MailProvider.matching(login)
+        }
+        // A Gmail address without Gmail's folder is only the name of some other account.
+        return provider == .gmail ? nil : provider?.trustedServer
     }
 
     // MARK: Messages
