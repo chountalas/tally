@@ -59,9 +59,11 @@ public struct Library: Codable, Sendable, Equatable {
         public init() {}
     }
 
-    static let currentVersion = 1
+    /// 2 can have Apple Mail in it, which an older Tally can't read. That one then
+    /// says so, where it would otherwise take the list for a damaged one.
+    static let currentVersion = 2
 
-    var version = Library.currentVersion
+    var version = 1
     public private(set) var plans: [Plan] = []
     public private(set) var sources: [Source] = []
     /// Regular spending that was left out, and why.

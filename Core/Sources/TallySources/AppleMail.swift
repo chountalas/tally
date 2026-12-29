@@ -120,17 +120,19 @@ public struct AppleMail: Sendable {
     }
 
     /// Whose checks on senders to believe in an account. Never settled by the emails
-    /// in it, since whoever sends one can write anything there. Gmail's
-    /// mailboxes come in a folder of that name, and Mail notes the address of the accounts it has a signature for.
+    /// in it, since whoever sends one can write anything there. Mail notes what an
+    /// account's server can do, and only Gmail's has its own extensions. A folder
+    /// named "[Gmail]" proves nothing: it comes along when someone moves away. For
+    /// the others, Mail notes the address of each account it has a signature for.
     /// The rest can still raise questions.
     private static func trustedServer(for account: URL) -> String? {
-        for name in ["[Gmail]", "[Google Mail]"] where FileManager.default.fileExists(atPath: account.appending(path: "\(name).mbox").path) {
-            return MailProvider.gmail.trustedServer
+        func notes(_ url: URL) -> [String: Any]? {
+            (try? Data(contentsOf: url)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
         }
-        let map = account.deletingLastPathComponent().appending(path: "MailData/Signatures/AccountsMap.plist")
-        guard let data = try? Data(contentsOf: map), let accounts = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [String: Any]],
-              // "imap://sam%40icloud.com/", sometimes with a server after another @.
-              let link = accounts[account.lastPathComponent]?["AccountURL"] as? String, let start = link.firstRange(of: "://")?.upperBound else { return nil }
+        if (notes(account.appending(path: ".mboxCache.plist"))?["capabilities"] as? [String])?.contains("X-GM-EXT-1") == true { return MailProvider.gmail.trustedServer }
+        let accounts = notes(account.deletingLastPathComponent().appending(path: "MailData/Signatures/AccountsMap.plist"))
+        // "imap://sam%40icloud.com/", sometimes with a server after another @.
+        guard let link = (accounts?[account.lastPathComponent] as? [String: Any])?["AccountURL"] as? String, let start = link.firstRange(of: "://")?.upperBound else { return nil }
         let parts = link[start...].prefix { $0 != "/" }.split(separator: "@")
         guard let login = parts.first?.removingPercentEncoding else { return nil }
         let provider = if let server = parts.dropFirst().last?.split(separator: ":").first {
@@ -140,7 +142,7 @@ public struct AppleMail: Sendable {
         } else {
             MailProvider.matching(login)
         }
-        // A Gmail address without Gmail's folder is only the name of some other account.
+        // A Gmail address at another server is only the name of some other account.
         return provider == .gmail ? nil : provider?.trustedServer
     }
 
@@ -172,7 +174,7 @@ public struct AppleMail: Sendable {
     private static func events(in url: URL, since start: Day, trustedServer: String?) -> [BillingEvent] {
         guard let (data, received) = read(url, upTo: MailScanner.mostBytes, withDate: true) else { return [] }
         // Gmail keeps what was sent in with the rest. Only what came in was checked.
-        if trustedServer == MailProvider.gmail.trustedServer, MIMEMessage.checkingServer(in: data) == nil { return [] }
+        if trustedServer == MailProvider.gmail.trustedServer, MIMEMessage.isChecked(data) == false { return [] }
         guard let email = MIMEMessage(data: data, receivedAt: received, trustedServer: trustedServer), let date = email.date, Day(date) >= start else { return [] }
         return BillingEmailParser().events(in: email)
     }

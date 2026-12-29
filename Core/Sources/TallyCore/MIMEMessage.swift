@@ -52,10 +52,9 @@ public struct MIMEMessage: Sendable {
         }
     }
 
-    /// The server that says it checked the sender, taken from the topmost check.
-    /// The sender may have written it, so it proves nothing about the mailbox.
-    public static func checkingServer(in data: Data) -> String? {
-        Part(data).verdicts.first.map { String(Verdict($0).server) }
+    /// Whether anything says it checked the sender. The sender may have written it.
+    public static func isChecked(_ data: Data) -> Bool {
+        Part(data).verdicts.isEmpty == false
     }
 
     // MARK: Parts
@@ -349,8 +348,11 @@ public struct MIMEMessage: Sendable {
                 } else if scalar == "\"" {
                     markCut()
                     isQuoted = true
+                } else if scalar == " " || scalar == "\t" || scalar == "\n" {
+                    // One is enough. Thousands in a row take the pattern above a minute.
+                    if result.last != " " { result.append(" ") }
                 } else {
-                    result.append(scalar == "\t" || scalar == "\n" ? " " : scalar)
+                    result.append(scalar)
                 }
             }
             let isPlain = result.allSatisfy { (" "..."~").contains($0) }

@@ -17,6 +17,13 @@ private struct MailFolder {
         try FileManager.default.setAttributes([.modificationDate: (saved ?? received).date()], ofItemAtPath: file.path)
     }
 
+    /// What Mail notes about an account's server.
+    func note(_ features: [String], of account: String) throws {
+        let folder = url.appending(path: "V10/\(account)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["capabilities": features], format: .binary, options: 0).write(to: folder.appending(path: ".mboxCache.plist"))
+    }
+
     /// What Mail notes about the accounts that have a signature.
     func note(_ link: String, for account: String) throws {
         let folder = url.appending(path: "V10/MailData/Signatures")
@@ -34,12 +41,14 @@ private let passed = "Authentication-Results: mx.google.com; dmarc=pass header.f
 @Test func appleMailGivesTheBillingEmailsOfEveryAccount() async throws {
     let mail = MailFolder()
     defer { mail.remove() }
+    try mail.note(["IDLE", "X-GM-EXT-1"], of: gmail)
+    try mail.note(["IDLE"], of: small)
     try mail.add("inbox", to: "[Gmail].mbox/All Mail", of: gmail, received: Day(2026, 5, 17), headers: passed)
     try mail.add("junk", to: "[Gmail].mbox/Spam", of: gmail, received: Day(2026, 5, 17), headers: passed)
     try mail.add("mine", to: "[Gmail].mbox/All Mail", of: gmail, received: Day(2026, 5, 17), from: "me@example.com")
     try mail.add("old", to: "INBOX", of: gmail, received: Day(2024, 5, 17), saved: Day(2026, 5, 18), headers: passed)
-    // Nothing but this email says the account is with Google.
-    try mail.add("forged", to: "INBOX", of: small, received: Day(2026, 5, 17), headers: passed)
+    // Moved here from Gmail, folders and all. Only this email says Google checked it.
+    try mail.add("forged", to: "[Gmail].mbox/All Mail", of: small, received: Day(2026, 5, 17), headers: passed)
 
     let result = try await AppleMail(folder: mail.url).scan(since: Day(2026, 1, 1))
     let events = Dictionary(uniqueKeysWithValues: result.events.map { ($0.id, $0) })
