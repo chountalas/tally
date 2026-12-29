@@ -397,12 +397,17 @@ final class LibraryStore {
                 activity[id]?.text = "Looking through Apple Mail…"
                 let folder = try AppleMailFolder(bookmark: secret)
                 defer { folder.close() }
-                // What was being saved during the last check comes round again.
-                let saved = source.lastChecked?.addingTimeInterval(-24 * 3600) ?? .distantPast
+                // Once a week all of it, for an email an earlier check missed or couldn't confirm.
+                let isDue = source.completeThrough.map { $0.adding(days: 7) <= today } ?? true
+                // Otherwise what is new, and what was being saved during the last check.
+                let saved = isDue ? .distantPast : source.lastChecked?.addingTimeInterval(-24 * 3600) ?? .distantPast
                 let result = try await AppleMail(folder: folder.url).scan(since: today.adding(days: -400), savedAfter: saved) { progress in
                     Task { @MainActor in self.report(progress, for: id) }
                 }
-                change { $0.file(mail: result.events, from: id) }
+                change { library in
+                    library.file(mail: result.events, from: id)
+                    if isDue { library.updateSource(id) { $0.completeThrough = today } }
+                }
                 guard let last = result.lastActive else { throw SourceNotice(errorDescription: AppleMail.Failure.empty.errorDescription) }
                 if Day(last) < today.adding(days: -3) {
                     throw SourceNotice(errorDescription: "Nothing new in Mail since \(Day(last).label(relativeTo: today)). Open Mail so it can catch up.")

@@ -52,8 +52,9 @@ public struct AppleMail: Sendable {
     public func scan(since start: Day, savedAfter: Date = .distantPast, progress: @escaping @Sendable (MailScanner.Progress) -> Void = { _ in }) async throws -> Result {
         var result = Result()
         let accounts = try await Self.inParallel(accountFolders(), every: 1) { folder in
-            let files = try Self.messages(in: folder)
-            return Account(files: files, trustedServer: Self.trustedServer(for: folder))
+            let notes = Self.notes(folder.appending(path: ".mboxCache.plist")) ?? [:]
+            let files = try Self.messages(in: folder, except: Set(Self.ignoredFolders(among: notes["mboxes"], in: folder.path)))
+            return Account(files: files, trustedServer: Self.trustedServer(for: folder, serverCan: notes["capabilities"] as? [String] ?? []))
         }
         result.lastActive = accounts.flatMap(\.files).map(\.modified).max()
 
@@ -92,9 +93,23 @@ public struct AppleMail: Sendable {
         "sent", "sent mail", "sent messages", "sent items"
     ]
 
+    /// The same mailboxes in any language. Mail notes what each one is for when the server says so.
+    private static func ignoredFolders(among mailboxes: Any?, in path: String) -> [String] {
+        let drafts = 1 << 12, junk = 1 << 14, sent = 1 << 15, trash = 1 << 16
+        return (mailboxes as? [String: [String: Any]] ?? [:]).flatMap { name, notes in
+            let folder = "\(path)/\(name).mbox"
+            let isIgnored = (notes["IMAPMailboxAttributes"] as? Int ?? 0) & (drafts | junk | sent | trash) != 0
+            return isIgnored ? [folder] : ignoredFolders(among: notes["IMAPMailboxChildren"], in: folder)
+        }
+    }
+
+    private static func notes(_ url: URL) -> [String: Any]? {
+        (try? Data(contentsOf: url)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+    }
+
     /// Walks with `fts`, since there can be hundreds of thousands of files and
     /// `FileManager` takes many times as long over them.
-    private static func messages(in account: URL) throws -> [File] {
+    private static func messages(in account: URL, except ignored: Set<String>) throws -> [File] {
         guard let path = strdup(account.path) else { throw Failure.noAccess }
         defer { free(path) }
         var roots: [UnsafeMutablePointer<CChar>?] = [path, nil]
@@ -106,7 +121,7 @@ public struct AppleMail: Sendable {
             switch Int32(entry.pointee.fts_info) {
             case FTS_D:
                 let name = url.lastPathComponent.lowercased()
-                if name == "attachments" || name.hasSuffix(".mbox") && ignoredMailboxes.contains(String(name.dropLast(5))) { fts_set(walk, entry, FTS_SKIP) }
+                if name == "attachments" || ignored.contains(url.path) || name.hasSuffix(".mbox") && ignoredMailboxes.contains(String(name.dropLast(5))) { fts_set(walk, entry, FTS_SKIP) }
             case FTS_F where url.pathExtension == "emlx":
                 files.append(File(url: url, modified: Date(timeIntervalSince1970: Double(entry.pointee.fts_statp.pointee.st_mtimespec.tv_sec))))
             // Going on without this account would skip its emails for good, since the next check starts from this one.
@@ -125,11 +140,8 @@ public struct AppleMail: Sendable {
     /// named "[Gmail]" proves nothing: it comes along when someone moves away. For
     /// the others, Mail notes the address of each account it has a signature for.
     /// The rest can still raise questions.
-    private static func trustedServer(for account: URL) -> String? {
-        func notes(_ url: URL) -> [String: Any]? {
-            (try? Data(contentsOf: url)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-        }
-        if (notes(account.appending(path: ".mboxCache.plist"))?["capabilities"] as? [String])?.contains("X-GM-EXT-1") == true { return MailProvider.gmail.trustedServer }
+    private static func trustedServer(for account: URL, serverCan features: [String]) -> String? {
+        if features.contains("X-GM-EXT-1") { return MailProvider.gmail.trustedServer }
         let accounts = notes(account.deletingLastPathComponent().appending(path: "MailData/Signatures/AccountsMap.plist"))
         // "imap://sam%40icloud.com/", sometimes with a server after another @.
         guard let link = (accounts?[account.lastPathComponent] as? [String: Any])?["AccountURL"] as? String, let start = link.firstRange(of: "://")?.upperBound else { return nil }

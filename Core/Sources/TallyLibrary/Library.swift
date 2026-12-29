@@ -18,7 +18,8 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     public let added: Day
     public var lastChecked: Date?
     /// The last day a bank has answered for in full. The next update starts
-    /// from here, so a day it left out is asked for again.
+    /// from here, so a day it left out is asked for again. For Apple Mail, the
+    /// last day all of it was read.
     public var completeThrough: Day?
     /// Accounts whose whole history has been read. A card the person adds at
     /// the bank feed later is missing here, so its past gets read too.

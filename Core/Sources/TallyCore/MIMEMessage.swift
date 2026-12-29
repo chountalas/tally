@@ -40,7 +40,10 @@ public struct MIMEMessage: Sendable {
         let id = (part.headers["message-id"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n"))
         // Some senders leave it out. Two such emails are still two emails.
         messageID = id.isEmpty ? "\(senderAddress)|\(date?.timeIntervalSince1970 ?? 0)|\(subject)" : id
-        isAuthenticated = trustedServer.map { Self.passesAuthentication(part.verdicts, sender: sender.address, trustedServer: $0) } ?? false
+        isAuthenticated = trustedServer.map { server in
+            (server != "google.com" || Self.isDeliveredByGoogle(part.headers["received"] ?? ""))
+                && Self.passesAuthentication(part.verdicts, sender: sender.address, trustedServer: server)
+        } ?? false
 
         let leaves = part.leaves(depth: 0)
         if let html = leaves.first(where: { $0.contentType.hasPrefix("text/html") }) {
@@ -256,6 +259,13 @@ public struct MIMEMessage: Sendable {
         return address.wholeMatch(of: /[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/) == nil ? "" : address
     }
 
+    /// Google's last step puts a `Received` line on top, from a private address (`2002:a…`
+    /// is one starting with 10). An email moved into Gmail from another account has that
+    /// account's line there instead, and its sender may have written a verdict for Google.
+    private static func isDeliveredByGoogle(_ received: String) -> Bool {
+        received.prefixMatch(of: #/by (?:2002:a[0-9a-f]{2}:[0-9a-f:]+|10(?:\.[0-9]{1,3}){3}) with SMTP id /#) != nil
+    }
+
     /// Reads the verdict the receiving server wrote: DMARC passed, or a DKIM
     /// signature by the sender's own domain did.
     static func passesAuthentication(_ headers: [String], sender: String, trustedServer: String) -> Bool {
@@ -266,9 +276,9 @@ public struct MIMEMessage: Sendable {
         }
         let verdicts = headers.map { Verdict(trustedServer == "google.com" ? linesByGoogle(in: $0) : $0) }
         guard let first = verdicts.first, first.isFrom(trustedServer) else { return false }
-        // iCloud writes one header per check (`dmarc.icloud.com; dmarc=pass`).
-        // Everyone else writes a single header.
-        let own = trustedServer == "icloud.com" ? verdicts.filter { $0.isFrom(trustedServer) } : [first]
+        // iCloud (`dmarc.icloud.com; dmarc=pass`) and Fastmail spread their checks
+        // over several headers. Everyone else writes a single one.
+        let own = ["icloud.com", "messagingengine.com"].contains(trustedServer) ? verdicts.filter { $0.isFrom(trustedServer) } : [first]
         let dmarc = own.flatMap { $0.results(for: "dmarc") }
         // Two verdicts mean the sender planted one of them.
         guard dmarc.count <= 1 else { return false }
