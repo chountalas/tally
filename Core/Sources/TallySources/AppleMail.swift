@@ -52,7 +52,7 @@ public struct AppleMail: Sendable {
     public func scan(since start: Day, savedAfter: Date = .distantPast, progress: @escaping @Sendable (MailScanner.Progress) -> Void = { _ in }) async throws -> Result {
         var result = Result()
         let accounts = try await Self.inParallel(accountFolders(), every: 1) { folder in
-            let files = Self.messages(in: folder)
+            let files = try Self.messages(in: folder)
             return Account(files: files, trustedServer: Self.trustedServer(for: folder))
         }
         result.lastActive = accounts.flatMap(\.files).map(\.modified).max()
@@ -94,11 +94,11 @@ public struct AppleMail: Sendable {
 
     /// Walks with `fts`, since there can be hundreds of thousands of files and
     /// `FileManager` takes many times as long over them.
-    private static func messages(in account: URL) -> [File] {
-        guard let path = strdup(account.path) else { return [] }
+    private static func messages(in account: URL) throws -> [File] {
+        guard let path = strdup(account.path) else { throw Failure.noAccess }
         defer { free(path) }
         var roots: [UnsafeMutablePointer<CChar>?] = [path, nil]
-        guard let walk = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return [] }
+        guard let walk = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { throw Failure.noAccess }
         defer { fts_close(walk) }
         var files: [File] = []
         while let entry = fts_read(walk) {
@@ -109,6 +109,8 @@ public struct AppleMail: Sendable {
                 if name == "attachments" || name.hasSuffix(".mbox") && ignoredMailboxes.contains(String(name.dropLast(5))) { fts_set(walk, entry, FTS_SKIP) }
             case FTS_F where url.pathExtension == "emlx":
                 files.append(File(url: url, modified: Date(timeIntervalSince1970: Double(entry.pointee.fts_statp.pointee.st_mtimespec.tv_sec))))
+            // Going on without this account would skip its emails for good, since the next check starts from this one.
+            case FTS_DNR where entry.pointee.fts_level == 0, FTS_ERR where entry.pointee.fts_level == 0: throw Failure.noAccess
             default: break
             }
         }
@@ -202,7 +204,7 @@ public struct AppleMail: Sendable {
 
     /// A few batches at a time, so the rest of the Mac stays quick.
     private static func inParallel<Item: Sendable, Output: Sendable>(
-        _ items: [Item], every size: Int, _ work: @escaping @Sendable (Item) -> Output?, afterEach: @escaping @Sendable (Int) -> Void = { _ in }
+        _ items: [Item], every size: Int, _ work: @escaping @Sendable (Item) throws -> Output?, afterEach: @escaping @Sendable (Int) -> Void = { _ in }
     ) async throws -> [Output] {
         var batches = items.split(every: size).makeIterator()
         return try await withThrowingTaskGroup(of: [Output].self) { group in
@@ -210,7 +212,7 @@ public struct AppleMail: Sendable {
                 guard let batch = batches.next() else { return }
                 group.addTask {
                     try Task.checkCancellation()
-                    let found = batch.compactMap(work)
+                    let found = try batch.compactMap(work)
                     afterEach(batch.count)
                     return found
                 }

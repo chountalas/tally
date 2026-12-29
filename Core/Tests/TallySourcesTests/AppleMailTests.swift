@@ -73,6 +73,16 @@ func theAddressOfAnAccountSaysWhoseChecksCount(link: String, isTrusted: Bool) as
     #expect(result.lastActive.map { Day($0) } == Day(2026, 6, 20))
 }
 
+/// The next check starts from this one, so an account left out now would stay left out.
+@Test func anAccountThatCannotBeReadStopsTheCheck() async throws {
+    let mail = MailFolder()
+    defer { mail.remove() }
+    try mail.add("inbox", to: "INBOX", of: gmail, received: Day(2026, 5, 17))
+    let locked = mail.url.appending(path: "V10/\(small)")
+    try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true, attributes: [.posixPermissions: 0])
+    await #expect(throws: AppleMail.Failure.noAccess) { try await AppleMail(folder: mail.url).scan(since: Day(2026, 1, 1)) }
+}
+
 @Test func onlyMailsOwnFolderIsAccepted() throws {
     let other = FileManager.default.temporaryDirectory.appending(path: "tally-\(UUID())")
     try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
