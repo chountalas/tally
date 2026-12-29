@@ -52,8 +52,9 @@ public struct GmailScanner: Sendable {
     }
 
     /// People discuss invoices; companies send them. So nothing from a personal address.
+    /// And nothing huge, since Gmail only hands over an email whole.
     static func words(since start: Day) -> String {
-        MailScanner.gmailSearch(since: start) + BillingEmailParser.personalDomains.sorted().map { " -from:\($0)" }.joined()
+        MailScanner.gmailSearch(since: start) + " smaller:5M" + BillingEmailParser.personalDomains.sorted().map { " -from:\($0)" }.joined()
     }
 
     private func events(in id: String, access: String) async throws -> [BillingEvent] {
