@@ -262,19 +262,19 @@ final class LibraryStore {
     func connectGoogle(_ signIn: GoogleSignIn, callback: URL) async throws {
         let era = era
         let grant = try await signIn.finish(callback)
-        var kind: Source.Kind?
+        var known: String?
         do {
             let address = try await grant.address()
-            kind = .google(address: address)
+            known = address
             try Task.checkCancellation()
             guard era == self.era, phase == .ready else { throw Interrupted() }
             leaveSample()
-            let source = library.sources.first { $0.kind == kind } ?? Source(kind: .google(address: address), name: address, added: today)
+            let kind = Source.Kind.google(address: address)
+            let source = library.sources.first { $0.kind == kind } ?? Source(kind: kind, name: address, added: today)
             try secrets.save(grant.key, for: source.secretName)
             addIfNew(source)
         } catch {
-            // Not when this account may be connected already: that would cancel the key it uses too.
-            if ownLibrary.sources.contains(where: { $0.kind.isGoogle && (kind == nil || $0.kind == kind) }) == false { signOut([grant.key]) }
+            if ownLibrary.mayCancelGoogleKey(for: known) { signOut([grant.key]) }
             throw error
         }
     }
