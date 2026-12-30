@@ -109,14 +109,13 @@ public struct Library: Codable, Sendable, Equatable {
     }
 
     /// Whether Google may cancel the new key of a sign-in that stopped halfway. It then cancels every
-    /// key that account gave Tally, so not while the one listed here may still work. Without an
-    /// address, it could be any of them.
-    public func mayCancelGoogleKey(for address: String?, hasKey: (Source) -> Bool) -> Bool {
-        sources.allSatisfy { source in
-            guard case .google(let listed) = source.kind, address == nil || listed == address else { return true }
-            // Google turned the saved key down. If there is none here, another device may have one.
-            return source.trouble == .signIn && hasKey(source)
-        }
+    /// key that account gave Tally, here and on other devices, so not when the account is listed.
+    /// Without an address, it could be any of them.
+    public func mayCancelGoogleKey(for address: String?) -> Bool {
+        sources.contains { source in
+            guard case .google(let listed) = source.kind else { return false }
+            return address == nil || listed == address
+        } == false
     }
 
     /// Files new data and looks for subscriptions again.

@@ -274,7 +274,7 @@ final class LibraryStore {
             try secrets.save(grant.key, for: source.secretName)
             addIfNew(source)
         } catch {
-            if ownLibrary.mayCancelGoogleKey(for: known, hasKey: { googleKeys(among: [$0.secretName]).isEmpty == false }) { signOut([grant.key]) }
+            if ownLibrary.mayCancelGoogleKey(for: known) { signOut([grant.key]) }
             throw error
         }
     }

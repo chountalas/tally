@@ -479,15 +479,16 @@ struct LibraryTests {
     }
 
     /// Google cancels every key an account gave Tally, so a sign-in that stops halfway
-    /// must not take a working account down with it.
-    @Test(arguments: [
-        (nil, true, "sam@example.com", false), (nil, true, nil, false), (nil, true, "kim@example.com", true),
-        (.failed, true, "sam@example.com", false), (.signIn, true, "sam@example.com", true), (.signIn, true, nil, true), (.signIn, false, "sam@example.com", false)
-    ] as [(Source.Trouble?, Bool, String?, Bool)])
-    func aStoppedSignInLeavesWorkingAccountsAlone(trouble: Source.Trouble?, hasKey: Bool, address: String?, mayCancel: Bool) {
-        var (library, source) = library([], kind: .google(address: "sam@example.com"))
-        library.updateSource(source) { $0.trouble = trouble }
-        #expect(library.mayCancelGoogleKey(for: address) { _ in hasKey } == mayCancel)
+    /// must not take a connected account down with it.
+    @Test func aStoppedSignInLeavesConnectedAccountsAlone() {
+        var library = Library()
+        library.add(Source(kind: .mail(host: "imap.example.com", address: "sam@example.com"), name: "Mail", added: today))
+        #expect(library.mayCancelGoogleKey(for: "sam@example.com") && library.mayCancelGoogleKey(for: nil))
+
+        for address in ["sam@example.com", "kim@example.com"] { library.add(Source(kind: .google(address: address), name: address, added: today)) }
+        #expect(library.mayCancelGoogleKey(for: "sam@example.com") == false && library.mayCancelGoogleKey(for: "kim@example.com") == false)
+        #expect(library.mayCancelGoogleKey(for: nil) == false)
+        #expect(library.mayCancelGoogleKey(for: "lee@example.com"))
     }
 
     /// The sample is the first thing many people see, so it has to show the

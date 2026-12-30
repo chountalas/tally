@@ -25,7 +25,7 @@ Each one happens only after you set it up.
 | SimpleFIN | The access link you gave Tally | Account names and transactions. The link can't move money |
 | Claude, from Anthropic | Names of businesses Tally doesn't know, taken only from bank lines, with your own API key. Never amounts, dates, accounts or anything from an email | Whether each is likely a subscription, and its category |
 
-Removing a Gmail account, or erasing everything, also asks Google to cancel the key. Google then signs Tally out of that account on your other devices too. The same can happen when you stop a sign-in after saying yes on Google's page: Tally then has Google cancel the key it was just given. You can cancel it yourself in your Google account at any time. What Tally learns from Gmail stays on your device, and its use follows Google's [API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+Removing a Gmail account, or erasing everything, also asks Google to cancel the key. Google then signs Tally out of that account on your other devices too. The same can happen when a sign-in stops after you said yes on Google's page: Tally then asks Google to cancel the key it was just given, unless that could sign out an account you already connected here. You can cancel it yourself in your Google account at any time. What Tally learns from Gmail stays on your device, and its use follows Google's [API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
 Anthropic's own terms cover what it does with those names, including how long it keeps them.
 
