@@ -52,7 +52,7 @@ public struct GmailScanner: Sendable {
             try await waitForTurn(after: starts)
             starts.append(.now)
             let events = try await withThrowingTaskGroup(of: [BillingEvent].self) { group in
-                for id in batch { group.addTask { try await events(in: id) } }
+                for id in batch { group.addTask { try await self.events(in: id) } }
                 return try await group.reduce(into: []) { $0 += $1 }
             }
             try await found(Batch(ids: batch, events: events))
