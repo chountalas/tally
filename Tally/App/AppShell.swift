@@ -91,7 +91,7 @@ struct ProblemAlert: ViewModifier {
 
 private struct DropHint: View {
     var body: some View {
-        Text("Drop a bank file to read it")
+        Text("Drop a bank statement to read it")
             .font(Theme.Typography.pageTitle)
             .foregroundStyle(Theme.Colors.onCoral)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

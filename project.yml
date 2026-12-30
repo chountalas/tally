@@ -29,6 +29,7 @@ targets:
               - public.comma-separated-values-text
               - com.microsoft.excel.xls
               - org.openxmlformats.spreadsheetml.sheet
+              - com.adobe.pdf
         LSSupportsOpeningDocumentsInPlace: true
         TallyGoogleClientID: $(TALLY_GOOGLE_CLIENT_ID)
     configFiles:

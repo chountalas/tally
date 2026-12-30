@@ -328,6 +328,7 @@ final class LibraryStore {
         // is read would replace that list.
         await open()
         guard phase == .ready else { return }
+        var notes: [String] = []
         for url in urls {
             do {
                 let era = era
@@ -341,12 +342,15 @@ final class LibraryStore {
                     library.updateSource(source.id) { $0.lastChecked = .now }
                 }
                 if statement.unreadable > 0 {
-                    message = "\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing."
+                    notes.append("\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing.")
+                } else if statement.isWhole == false {
+                    notes.append("\(url.lastPathComponent): Tally couldn’t check what it read against the statement’s own balances, so a charge may be missing.")
                 }
             } catch {
-                message = "\(url.lastPathComponent): \(error.localizedDescription)"
+                notes.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
+        if notes.isEmpty == false { message = notes.joined(separator: "\n\n") }
         await find()
         await lookUpNames()
     }
