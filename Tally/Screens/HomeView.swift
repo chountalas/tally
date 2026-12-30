@@ -217,5 +217,10 @@ private struct MoreWays: View {
 }
 
 private extension Source.Kind {
-    var isMail: Bool { if case .mail = self { true } else { false } }
+    var isMail: Bool {
+        switch self {
+        case .mail, .google: true
+        case .appleMail, .bank, .file: false
+        }
+    }
 }

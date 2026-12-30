@@ -163,9 +163,13 @@ public struct MailScanner: Sendable {
 
     /// Gmail's own search matches whole words and is far quicker than IMAP's.
     static func gmailCriteria(since start: Day) -> String {
+        "X-GM-RAW \"\(gmailSearch(since: start))\""
+    }
+
+    static func gmailSearch(since start: Day) -> String {
         let (year, month, day) = start.components
         let senders = BillingEmailParser.billingSenders.map { "from:\($0)" }.joined(separator: " OR ")
-        return "X-GM-RAW \"after:\(year)/\(month)/\(day) (subject:(\(subjectWords.joined(separator: " OR "))) OR \(senders)) -from:me -in:chats\""
+        return "after:\(year)/\(month)/\(day) (subject:(\(subjectWords.joined(separator: " OR "))) OR \(senders)) -from:me -in:chats"
     }
 
     static func standardCriteria(since start: Day) -> String {

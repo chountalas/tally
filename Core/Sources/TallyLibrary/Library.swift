@@ -6,10 +6,22 @@ import TallyCore
 public struct Source: Identifiable, Codable, Sendable, Equatable {
     public enum Kind: Codable, Sendable, Equatable {
         case mail(host: String, address: String)
+        /// A Gmail account the person signed in to on Google's own page.
+        case google(address: String)
         /// Every account in Apple Mail, read from this Mac.
         case appleMail
         case bank
         case file
+
+        /// The first version of the saved list that can hold it. An older Tally then
+        /// says the list is newer, and doesn't take it for a damaged one.
+        var listVersion: Int {
+            switch self {
+            case .mail, .bank, .file: 1
+            case .appleMail: 2
+            case .google: 3
+            }
+        }
     }
 
     public let id: UUID
@@ -24,6 +36,9 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     /// Accounts whose whole history has been read. A card the person adds at
     /// the bank feed later is missing here, so its past gets read too.
     public var readAccounts: Set<String> = []
+    /// Emails a long check has read so far. One that was cut off goes on from there,
+    /// and one that got to the end forgets them.
+    public var readSoFar: Set<String>?
     /// Why the last update failed, or what the bank wants the person to know.
     public var problem: String?
     public var trouble: Trouble?
@@ -60,9 +75,8 @@ public struct Library: Codable, Sendable, Equatable {
         public init() {}
     }
 
-    /// 2 can have Apple Mail in it, which an older Tally can't read. That one then
-    /// says so, where it would otherwise take the list for a damaged one.
-    static let currentVersion = 2
+    /// Goes up with every kind of source that is added. See `Source.Kind.listVersion`.
+    static let currentVersion = 3
 
     var version = 1
     public private(set) var plans: [Plan] = []

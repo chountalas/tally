@@ -6,4 +6,8 @@
 TALLY_BUNDLE_IDENTIFIER = dev.tally.Tally
 TALLY_DEVELOPMENT_TEAM =
 
+// Names the app to Google, for "Sign in with Google". Empty leaves that button out.
+// Make your own in Google Cloud: an OAuth client of the iOS type, with the Gmail API on.
+TALLY_GOOGLE_CLIENT_ID =
+
 #include? "Local.xcconfig"

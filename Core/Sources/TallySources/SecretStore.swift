@@ -40,6 +40,16 @@ public struct SecretStore: Sendable {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// Everything saved here by name, also for sources nobody remembers.
+    public func names() throws -> [String] {
+        var items: CFTypeRef?
+        let all = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecReturnAttributes: true, kSecMatchLimit: kSecMatchLimitAll] as [CFString: Any]
+        let status = SecItemCopyMatching(all as CFDictionary, &items)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let found = items as? [[CFString: Any]] else { throw Failure(status: status) }
+        return found.compactMap { $0[kSecAttrAccount] as? String }
+    }
+
     public func remove(_ key: String) throws {
         let status = SecItemDelete(query(key) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure(status: status) }

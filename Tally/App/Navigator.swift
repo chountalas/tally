@@ -50,6 +50,7 @@ enum Sheet: Identifiable, Equatable {
         guard source.trouble == .signIn else { return nil }
         return switch source.kind {
         case let .mail(host, address): .reconnectMail(host: host, address: address)
+        case .google: .mail
         case .bank: .bank
         // A folder is picked in the system's own window.
         case .appleMail, .file: nil

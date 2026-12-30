@@ -1,12 +1,14 @@
+import AuthenticationServices
 import SwiftUI
 import TallySources
 
-/// Connects a mailbox. Mail services want an app password for this, so the
-/// sheet walks through getting one.
+/// Connects a mailbox. Gmail can be signed in to on Google's own page. The others want
+/// an app password for this, so the sheet walks through getting one.
 struct ConnectMailSheet: View {
     @Environment(LibraryStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.webAuthenticationSession) private var webAuthentication
     @State private var address: String
     @State private var password = ""
     @State private var server: String
@@ -36,6 +38,17 @@ struct ConnectMailSheet: View {
 
     var body: some View {
         SheetFrame(title: "Connect your email", action: "Connect", isReady: isReady, isWorking: isWorking, perform: connect) {
+            if let clientID = LibraryStore.googleClientID {
+                Section {
+                    Button("Sign in with Google…") { signIn(clientID) }.rowButton().foregroundStyle(Theme.Colors.coralText).disabled(isWorking)
+                } header: {
+                    FormTitle("Gmail")
+                } footer: {
+                    Text("Tally reads the emails that look like billing, and can’t send, change or delete any. Google hasn’t checked Tally yet and says so: press Advanced, then Go to Tally.")
+                        .font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .listRowBackground(Theme.Colors.row)
+            }
             Section {
                 TextField("Email address", text: $address, prompt: Text(verbatim: "you@gmail.com")).textContentType(.emailAddress).autocorrectionDisabled()
                 #if os(iOS)
@@ -55,6 +68,8 @@ struct ConnectMailSheet: View {
                         }
                     }
                 }
+            } header: {
+                if LibraryStore.googleClientID != nil { FormTitle("Any mailbox, with an app password") }
             } footer: {
                 Text("Tally opens only emails that look like billing. It keeps the price, date and subject line, never the email.")
                     .font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
@@ -77,13 +92,30 @@ struct ConnectMailSheet: View {
     }
 
     private func connect() {
-        guard isReady, isWorking == false, let provider else { return }
+        guard isReady, let provider else { return }
+        perform { try await store.connectMail(provider, address: address, password: password) }
+    }
+
+    private func signIn(_ clientID: String) {
+        let google = GoogleSignIn(clientID: clientID)
+        guard let page = google.page else { return }
+        perform {
+            await store.finishSigningOut()
+            let callback = try await webAuthentication.authenticate(using: page, callback: .customScheme(google.callbackScheme), additionalHeaderFields: [:])
+            try await store.connectGoogle(google, callback: callback)
+        }
+    }
+
+    private func perform(_ connecting: @escaping () async throws -> Void) {
+        guard isWorking == false else { return }
         (isWorking, problem) = (true, nil)
         work = Task {
             do {
-                try await store.connectMail(provider, address: address, password: password)
+                try await connecting()
                 navigator.go(to: .home)
                 dismiss()
+            } catch ASWebAuthenticationSessionError.canceledLogin {
+                // Closing the page is an answer too.
             } catch {
                 problem = error.localizedDescription
             }

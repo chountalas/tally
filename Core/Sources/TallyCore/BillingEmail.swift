@@ -352,12 +352,12 @@ public struct BillingEmailParser: Sendable {
         "membership", "monthly plan", "annual plan", "yearly plan", "billed monthly", "billed annually", "recurring", "cancel anytime"
     ]
 
-    private static let personalDomains: Set<String> = [
+    public static let personalDomains: Set<String> = [
         "gmail.com", "googlemail.com", "icloud.com", "me.com", "mac.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "proton.me", "protonmail.com", "aol.com", "fastmail.com", "hey.com"
     ]
 
     // QuickBooks relays invoices from tradespeople, not its own bills.
-    private static let ignoredSenders = ["notifications@github.com", "@notification.intuit.com", "calendar-notification@google.com", "noreply@medium.com", "@reply.", "jobalerts"]
+    public static let ignoredSenders = ["notifications@github.com", "@notification.intuit.com", "calendar-notification@google.com", "noreply@medium.com", "@reply.", "jobalerts"]
     /// Companies that send receipts for many businesses, plus Apple. Their mail
     /// is worth finding whatever its subject says.
     public static let billingSenders = platforms + ["apple.com"]

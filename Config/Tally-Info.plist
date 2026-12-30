@@ -37,5 +37,7 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>TallyGoogleClientID</key>
+	<string>$(TALLY_GOOGLE_CLIENT_ID)</string>
 </dict>
 </plist>
