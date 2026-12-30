@@ -108,6 +108,17 @@ public struct Library: Codable, Sendable, Equatable {
         change(&sources[index])
     }
 
+    /// Whether Google may cancel the new key of a sign-in that stopped halfway. It then cancels every
+    /// key that account gave Tally, so not while the one listed here may still work. Without an
+    /// address, it could be any of them.
+    public func mayCancelGoogleKey(for address: String?, hasKey: (Source) -> Bool) -> Bool {
+        sources.allSatisfy { source in
+            guard case .google(let listed) = source.kind, address == nil || listed == address else { return true }
+            // Google turned the saved key down. If there is none here, another device may have one.
+            return source.trouble == .signIn && hasKey(source)
+        }
+    }
+
     /// Files new data and looks for subscriptions again.
     public mutating func record(charges: [Charge] = [], mail: [BillingEvent] = [], from id: UUID, today: Day = .today()) {
         file(charges: charges, mail: mail, from: id)
