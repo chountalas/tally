@@ -31,6 +31,7 @@ struct SettingsScreen: View {
     /// Its own, because on a Mac this is another window.
     @State private var sheet: Sheet?
     @State private var isPickingFile = false
+    @State private var isPickingPicture = false
 
     var body: some View {
         Group {
@@ -62,13 +63,14 @@ struct SettingsScreen: View {
                 Task { await store.openStatements(urls) }
             }
         }
+        .screenshotPicker(isPresented: $isPickingPicture)
         .task { isDenied = await Reminders.isDenied() }
         // Asked again on the way back from the system's own settings.
         .onReturn { Task { isDenied = await Reminders.isDenied() } }
     }
 
     @ViewBuilder private var sections: some View {
-        SourcesSection(sheet: $sheet, isPickingFile: $isPickingFile)
+        SourcesSection(sheet: $sheet, isPickingFile: $isPickingFile, isPickingPicture: $isPickingPicture)
         reminders
         Section {
             Picker("Appearance", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.title).tag($0) } }

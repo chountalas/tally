@@ -30,10 +30,13 @@ final class LibraryStore {
     private(set) var isSample = false
     /// Sources being checked right now.
     private(set) var activity: [UUID: Activity] = [:]
+    /// Screenshots being read right now.
+    private(set) var pictureReadings: [Task<(found: SeenPicture, problems: [String]), Never>] = []
     private(set) var isLookingUpNames = false
     private(set) var lookupProblem: String?
     /// Something the person should know, shown once.
     var message: String?
+    static let nothingNew = "Everything in that picture is on your list already."
     /// What was taken off the list last, while it can still be put back.
     private(set) var removed: Plan?
 
@@ -328,6 +331,14 @@ final class LibraryStore {
         // is read would replace that list.
         await open()
         guard phase == .ready else { return }
+        // Bank files first. A picture can take a while, or be cancelled.
+        let pictures = urls.filter(StatementFile.isPicture)
+        if pictures.count < urls.count { await openFiles(urls.filter { StatementFile.isPicture($0) == false }) }
+        await openPictures(pictures.map { url in { try await StatementFile.readPicture(url) } })
+    }
+
+    private func openFiles(_ urls: [URL]) async {
+        var notes: [String] = []
         for url in urls {
             do {
                 let era = era
@@ -341,14 +352,64 @@ final class LibraryStore {
                     library.updateSource(source.id) { $0.lastChecked = .now }
                 }
                 if statement.unreadable > 0 {
-                    message = "\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing."
+                    notes.append("\(url.lastPathComponent): Tally couldn’t read \(statement.unreadable == 1 ? "one row" : "\(statement.unreadable) rows"), so a charge may be missing.")
                 }
             } catch {
-                message = "\(url.lastPathComponent): \(error.localizedDescription)"
+                notes.append("\(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
+        if notes.isEmpty == false { tell(notes.joined(separator: "\n\n")) }
         await find()
-        await lookUpNames()
+        Task { await lookUpNames() }
+    }
+
+    /// Shows what screenshots have in them, to look over before any of it counts.
+    func openPictures(_ readers: [@Sendable () async throws -> SeenPicture]) async {
+        guard readers.isEmpty == false else { return }
+        let task = Task { [earlier = pictureReadings.last] in
+            _ = await earlier?.value
+            return await Self.read(readers)
+        }
+        pictureReadings.append(task)
+        let (found, problems) = await task.value
+        guard task.isCancelled == false else { return }
+        pictureReadings.removeAll { $0 == task }
+        // What was open before it can have added some of them.
+        Navigator.shared.showWhenFree { [self] in
+            let new = found.filter { isSample || isNew($0) } leavingOut: { isSample || library.current(named: $0, on: today) == nil }
+            if new.subscriptions.isEmpty == false { return .seen(new, unread: problems.count) }
+            tell(problems.first ?? new.leftOutNote ?? Self.nothingNew)
+            return nil
+        }
+    }
+
+    private func isNew(_ seen: SeenSubscription) -> Bool {
+        guard let plan = library.current(named: seen.name, on: today) else { return true }
+        // What is still missing is worth having.
+        return plan.amount == nil && seen.amount != nil
+    }
+
+    /// Without losing what the person hasn't seen yet.
+    private func tell(_ text: String) {
+        message = [message, text].compactMap(\.self).joined(separator: "\n\n")
+    }
+
+    /// The first time, a device can take a while to get ready for it.
+    func stopReadingPictures() {
+        pictureReadings.forEach { $0.cancel() }
+        pictureReadings = []
+    }
+
+    private static func read(_ pictures: [@Sendable () async throws -> SeenPicture]) async -> (found: SeenPicture, problems: [String]) {
+        var found: [SeenPicture] = [], problems: [String] = []
+        for read in pictures where Task.isCancelled == false {
+            do {
+                found.append(try await read())
+            } catch {
+                problems.append(error.localizedDescription)
+            }
+        }
+        return (SeenPicture.joined(found), problems)
     }
 
     func removeSource(_ id: UUID) {
@@ -388,6 +449,8 @@ final class LibraryStore {
             try file?.erase()
             isSample = false
             own = Library()
+            stopReadingPictures()
+            Navigator.shared.showNothingElse()
             replace(with: Library())
             phase = .ready
             // An offer turned down for the old list.

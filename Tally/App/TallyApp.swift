@@ -58,6 +58,7 @@ struct TallyApp: App {
 private struct SettingsWindow: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.appearsActive) private var isActive
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Group {
@@ -71,6 +72,8 @@ private struct SettingsWindow: View {
         .modifier(ProblemAlert(isInSettings: true))
         .onChange(of: isActive, initial: true) { Navigator.shared.isUsingSettings = isActive }
         .onDisappear { Navigator.shared.isUsingSettings = false }
+        // What a screenshot has in it shows in the main window.
+        .onChange(of: store.pictureReadings.isEmpty) { _, isDone in if isDone == false { openWindow(id: "main") } }
     }
 }
 
@@ -88,6 +91,7 @@ private struct TallyCommands: Commands {
                 Button("Connect Email…") { navigator.sheet = .mail }
                 Button("Connect Bank…") { navigator.sheet = .bank }
                 Button("Open Bank File…") { navigator.isPickingFile = true }.keyboardShortcut("o")
+                Button("Read Screenshot…") { navigator.isPickingPicture = true }
             }
             .disabled(store.phase != .ready)
         }

@@ -1,17 +1,22 @@
 import SwiftUI
 import TallyCore
 import TallyLibrary
+import TallySources
 
 /// Picks subscriptions off a wall of logos, then asks what they cost. Nothing has to be connected for it.
 struct ServicePicker: View {
     private struct Pick: Identifiable {
-        let id: String
+        var id: String
         let name: String
         var serviceID: String?
         var usualPrice: ClosedRange<Double>?
         var amount: Decimal?
+        /// The one in the picture, when it isn't the person's own.
+        var currency: String?
         /// Only what the person chose. The monthly it starts on is a guess, for a charge to correct.
         var cadence: Cadence?
+        /// The picture has a price and doesn't say how often, so a yearly one would count every month.
+        var asksHowOften = false
         /// Unknown until the person says. A made-up day would bring made-up reminders.
         var nextDate: Date?
 
@@ -22,6 +27,14 @@ struct ServicePicker: View {
         init(typed name: String) {
             (id, self.name) = ("typed-\(name.lowercased())", name)
         }
+
+        init(_ seen: SeenSubscription) {
+            if let service = seen.serviceID.flatMap(ServiceCatalog.standard.service(id:)) { self.init(service) } else { self.init(typed: seen.name) }
+            (amount, currency, cadence, nextDate) = (seen.amount, seen.currency, seen.cadence, seen.nextDay?.date())
+            asksHowOften = seen.cadence == nil
+        }
+
+        var isMissingCadence: Bool { asksHowOften && cadence == nil && amount ?? 0 > 0 }
     }
 
     @Environment(LibraryStore.self) private var store
@@ -33,9 +46,25 @@ struct ServicePicker: View {
     @State private var isSaved = false
 
     private let currency = Locale.current.currency?.identifier ?? "USD"
+    private let isFromPicture: Bool
+    /// Pictures it found nothing in.
+    private let unread: Int
+    private let leftOut: String?
+
+    init() { (isFromPicture, unread, leftOut) = (false, 0, nil) }
+
+    /// Starts from what a screenshot had in it.
+    init(seen: SeenPicture, unread: Int) {
+        (isFromPicture, self.unread, leftOut) = (true, unread, seen.leftOutNote)
+        var picks = seen.subscriptions.map(Pick.init), ids: Set<String> = []
+        // Two memberships on Patreon are two subscriptions.
+        for index in picks.indices where ids.insert(picks[index].id).inserted == false { picks[index].id += "-\(index)" }
+        _picks = State(initialValue: picks)
+        _isPricing = State(initialValue: true)
+    }
 
     var body: some View {
-        SheetFrame(title: title, action: isPricing ? "Add \(picks.count)" : "Next", isReady: picks.isEmpty == false, width: 620, perform: goOn) {
+        SheetFrame(title: title, action: isPricing ? "Add \(picks.count)" : "Next", isReady: isReady, width: 620, perform: goOn) {
             VStack(alignment: .leading, spacing: 4) {
                 SheetTitle(text: title)
                 Text(line).font(Theme.Typography.lead).contentTransition(.numericText())
@@ -49,15 +78,22 @@ struct ServicePicker: View {
         #endif
     }
 
-    private var title: String { isPricing ? "What do they cost?" : "What do you pay for?" }
+    private var isReady: Bool { picks.isEmpty == false && (isPricing == false || picks.contains(where: \.isMissingCadence) == false) }
+
+    private var title: String { isPricing ? isFromPicture ? "Is this right?" : "What do they cost?" : "What do you pay for?" }
 
     private var line: String {
+        if isPricing, isFromPicture {
+            let missed = unread == 0 ? "" : unread == 1 ? " It couldn’t find any in one of the pictures." : " It couldn’t find any in \(unread) of the pictures."
+            let found = "Tally found \(picks.count == 1 ? "one" : "\(picks.count)") in your screenshot. Fix anything it got wrong.\(missed)"
+            return [found, leftOut].compactMap(\.self).joined(separator: " ")
+        }
         if isPricing { return "Skip what you don’t know. Your email or bank can fill it in later." }
         return picks.isEmpty ? "Tap everything you have." : "\(picks.count) picked."
     }
 
     private func goOn() {
-        guard picks.isEmpty == false else { return }
+        guard isReady else { return }
         if isPricing { save() } else { isPricing = true }
     }
 
@@ -80,7 +116,7 @@ struct ServicePicker: View {
     private var listed: Set<String> { store.ownLibrary.currentServices(on: store.today) }
 
     private func isListed(_ choice: Pick) -> Bool {
-        choice.serviceID.map(listed.contains) ?? store.ownLibrary.hasCurrent(named: choice.name, on: store.today)
+        choice.serviceID.map(listed.contains) ?? (store.ownLibrary.current(named: choice.name, on: store.today) != nil)
     }
 
     @ViewBuilder private var wall: some View {
@@ -139,7 +175,9 @@ struct ServicePicker: View {
                         #if os(iOS)
                             .keyboardType(.decimalPad)
                         #endif
-                        Picker("How often \(pick.name) charges", selection: Binding { pick.cadence ?? .monthly } set: { pick.cadence = $0 }) { ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
+                        #if os(macOS)
+                        howOften(of: $pick)
+                        #endif
                     }
                     Group {
                         #if os(macOS)
@@ -149,9 +187,13 @@ struct ServicePicker: View {
                             nextCharge(of: $pick)
                         }
                         #else
-                        // A phone is too narrow for both on one line.
+                        // A phone is too narrow for all of it on one line.
                         VStack(alignment: .leading, spacing: 6) {
-                            usualPrice(of: pick)
+                            HStack {
+                                usualPrice(of: pick)
+                                Spacer(minLength: 8)
+                                howOften(of: $pick)
+                            }
                             nextCharge(of: $pick)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -166,6 +208,16 @@ struct ServicePicker: View {
         }
         .listRowBackground(Theme.Colors.row)
         Button("Pick more…") { isPricing = false }.rowButton().foregroundStyle(Theme.Colors.coralText).listRowBackground(Theme.Colors.row)
+    }
+
+    private func howOften(of pick: Binding<Pick>) -> some View {
+        let isAsking = pick.wrappedValue.asksHowOften && pick.wrappedValue.cadence == nil
+        return Picker("How often \(pick.wrappedValue.name) charges", selection: Binding { pick.wrappedValue.cadence ?? (isAsking ? nil : .monthly) } set: { pick.wrappedValue.cadence = $0 }) {
+            if isAsking { Text("How often?").tag(Cadence?.none) }
+            ForEach(Cadence.allCases, id: \.self) { Text($0.title).tag(Cadence?.some($0)) }
+        }
+        .labelsHidden()
+        .fixedSize()
     }
 
     @ViewBuilder private func usualPrice(of pick: Pick) -> some View {
@@ -186,8 +238,10 @@ struct ServicePicker: View {
         }
     }
 
-    /// The table's prices are in dollars.
     private func usual(_ pick: Pick) -> String? {
+        if pick.isMissingCadence { return "Say how often it charges" }
+        if let other = pick.currency, other != currency { return "Price in \(other)" }
+        // The table's prices are in dollars.
         guard currency == "USD", let price = pick.usualPrice else { return nil }
         return "Usually \(Decimal(price.lowerBound).money(currency, rounded: true)) to \(Decimal(price.upperBound).money(currency, rounded: true)) a month"
     }
@@ -199,7 +253,7 @@ struct ServicePicker: View {
         store.leaveSample()
         let plans = picks.map { pick in
             Plan(
-                name: pick.name, amount: pick.amount.flatMap { $0 > 0 ? $0 : nil }, currency: currency, cadence: pick.cadence,
+                name: pick.name, amount: pick.amount.flatMap { $0 > 0 ? $0 : nil }, currency: pick.currency ?? currency, cadence: pick.cadence,
                 nextDay: pick.nextDate.map { Day($0) }, added: store.today
             )
         }

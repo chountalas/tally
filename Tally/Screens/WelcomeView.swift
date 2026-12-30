@@ -55,6 +55,7 @@ struct WelcomeView: View {
                     #endif
                     WayRow.bank { navigator.sheet = .bank }
                     WayRow.file { navigator.isPickingFile = true }
+                    WayRow.screenshot { navigator.isPickingPicture = true }
                     WayRow(title: "Look around first", detail: "With made-up data", icon: "eyes") { store.showSample() }
                 }
             }
@@ -100,6 +101,7 @@ struct WayRow: View {
         WayRow(title: "Connect your bank", detail: "Read-only, through SimpleFIN, about $1.50 a month", icon: "building.columns.fill", action: action)
     }
     static func file(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Open a bank file", detail: "Exported from your bank’s site, free", icon: "doc.fill", action: action) }
+    static func screenshot(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Read a screenshot", detail: "The Subscriptions page in your iPhone’s Settings", icon: "photo.fill", action: action) }
     static func picking(_ action: @escaping () -> Void) -> WayRow { WayRow(title: "Pick them from a list", detail: "Tap the ones you have", icon: "square.grid.3x3.fill", action: action) }
 
     var body: some View {

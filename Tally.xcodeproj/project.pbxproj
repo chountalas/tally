@@ -19,6 +19,7 @@
 		26B197E04D1DCF22BF4CCE37 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1191FE370C013A4E15051CC8 /* Reminders.swift */; };
 		2B0365C198F25A9092788B66 /* ole.c in Sources */ = {isa = PBXBuildFile; fileRef = 9611AB6C3562DBAD8537DE39 /* ole.c */; };
 		2B2D96BAC48BDEAE32B44E00 /* AppleMailFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D56027419302B654D2CBD9 /* AppleMailFolder.swift */; };
+		2DC4401198AFF1E2CB4E2625 /* ScreenshotPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A30BDF9038717AA6197057 /* ScreenshotPicker.swift */; };
 		2DED9D317F967653B2FF0FBA /* Page.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3524015B59B8E5A503B4D99 /* Page.swift */; };
 		2F180A5522A60659CBB5A068 /* TallyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 803D50E8453971DD701C984F /* TallyCore */; };
 		33FC09757BC69E17B8BC5319 /* ole.c in Sources */ = {isa = PBXBuildFile; fileRef = 9611AB6C3562DBAD8537DE39 /* ole.c */; };
@@ -115,6 +116,7 @@
 		E6C09626828FDED5858A8814 /* YearStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearStrip.swift; sourceTree = "<group>"; };
 		E7C9B38F6EE79CF1EA535110 /* LegacyXLSBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LegacyXLSBridge.h; sourceTree = "<group>"; };
 		F2BEBCF33D4901669B897332 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		F3A30BDF9038717AA6197057 /* ScreenshotPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotPicker.swift; sourceTree = "<group>"; };
 		FD44364F71996F6A9874A46B /* ServiceIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceIcon.swift; sourceTree = "<group>"; };
 		FFF65D75591B06967DAC5046 /* Navigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Navigator.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -200,6 +202,7 @@
 				D8919B3A9CBF0259A2C6211E /* BrandTable.swift */,
 				BF07231C06970F3AB780159D /* Field.swift */,
 				C3524015B59B8E5A503B4D99 /* Page.swift */,
+				F3A30BDF9038717AA6197057 /* ScreenshotPicker.swift */,
 				FD44364F71996F6A9874A46B /* ServiceIcon.swift */,
 				9A9B8EC79D83A0A821810A5E /* SheetFrame.swift */,
 				2D6D46B36BEC3BD766D8CEE9 /* TallyKit.swift */,
@@ -466,6 +469,7 @@
 				1160EF65C34CB81B9766474A /* PlanListView.swift in Sources */,
 				A0746577C46D4D83C4987071 /* PriceWall.swift in Sources */,
 				26B197E04D1DCF22BF4CCE37 /* Reminders.swift in Sources */,
+				2DC4401198AFF1E2CB4E2625 /* ScreenshotPicker.swift in Sources */,
 				C13D23AB04BF63FD3ED99FC4 /* ServiceIcon.swift in Sources */,
 				BCE28FD447ECD530A292E095 /* ServicePicker.swift in Sources */,
 				1BC1F95F206D2984BA0ADF8C /* SettingsScreen.swift in Sources */,

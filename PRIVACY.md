@@ -10,7 +10,7 @@ Tally has no server, no account, no analytics and no ads. Your list lives on you
 | While Gmail is being read, which emails are already done, by the number Gmail gives each | `library.json`, until a check gets to the end |
 | Mail app passwords, the key Google gives Tally when you sign in there, the SimpleFIN access link, a Claude API key and the permission to read Apple Mail’s folder | Your Keychain |
 
-Apple Mail is read from its own folder on your Mac, only after you pick that folder, and never changed. Nothing is sent anywhere for that. Email bodies are read in memory and thrown away. The account number a bank file gives for each line is cut to its last four digits before anything is saved. The description on each line is kept as the bank wrote it.
+Apple Mail is read from its own folder on your Mac, only after you pick that folder, and never changed. Nothing is sent anywhere for that. Email bodies are read in memory and thrown away. So are screenshots, whose words your own device picks out. The account number a bank file gives for each line is cut to its last four digits before anything is saved. The description on each line is kept as the bank wrote it.
 
 "Erase everything" in Settings deletes all of it, takes back every reminder, and removes the list a version before 0.2 may have left. Removing one source deletes that source's data and its password or permission.
 

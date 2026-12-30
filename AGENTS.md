@@ -13,7 +13,7 @@ Tally is a native SwiftUI app that finds and tracks subscriptions. Keep it local
 ## Where Things Live
 
 - `Core/Sources/TallyCore`: detection. Bank lines and emails in, subscriptions out. No network, no storage, no UI. `ServiceTable.swift` is the list of known services.
-- `Core/Sources/TallySources`: Apple Mail's folder, mail servers, SimpleFIN, statement files, name lookups, Keychain.
+- `Core/Sources/TallySources`: Apple Mail's folder, mail servers, SimpleFIN, statement files, screenshots, name lookups, Keychain.
 - `Core/Sources/TallyLibrary`: the saved list, the person's answers, totals, notices, exports.
 - `Tally/App`: the store, navigation, reminders, shortcuts. `Tally/Screens`: one file per screen. `Tally/Shared`: theme and shared views.
 - `TallyTests`: opening Excel files, the one reader that lives in the app. Every other test is in `Core/Tests`.
