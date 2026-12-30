@@ -36,6 +36,9 @@ public struct Source: Identifiable, Codable, Sendable, Equatable {
     /// Accounts whose whole history has been read. A card the person adds at
     /// the bank feed later is missing here, so its past gets read too.
     public var readAccounts: Set<String> = []
+    /// Emails a long check has read so far. One that was cut off goes on from there,
+    /// and one that got to the end forgets them.
+    public var readSoFar: Set<String>?
     /// Why the last update failed, or what the bank wants the person to know.
     public var problem: String?
     public var trouble: Trouble?

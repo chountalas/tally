@@ -44,7 +44,7 @@ struct ConnectMailSheet: View {
                 } header: {
                     FormTitle("Gmail")
                 } footer: {
-                    Text("Tally can read your email, but not send, change or delete any. Google hasn’t checked Tally yet and says so: press Advanced, then Go to Tally.")
+                    Text("Tally reads the emails that look like billing, and can’t send, change or delete any. Google hasn’t checked Tally yet and says so: press Advanced, then Go to Tally.")
                         .font(.footnote).foregroundStyle(Theme.Colors.inkSoft).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .listRowBackground(Theme.Colors.row)
@@ -100,6 +100,7 @@ struct ConnectMailSheet: View {
         let google = GoogleSignIn(clientID: clientID)
         guard let page = google.page else { return }
         perform {
+            await store.finishSigningOut()
             let callback = try await webAuthentication.authenticate(using: page, callback: .customScheme(google.callbackScheme), additionalHeaderFields: [:])
             try await store.connectGoogle(google, callback: callback)
         }

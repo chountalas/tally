@@ -57,6 +57,7 @@ final class LibraryStore {
     /// Goes up when the whole library is swapped or erased, so work that began
     /// before can't bring the old one back.
     @ObservationIgnored private var era = 0
+    @ObservationIgnored private var signingOut: Task<Void, Never>?
 
     var isUpdating: Bool { activity.isEmpty == false }
     /// The person's own list, also while the sample is showing.
@@ -250,7 +251,7 @@ final class LibraryStore {
         leaveSample()
         let kind = Source.Kind.mail(host: provider.host, address: address)
         let source = library.sources.first { $0.kind == kind } ?? Source(kind: kind, name: address, added: today)
-        try secrets.save(password, for: source.id.uuidString)
+        try secrets.save(password, for: source.secretName)
         addIfNew(source)
     }
 
@@ -261,13 +262,19 @@ final class LibraryStore {
     func connectGoogle(_ signIn: GoogleSignIn, callback: URL) async throws {
         let era = era
         let (address, key) = try await signIn.finish(callback)
-        try Task.checkCancellation()
-        guard era == self.era, phase == .ready else { throw Interrupted() }
-        leaveSample()
-        let kind = Source.Kind.google(address: address)
-        let source = library.sources.first { $0.kind == kind } ?? Source(kind: kind, name: address, added: today)
-        try secrets.save(key, for: source.id.uuidString)
-        addIfNew(source)
+        do {
+            try Task.checkCancellation()
+            guard era == self.era, phase == .ready else { throw Interrupted() }
+            leaveSample()
+            let kind = Source.Kind.google(address: address)
+            let source = library.sources.first { $0.kind == kind } ?? Source(kind: kind, name: address, added: today)
+            try secrets.save(key, for: source.secretName)
+            addIfNew(source)
+        } catch {
+            // Or Google would keep a key that nobody has.
+            signOut([key])
+            throw error
+        }
     }
 
     #if os(macOS)
@@ -280,7 +287,7 @@ final class LibraryStore {
             guard era == self.era, phase == .ready else { return }
             leaveSample()
             let source = library.sources.first { $0.kind == .appleMail } ?? Source(kind: .appleMail, name: "Apple Mail", added: today)
-            try secrets.save(bookmark, for: source.id.uuidString)
+            try secrets.save(bookmark, for: source.secretName)
             addIfNew(source)
         } catch {
             message = error.localizedDescription
@@ -296,7 +303,7 @@ final class LibraryStore {
         guard era == self.era, phase == .ready else { throw Interrupted() }
         leaveSample()
         let source = library.sources.first { $0.kind == .bank } ?? Source(kind: .bank, name: "Bank feed", added: today)
-        try secrets.save(access.absoluteString, for: source.id.uuidString)
+        try secrets.save(access.absoluteString, for: source.secretName)
         addIfNew(source)
     }
 
@@ -343,30 +350,37 @@ final class LibraryStore {
     }
 
     func removeSource(_ id: UUID) {
-        let key = googleKeys(of: library.sources.filter { $0.id == id })
-        try? secrets.remove(id.uuidString)
+        guard let source = library.sources.first(where: { $0.id == id }) else { return }
+        let keys = googleKeys(among: [source.secretName])
+        try? secrets.remove(source.secretName)
         changeAndFind { $0.removeSource(id) }
-        signOut(key)
+        signOut(keys)
     }
 
-    private func googleKeys(of sources: [Source]) -> [String] {
-        sources.compactMap { source in
-            guard case .google = source.kind else { return nil }
-            return try? secrets.secret(for: source.id.uuidString)
+    private func googleKeys(among names: [String]) -> [String] {
+        names.filter { $0.hasPrefix(Source.googlePrefix) }.compactMap { try? secrets.secret(for: $0) }
+    }
+
+    /// Has Google forget them too. Only a new sign-in waits for it: here they are gone already.
+    private func signOut(_ googleKeys: [String]) {
+        guard googleKeys.isEmpty == false else { return }
+        signingOut = Task { [signingOut] in
+            await signingOut?.value
+            for key in googleKeys { await GoogleSignIn.signOut(key: key) }
         }
     }
 
-    /// Has Google forget them too. Nobody waits for it: here they are gone already.
-    private func signOut(_ googleKeys: [String]) {
-        for key in googleKeys { Task { await GoogleSignIn.signOut(key: key) } }
+    /// Google cancels every key an account gave Tally, so one that comes too early would be lost.
+    func finishSigningOut() async {
+        await signingOut?.value
     }
 
     /// Forgets everything, passwords and keys included.
     func eraseEverything() async {
         while saving != nil { await finishSaving() }
-        let keys = googleKeys(of: (isSample ? own : library).sources)
+        // Not only for the sources listed: a list that can't be read lists none.
+        let keys = googleKeys(among: (try? secrets.names()) ?? [])
         do {
-            // Not only for the sources listed: a list that can't be read lists none.
             try secrets.removeAll()
             signOut(keys)
             try file?.erase()
@@ -433,10 +447,22 @@ final class LibraryStore {
     private func checkGmail(_ source: Source, key: String) async throws {
         guard let clientID = Self.googleClientID else { throw GoogleSignIn.Failure.signedOut }
         activity[source.id]?.text = "Looking through Gmail…"
-        let result = try await GmailScanner(clientID: clientID, key: key).scan(since: mailStart(of: source)) { progress in
-            Task { @MainActor in self.report(progress, for: source.id) }
+        try await GmailScanner(clientID: clientID, key: key).scan(since: mailStart(of: source), skipping: source.readSoFar ?? []) { progress in
+            Task { @MainActor in self.report(progress, for: source.id, perMinute: GmailScanner.perMinute) }
+        } found: { batch in
+            try await self.file(batch, from: source.id)
         }
-        change { $0.file(mail: result.events, from: source.id) }
+    }
+
+    /// Right away, so the first subscriptions show while the rest is still being read.
+    private func file(_ batch: GmailScanner.Batch, from id: UUID) throws {
+        // Removed meanwhile, so there is no point in reading on.
+        guard library.sources.contains(where: { $0.id == id }) else { throw CancellationError() }
+        change { library in
+            library.file(mail: batch.events, from: id)
+            library.updateSource(id) { $0.readSoFar = ($0.readSoFar ?? []).union(batch.ids) }
+        }
+        if batch.events.isEmpty == false { Task { await find() } }
     }
 
     private func check(_ id: UUID) async {
@@ -444,7 +470,7 @@ final class LibraryStore {
         let started = Date.now
         var used: String?
         do {
-            guard let secret = try secrets.secret(for: id.uuidString) else { throw source.kind == .appleMail ? AppleMail.Failure.noAccess : MissingSecret() }
+            guard let secret = try secrets.secret(for: source.secretName) else { throw source.kind == .appleMail ? AppleMail.Failure.noAccess : MissingSecret() }
             used = secret
             switch source.kind {
             case let .mail(host, address): try await checkMailbox(source, host: host, address: address, password: secret)
@@ -508,7 +534,7 @@ final class LibraryStore {
             finish(id, at: started, problem: notice.errorDescription, trouble: .notice)
         } catch {
             // The person signed in again meanwhile, so this is about the old password.
-            if let used, let current = try? secrets.secret(for: id.uuidString), current != used { return await check(id) }
+            if let used, let current = try? secrets.secret(for: source.secretName), current != used { return await check(id) }
             let isRecent = (source.lastChecked ?? .distantPast) > Date.now.addingTimeInterval(-3 * 24 * 3600)
             if Self.isOffline(error), isRecent {
                 // A laptop without a connection for a day is nothing to warn about, unless the person just asked.
@@ -516,6 +542,8 @@ final class LibraryStore {
                 finish(id, at: nil, problem: source.problem, trouble: source.trouble)
             } else {
                 finish(id, at: nil, problem: error.localizedDescription, trouble: Self.needsSignIn(error) ? .signIn : .failed)
+                // Half read: the next visit goes on, without waiting an hour.
+                if Self.isOffline(error), source.kind.isGoogle { failures[id] = nil }
             }
         }
         await find()
@@ -541,10 +569,12 @@ final class LibraryStore {
     /// The check worked, but there is something for the person to do.
     private struct SourceNotice: LocalizedError { let errorDescription: String? }
 
-    private func report(_ progress: MailScanner.Progress, for id: UUID) {
+    private func report(_ progress: MailScanner.Progress, for id: UUID, perMinute: Int? = nil) {
         // A late report must not bring a finished check back to life.
         guard activity[id] != nil, progress.total > 0 else { return }
-        activity[id] = Activity(text: "Reading \(progress.read) of \(progress.total) billing emails", fraction: Double(progress.read) / Double(progress.total))
+        var text = "Reading \(progress.read) of \(progress.total) billing emails"
+        if let perMinute, case let minutes = (progress.total - progress.read) / perMinute, minutes > 1 { text = "Read \(progress.read) of \(progress.total), about \(minutes) minutes left" }
+        activity[id] = Activity(text: text, fraction: Double(progress.read) / Double(progress.total))
     }
 
     private func finish(_ id: UUID, at date: Date?, problem: String? = nil, trouble: Source.Trouble? = nil) {
@@ -553,7 +583,7 @@ final class LibraryStore {
         failures[id] = date == nil ? .now : nil
         change { library in
             library.updateSource(id) { source in
-                if let date { source.lastChecked = date }
+                if let date { (source.lastChecked, source.readSoFar) = (date, nil) }
                 (source.problem, source.trouble) = (problem, trouble)
             }
         }
@@ -603,6 +633,18 @@ final class LibraryStore {
         change { $0.file(answers) }
         await find()
     }
+}
+
+private extension Source {
+    static let googlePrefix = "google."
+
+    /// What its password or key is saved under. Google's can be told from the rest
+    /// without the list, so erasing one that can't be read still cancels them.
+    var secretName: String { (kind.isGoogle ? Self.googlePrefix : "") + id.uuidString }
+}
+
+extension Source.Kind {
+    var isGoogle: Bool { if case .google = self { true } else { false } }
 }
 
 /// Everything the screens show that takes adding up, worked out once per change.

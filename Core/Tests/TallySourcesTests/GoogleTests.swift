@@ -26,7 +26,7 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url, let answer = Self.answers.withLock({ $0[request.value(forHTTPHeaderField: "Test") ?? ""] }) else { return }
-        let (status, body) = answer(url.lastPathComponent, Self.fields(url.query(percentEncoded: true) ?? "").merging(Self.fields(sent)) { $1 })
+        let (status, body) = answer(url.lastPathComponent, Self.fields(url.query(percentEncoded: true) ?? "").merging(Self.fields(sent)) { $1 }.merging(["Authorization": request.value(forHTTPHeaderField: "Authorization") ?? ""]) { $1 })
         let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
         client?.urlProtocol(self, didReceive: response ?? URLResponse(), cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
@@ -93,6 +93,55 @@ private func email(_ id: String, headers: String = "Received: by 10.28.1.2 with 
     await #expect(throws: GoogleSignIn.Failure.notAllowed) { try await google.finish(callback, session: session) }
 }
 
+private func scan(_ session: URLSession, pauses: [Duration] = [.zero], skipping known: Set<String> = []) async throws -> [GmailScanner.Batch] {
+    let batches = Mutex<[GmailScanner.Batch]>([])
+    try await GmailScanner(clientID: clientID, key: "lasting", session: session, pauses: pauses, minute: .zero).scan(since: Day(2026, 1, 1), skipping: known) { batch in
+        batches.withLock { $0.append(batch) }
+    }
+    return batches.withLock { $0 }
+}
+
+/// The key Tally reads with lasts an hour, and a busy mailbox takes longer.
+@Test func aLongCheckOutlivesItsKeyAndGoesOnWhereItStopped() async throws {
+    let keys = Mutex(0)
+    let asked = Mutex<[String]>([])
+    let session = FakeGoogle.session { path, fields in
+        switch path {
+        case "token":
+            let count = keys.withLock { count in
+                count += 1
+                return count
+            }
+            return (200, "{\"access_token\": \"key \(count)\"}")
+        case "messages": return (200, "{\"messages\": [\((1...20).map { "{\"id\": \"\($0)\"}" }.joined(separator: ", "))]}")
+        default:
+            guard fields["Authorization"] != "Bearer key 1" else { return (401, "{}") }
+            asked.withLock { $0.append(path) }
+            return (200, email(path))
+        }
+    }
+    let batches = try await scan(session, skipping: ["1", "2", "3"])
+    #expect(batches.flatMap(\.ids) == (4...20).map(String.init))
+    #expect(batches.flatMap(\.events).count == 17)
+    #expect(asked.withLock { $0.count } == 17)
+    // Requests that run side by side ask for one new key between them.
+    #expect(keys.withLock { $0 } == 2)
+}
+
+/// Otherwise Google keeps a key that nobody has.
+@Test func aSignInThatFailsHalfwayIsCanceledAtGoogle() async throws {
+    let google = GoogleSignIn(clientID: clientID)
+    let state = try #require(FakeGoogle.fields(google.page?.query(percentEncoded: true) ?? "")["state"])
+    let canceled = Mutex<String?>(nil)
+    let session = FakeGoogle.session { path, fields in
+        if path == "revoke" { canceled.withLock { $0 = fields["token"] } }
+        return path == "profile" ? (400, "{}") : (200, "{\"access_token\": \"short\", \"refresh_token\": \"lasting\", \"scope\": \"\(readOnly)\"}")
+    }
+    let callback = try #require(URL(string: "com.googleusercontent.apps.123-abc:/signed-in?state=\(state)&code=1"))
+    await #expect(throws: GoogleSignIn.Failure.unreadable) { try await google.finish(callback, session: session) }
+    #expect(canceled.withLock { $0 } == "lasting")
+}
+
 @Test func gmailGivesTheBillingEmailsOfEveryPage() async throws {
     let refusals = Mutex(2)
     let session = FakeGoogle.session { path, fields in
@@ -112,18 +161,18 @@ private func email(_ id: String, headers: String = "Received: by 10.28.1.2 with 
             return (200, email("b", headers: ""))
         }
     }
-    let scanner = GmailScanner(clientID: clientID, key: "lasting", session: session, pauses: [.zero, .zero])
-    let result = try await scanner.scan(since: Day(2026, 1, 1))
-    let events = Dictionary(uniqueKeysWithValues: result.events.map { ($0.id, $0) })
+    let batches = try await scan(session, pauses: [.zero, .zero])
+    #expect(batches.flatMap(\.ids) == ["a", "gone", "b"])
+    let events = Dictionary(uniqueKeysWithValues: batches.flatMap(\.events).map { ($0.id, $0) })
     #expect(Set(events.keys) == ["a@netflix.com", "b@netflix.com"])
     #expect(events["a@netflix.com"]?.amount == Decimal(string: "17.99"))
     #expect(events["a@netflix.com"]?.isSenderVerified == true)
     #expect(events["b@netflix.com"]?.isSenderVerified == false)
 }
 
-@Test(arguments: [("token", 400, "{\"error\": \"invalid_grant\"}", GoogleSignIn.Failure.signedOut), ("messages", 403, "{}", .notAllowed), ("messages", 503, "{}", .busy)])
+@Test(arguments: [("token", 400, "{\"error\": \"invalid_grant\"}", GoogleSignIn.Failure.signedOut), ("messages", 403, "{}", .notAllowed), ("messages", 401, "{}", .signedOut),
+                 ("messages", 403, "{\"error\": {\"errors\": [{\"reason\": \"domainPolicy\"}]}}", .blocked), ("messages", 503, "{}", .busy)])
 func aProblemWithGmailIsNotAnEmptyMailbox(place: String, status: Int, body: String, failure: GoogleSignIn.Failure) async {
     let session = FakeGoogle.session { path, _ in path == place ? (status, body) : (200, "{\"access_token\": \"short\"}") }
-    let scanner = GmailScanner(clientID: clientID, key: "lasting", session: session, pauses: [.zero])
-    await #expect(throws: failure) { try await scanner.scan(since: Day(2026, 1, 1)) }
+    await #expect(throws: failure) { _ = try await scan(session) }
 }

@@ -150,7 +150,7 @@ private struct SourceRow: View {
             .confirmationDialog("Remove \(source.name)?", isPresented: $isRemoving, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) { store.removeSource(source.id) }
             } message: {
-                Text("Subscriptions found only here go too, unless you confirmed or edited them.")
+                Text("Subscriptions found only here go too, unless you confirmed or edited them." + (source.kind.isGoogle ? " Tally on your other devices is signed out of this account too." : ""))
             }
         }
     }

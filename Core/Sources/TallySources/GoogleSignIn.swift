@@ -5,12 +5,13 @@ import Foundation
 /// is a key that can only read mail, and that the person can take back at any time.
 public struct GoogleSignIn: Sendable {
     public enum Failure: LocalizedError, Equatable {
-        case notAllowed, signedOut, busy, unreadable
+        case notAllowed, signedOut, blocked, busy, unreadable
 
         public var errorDescription: String? {
             switch self {
             case .notAllowed: "Tally can’t look for receipts without permission to read your email. Sign in again and leave that box ticked."
             case .signedOut: "Google signed Tally out. Sign in again."
+            case .blocked: "The company or school behind this address doesn’t let apps read its email."
             case .busy: "Google is busy or has had enough requests for now. Try again later."
             case .unreadable: "Google sent something Tally couldn’t read. Try again later."
             }
@@ -54,12 +55,21 @@ public struct GoogleSignIn: Sendable {
         ], session: session)
         // The box for reading mail can be left empty.
         guard let key = tokens.refresh_token, tokens.scope?.split(separator: " ").contains(Substring(Self.scope)) == true else { throw Failure.notAllowed }
-        return (try await GmailScanner(access: tokens.access_token, session: session).address(), key)
+        do {
+            return (try await GmailScanner(access: tokens.access_token, session: session).address(), key)
+        } catch {
+            // Nobody will have this key. In a task of its own, since the person may have canceled this one.
+            await Task { await Self.signOut(key: key, session: session) }.value
+            throw error
+        }
     }
 
     /// Tells Google to forget a key. Best effort: the person can do it on Google's site too.
     public static func signOut(key: String, session: URLSession = .privateSession) async {
-        _ = try? await session.data(for: request("https://oauth2.googleapis.com/revoke", ["token": key]), delegate: SameHostOnly())
+        guard var request = try? request("https://oauth2.googleapis.com/revoke", ["token": key]) else { return }
+        // Signing in again waits for this.
+        request.timeoutInterval = 10
+        _ = try? await session.data(for: request, delegate: SameHostOnly())
     }
 
     static func access(clientID: String, key: String, session: URLSession) async throws -> String {
