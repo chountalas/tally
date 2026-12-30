@@ -43,8 +43,22 @@ public struct GoogleSignIn: Sendable {
         ]))
     }
 
-    /// Trades what the page handed back for a lasting key, and finds out whose mailbox it is.
-    public func finish(_ callback: URL, session: URLSession = .privateSession) async throws -> (address: String, key: String) {
+    /// What the person gave Tally. Whoever has it either keeps the key or signs out,
+    /// or Google would go on accepting a key that nobody has.
+    public struct Grant: Sendable {
+        /// For `GmailScanner`. Lasts until someone cancels it.
+        public let key: String
+        let access: String
+        let session: URLSession
+
+        /// Whose mailbox it is.
+        public func address() async throws -> String {
+            try await GmailScanner(access: access, session: session).address()
+        }
+    }
+
+    /// Trades what the page handed back for a lasting key.
+    public func finish(_ callback: URL, session: URLSession = .privateSession) async throws -> Grant {
         let answer = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { answer.first { $0.name == name }?.value }
         // Anything can open a link with this scheme. Only Google's answer to this very question counts.
@@ -55,13 +69,7 @@ public struct GoogleSignIn: Sendable {
         ], session: session)
         // The box for reading mail can be left empty.
         guard let key = tokens.refresh_token, tokens.scope?.split(separator: " ").contains(Substring(Self.scope)) == true else { throw Failure.notAllowed }
-        do {
-            return (try await GmailScanner(access: tokens.access_token, session: session).address(), key)
-        } catch {
-            // Nobody will have this key. In a task of its own, since the person may have canceled this one.
-            await Task { await Self.signOut(key: key, session: session) }.value
-            throw error
-        }
+        return Grant(key: key, access: tokens.access_token, session: session)
     }
 
     /// Tells Google to forget a key. Best effort: the person can do it on Google's site too.

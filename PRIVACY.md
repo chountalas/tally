@@ -7,7 +7,7 @@ Tally has no server, no account, no analytics and no ads. Your list lives on you
 | What | Where |
 |---|---|
 | Subscriptions, your answers and edits, charges from your bank or files, and facts read from billing emails (service, price, dates, subject line) | `library.json` in the app's own container, with one previous version beside it |
-| While Gmail is being read, which emails are already done, by the number Gmail gives each | `library.json`, until that check ends |
+| While Gmail is being read, which emails are already done, by the number Gmail gives each | `library.json`, until a check gets to the end |
 | Mail app passwords, the key Google gives Tally when you sign in there, the SimpleFIN access link, a Claude API key and the permission to read Apple Mail’s folder | Your Keychain |
 
 Apple Mail is read from its own folder on your Mac, only after you pick that folder, and never changed. Nothing is sent anywhere for that. Email bodies are read in memory and thrown away. The account number a bank file gives for each line is cut to its last four digits before anything is saved. The description on each line is kept as the bank wrote it.

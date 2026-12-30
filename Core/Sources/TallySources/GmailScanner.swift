@@ -32,7 +32,8 @@ public struct GmailScanner: Sendable {
 
     init(access: String, session: URLSession) {
         self.access = ShortKey { access }
-        (self.session, pauses, minute) = (session, Self.pauses, .seconds(60))
+        // Somebody is looking at a spinner.
+        (self.session, pauses, minute) = (session, Array(Self.pauses.prefix(2)), .seconds(60))
     }
 
     private static let pauses: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)]
@@ -79,7 +80,7 @@ public struct GmailScanner: Sendable {
 
     private func events(in id: String) async throws -> [BillingEvent] {
         // It may have been deleted since the search.
-        guard let message = try await get(Raw.self, "messages/\(id)", ["format": "raw", "fields": "raw,internalDate"]), let data = Data(base64URL: message.raw) else { return [] }
+        guard let message = try await get(Raw.self, "messages/\(id)", ["format": "raw", "fields": "raw,internalDate"], isMidway: true), let data = Data(base64URL: message.raw) else { return [] }
         let received = Double(message.internalDate).map { Date(timeIntervalSince1970: $0 / 1000) }
         let email = MIMEMessage(data: Data(data.prefix(MailScanner.mostBytes)), receivedAt: received, trustedServer: MailProvider.gmail.trustedServer)
         return email.map(BillingEmailParser().events) ?? []
@@ -117,7 +118,7 @@ public struct GmailScanner: Sendable {
     }
 
     /// Nothing when Gmail doesn't have it.
-    private func get<Answer: Decodable>(_ type: Answer.Type, _ path: String, _ query: [String: String]) async throws -> Answer? {
+    private func get<Answer: Decodable>(_ type: Answer.Type, _ path: String, _ query: [String: String], isMidway: Bool = false) async throws -> Answer? {
         guard let url = URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/\(path)?\(GoogleSignIn.form(query))") else { throw GoogleSignIn.Failure.unreadable }
         var waits = pauses[...]
         var refused: String?
@@ -139,7 +140,7 @@ public struct GmailScanner: Sendable {
                 case 429, 500...599: throw GoogleSignIn.Failure.busy
                 default: throw GoogleSignIn.Failure.unreadable
                 }
-            } catch where Self.passes(error) {
+            } catch where Self.passes(error, isMidway: isMidway) {
                 guard let pause = waits.popFirst() else { throw error }
                 try await Task.sleep(for: pause)
             }
@@ -156,9 +157,12 @@ public struct GmailScanner: Sendable {
         return .notAllowed
     }
 
-    /// Worth another try in a moment. A phone that was locked for a while finds its connection gone.
-    private static func passes(_ error: any Error) -> Bool {
-        error as? GoogleSignIn.Failure == .busy || [.networkConnectionLost, .timedOut].contains((error as? URLError)?.code)
+    /// Worth another try in a moment. A phone that was locked finds its connection gone, and a Mac
+    /// that just woke has none yet. At the start of a check, being offline is told right away.
+    private static func passes(_ error: any Error, isMidway: Bool) -> Bool {
+        if error as? GoogleSignIn.Failure == .busy { return true }
+        guard let code = (error as? URLError)?.code else { return false }
+        return [.networkConnectionLost, .timedOut].contains(code) || isMidway && [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(code)
     }
 }
 

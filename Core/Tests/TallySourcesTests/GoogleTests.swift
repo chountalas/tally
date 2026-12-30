@@ -70,9 +70,9 @@ private func email(_ id: String, headers: String = "Received: by 10.28.1.2 with 
         return (200, "{\"access_token\": \"short\", \"refresh_token\": \"lasting\", \"scope\": \"\(readOnly)\"}")
     }
     let callback = try #require(URL(string: "com.googleusercontent.apps.123-abc:/signed-in?state=\(state)&code=4/one%20time"))
-    let (address, key) = try await google.finish(callback, session: session)
-    #expect(address == "sam@example.com")
-    #expect(key == "lasting")
+    let grant = try await google.finish(callback, session: session)
+    #expect(try await grant.address() == "sam@example.com")
+    #expect(grant.key == "lasting")
 }
 
 /// Any app or page can open a link with Tally's scheme.
@@ -126,20 +126,6 @@ private func scan(_ session: URLSession, pauses: [Duration] = [.zero], skipping 
     #expect(asked.withLock { $0.count } == 17)
     // Requests that run side by side ask for one new key between them.
     #expect(keys.withLock { $0 } == 2)
-}
-
-/// Otherwise Google keeps a key that nobody has.
-@Test func aSignInThatFailsHalfwayIsCanceledAtGoogle() async throws {
-    let google = GoogleSignIn(clientID: clientID)
-    let state = try #require(FakeGoogle.fields(google.page?.query(percentEncoded: true) ?? "")["state"])
-    let canceled = Mutex<String?>(nil)
-    let session = FakeGoogle.session { path, fields in
-        if path == "revoke" { canceled.withLock { $0 = fields["token"] } }
-        return path == "profile" ? (400, "{}") : (200, "{\"access_token\": \"short\", \"refresh_token\": \"lasting\", \"scope\": \"\(readOnly)\"}")
-    }
-    let callback = try #require(URL(string: "com.googleusercontent.apps.123-abc:/signed-in?state=\(state)&code=1"))
-    await #expect(throws: GoogleSignIn.Failure.unreadable) { try await google.finish(callback, session: session) }
-    #expect(canceled.withLock { $0 } == "lasting")
 }
 
 @Test func gmailGivesTheBillingEmailsOfEveryPage() async throws {

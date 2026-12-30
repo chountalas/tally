@@ -261,18 +261,20 @@ final class LibraryStore {
     /// The person said yes on Google's page, which handed back `callback`.
     func connectGoogle(_ signIn: GoogleSignIn, callback: URL) async throws {
         let era = era
-        let (address, key) = try await signIn.finish(callback)
+        let grant = try await signIn.finish(callback)
+        var kind: Source.Kind?
         do {
+            let address = try await grant.address()
+            kind = .google(address: address)
             try Task.checkCancellation()
             guard era == self.era, phase == .ready else { throw Interrupted() }
             leaveSample()
-            let kind = Source.Kind.google(address: address)
-            let source = library.sources.first { $0.kind == kind } ?? Source(kind: kind, name: address, added: today)
-            try secrets.save(key, for: source.secretName)
+            let source = library.sources.first { $0.kind == kind } ?? Source(kind: .google(address: address), name: address, added: today)
+            try secrets.save(grant.key, for: source.secretName)
             addIfNew(source)
         } catch {
-            // Or Google would keep a key that nobody has.
-            signOut([key])
+            // Not when this account may be connected already: that would cancel the key it uses too.
+            if ownLibrary.sources.contains(where: { $0.kind.isGoogle && (kind == nil || $0.kind == kind) }) == false { signOut([grant.key]) }
             throw error
         }
     }
@@ -573,7 +575,7 @@ final class LibraryStore {
         // A late report must not bring a finished check back to life.
         guard activity[id] != nil, progress.total > 0 else { return }
         var text = "Reading \(progress.read) of \(progress.total) billing emails"
-        if let perMinute, case let minutes = (progress.total - progress.read) / perMinute, minutes > 1 { text = "Read \(progress.read) of \(progress.total), about \(minutes) minutes left" }
+        if let perMinute, case let minutes = (progress.total - progress.read) / perMinute, minutes > 1 { text = "About \(minutes) minutes left" }
         activity[id] = Activity(text: text, fraction: Double(progress.read) / Double(progress.total))
     }
 
