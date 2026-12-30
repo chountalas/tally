@@ -467,6 +467,35 @@ final class LibraryStore {
         if batch.events.isEmpty == false { Task { await find() } }
     }
 
+    private func checkBank(_ source: Source, access: URL) async throws {
+        activity[source.id]?.text = "Reading transactions…"
+        // Banks add late charges to days already read, and a day that
+        // was left out has to be asked for again.
+        let oldest = today.adding(days: -400)
+        let start = max(source.completeThrough?.adding(days: -10) ?? oldest, oldest)
+        let end = today
+        let client = SimpleFINClient(accessURL: access)
+        var snapshot = try await client.snapshot(from: start, through: end.adding(days: 1))
+        let accounts = Set(snapshot.accounts.map(\.id))
+        if start > oldest, accounts.isSubset(of: source.readAccounts) == false {
+            activity[source.id]?.text = "Reading a new account…"
+            snapshot = try await client.snapshot(from: oldest, through: end.adding(days: 1))
+        }
+        change { [snapshot] library in
+            library.file(charges: snapshot.charges, from: source.id)
+            library.updateSource(source.id) { source in
+                let banks = Set(snapshot.accounts.map(\.bank)).filter { $0.isEmpty == false }.sorted()
+                if banks.isEmpty == false { source.name = banks.formatted(.list(type: .and)) }
+                source.accounts = snapshot.accounts.map(\.name)
+                if snapshot.isComplete {
+                    source.completeThrough = end
+                    source.readAccounts.formUnion(accounts)
+                }
+            }
+        }
+        if let notice = snapshot.notices.first { throw SourceNotice(errorDescription: notice) }
+    }
+
     private func check(_ id: UUID) async {
         guard let source = library.sources.first(where: { $0.id == id }) else { return }
         let started = Date.now
@@ -503,32 +532,7 @@ final class LibraryStore {
                 #endif
             case .bank:
                 guard let access = URL(string: secret) else { throw MissingSecret() }
-                activity[id]?.text = "Reading transactions…"
-                // Banks add late charges to days already read, and a day that
-                // was left out has to be asked for again.
-                let oldest = today.adding(days: -400)
-                let start = max(source.completeThrough?.adding(days: -10) ?? oldest, oldest)
-                let end = today
-                let client = SimpleFINClient(accessURL: access)
-                var snapshot = try await client.snapshot(from: start, through: end.adding(days: 1))
-                let accounts = Set(snapshot.accounts.map(\.id))
-                if start > oldest, accounts.isSubset(of: source.readAccounts) == false {
-                    activity[id]?.text = "Reading a new account…"
-                    snapshot = try await client.snapshot(from: oldest, through: end.adding(days: 1))
-                }
-                change { [snapshot] library in
-                    library.file(charges: snapshot.charges, from: id)
-                    library.updateSource(id) { source in
-                        let banks = Set(snapshot.accounts.map(\.bank)).filter { $0.isEmpty == false }.sorted()
-                        if banks.isEmpty == false { source.name = banks.formatted(.list(type: .and)) }
-                        source.accounts = snapshot.accounts.map(\.name)
-                        if snapshot.isComplete {
-                            source.completeThrough = end
-                            source.readAccounts.formUnion(accounts)
-                        }
-                    }
-                }
-                if let notice = snapshot.notices.first { throw SourceNotice(errorDescription: notice) }
+                try await checkBank(source, access: access)
             case .file: break
             }
             finish(id, at: started)
